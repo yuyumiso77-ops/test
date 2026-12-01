@@ -265,6 +265,27 @@ function rollMonth(stage, newFirst) {
     for (const [pc, list] of byP) list.sort((a, b) => b.net - a.net).slice(0, 10).forEach((o, i) => rows.push([oldMonth, pc, o.sc, storeName.get(o.sc) || o.sc, String(o.qty), String(o.net), String(i + 1)]));
     return { head: ['month', 'product_code', 'store_code', 'store', 'qty', 'net', 'rank'], rows };
   });
+  // 어패럴·골프화 분석: 매장·분류·상품년도·성별 합계와 유통 형태·상품별 합계 (TAG 금액 포함)
+  const CAT = (l) => (l === 'Shoes' || l === 'S(임시)' ? '골프화' : l === 'Glove' ? '장갑' : l === '기타' ? '기타' : '어패럴');
+  const catAgg = (src, keyOf, init) => {
+    const ix = (h) => src.head.indexOf(h), hasTag = ix('tag') >= 0, by = new Map();
+    for (const r of src.rows) {
+      const g = (h) => r[ix(h)] || '', k = keyOf(g); let o = by.get(k);
+      if (!o) { o = { ...init(g), net: 0, qty: 0, tag: hasTag ? 0 : null }; by.set(k, o); }
+      o.net += Number(g('net')) || 0; o.qty += Number(g('qty')) || 0; if (hasTag) o.tag += Number(g('tag')) || 0;
+    }
+    return [...by.values()].filter((o) => o.net || o.qty);
+  };
+  appendMonthly(stage, 'product_store.csv', 'cat_month.csv', oldMonth, (src) => ({
+    head: ['month', 'store_code', 'cat', 'py', 'gender', 'net', 'qty', 'tag'],
+    rows: catAgg(src, (g) => [g('store_code'), CAT(g('line')), g('season').slice(0, 2), g('gender')].join('\u0001'),
+      (g) => ({ sc: g('store_code'), c: CAT(g('line')), py: g('season').slice(0, 2), ge: g('gender') }))
+      .map((o) => [oldMonth, o.sc, o.c, o.py, o.ge, String(o.net), String(o.qty), o.tag == null ? '' : String(o.tag)]) }));
+  appendMonthly(stage, 'product_store.csv', 'cat_product.csv', oldMonth, (src) => ({
+    head: ['month', 'type', 'product_code', 'product_name', 'cat', 'item', 'season', 'gender', 'net', 'qty', 'tag'],
+    rows: catAgg(src, (g) => [typeOf.get(g('store_code')) || '기타', g('product_code'), g('item'), g('gender')].join('\u0001'),
+      (g) => ({ t: typeOf.get(g('store_code')) || '기타', pc: g('product_code'), nm: g('product_name'), c: CAT(g('line')), it: g('item'), se: g('season'), ge: g('gender') }))
+      .map((o) => [oldMonth, o.t, o.pc, o.nm, o.c, o.it, o.se, o.ge, String(o.net), String(o.qty), o.tag == null ? '' : String(o.tag)]) }));
   return oldMonth;
 }
 

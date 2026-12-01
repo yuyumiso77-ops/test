@@ -126,12 +126,12 @@ async function aggregate(file) {
     const m = new Map();
     for (const r of rows) {
       const o = bump(m, [r.storeCode, r.line, r.item, r.genderRaw, r.productCode].join('\u0001'), () => ({ store_code: r.storeCode, line: r.line, item: r.item,
-        gender: r.genderRaw, product_code: r.productCode, qty: 0, net: 0, confirmed: 0 }));
-      o.qty += r.qty; o.net += r.amt; o.confirmed += r.confirmed;
+        gender: r.genderRaw, product_code: r.productCode, qty: 0, net: 0, confirmed: 0, tag: 0 }));
+      o.qty += r.qty; o.net += r.amt; o.confirmed += r.confirmed; o.tag += r.tag;
     }
     const list = [...m.values()].map((o) => ({ ...o, product_name: nameOf(o.product_code), season: seasons.get(o.product_code) }))
       .sort((a, b) => cmp(a.store_code, b.store_code) || cmp(a.line, b.line) || cmp(a.item, b.item) || cmp(a.gender, b.gender) || cmp(a.product_code, b.product_code));
-    out['product_store.csv'] = csv(['store_code', 'line', 'item', 'gender', 'product_code', 'product_name', 'season', 'qty', 'net', 'confirmed'], list);
+    out['product_store.csv'] = csv(['store_code', 'line', 'item', 'gender', 'product_code', 'product_name', 'season', 'qty', 'net', 'confirmed', 'tag'], list);
   }
 
   // saletype_store
