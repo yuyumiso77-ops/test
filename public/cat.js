@@ -263,20 +263,10 @@
     el.replaceChildren(...out);
   }
 
-  // 제품 사진 (ITEM번호.jpg) — 품번마다 매출이 가장 큰 ITEM번호 중 사진이 있는 것
-  let photos = null; const byPc = {};
-  const loadPhotos = () => fetch('/api/photos', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => { photos = new Set(d.items || []); window.dash.draw(); }).catch(() => { photos = new Set(); });
-  function photoOf(pc) {
-    if (!photos || !photos.size) return null;
-    const im = window.dash.data('item_map'); if (im.status !== 'ok') return null;
-    if (byPc.src !== im.data) { byPc.src = im.data; byPc.m = d3.group(im.data, (r) => r.product_code); }
-    const c = (byPc.m.get(pc) || []).slice().sort((a, b) => (+b.net || 0) - (+a.net || 0)).find((r) => photos.has(String(r.item_no).toUpperCase()));
-    return c ? String(c.item_no).toUpperCase() : null;
-  }
+  // 제품 사진: photos.js(FJPhoto) — 품번 옆 작은 사진
   function thumb(pc) {
-    const k = photoOf(pc), w = $('div', 'fj-pcell');
-    if (k) { const a = $('a'); a.href = 'photos/' + k + '.jpg'; a.target = '_blank'; a.rel = 'noopener'; const i = $('img'); i.src = 'photos/' + k + '.jpg'; i.alt = pc; i.loading = 'lazy'; a.append(i); w.append(a); }
-    else w.append($('span', 'fj-noimg'));
+    const w = $('div', 'fj-pcell');
+    if (window.FJPhoto) w.append(window.FJPhoto.img(pc, 44));
     w.append($('span', '', pc)); return w;
   }
 
@@ -296,11 +286,11 @@
 .fj-catseg button+button{border-left:1px solid var(--color-border-line)}
 .fj-catseg button.is-on{background:var(--color-fg);color:var(--color-bg)}
 .fj-table tr.fj-subrow td{font-weight:600;background:var(--color-panel)}
-.fj-pcell{display:flex;align-items:center;gap:8px}.fj-pcell img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--color-border-line);display:block}.fj-noimg{width:44px;height:44px;border-radius:6px;border:1px dashed var(--color-border-line);display:inline-block;flex:none}
+.fj-pcell{display:flex;align-items:center;gap:8px}
 .fj-cath{margin:8px 0 0;font-size:15px;font-weight:600}
 .fj-catmore summary{cursor:pointer;color:var(--color-fg-muted);font-size:14px;margin-bottom:8px}`;
     document.head.append(st);
-    window.dash.draw('cat-main', render); loadPhotos();
+    window.dash.draw('cat-main', render); if (window.FJPhoto) window.FJPhoto.ready.then(() => window.dash.draw());
     if (location.hash === '#tab-cat' && window.fjShowTab) window.fjShowTab('tab-cat'); else window.dash.draw();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
