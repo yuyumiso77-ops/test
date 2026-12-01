@@ -211,25 +211,33 @@
       out.push(s);
     }
 
-    // 아이템·품번 (유통 형태 필터만)
+    // 아이템(유통 형태별)·품번 TOP 30(전체) — 맨 위 필터 적용 안 함
     {
       const cp = window.dash.data('cat_product');
-      const s = sec('아이템별 · 품번 TOP 30', `올해 ${perTxt}. 이 두 표는 맨 위 유통 형태 필터만 적용됩니다(담당자·매장 필터는 적용 안 됨). 할인율 = 1 − 순매출 ÷ TAG 금액.`);
+      const s = sec('아이템별 (유통 형태별) · 품번 TOP 30', `올해 ${perTxt}. 아이템은 백화점·아울렛·대리점으로 나눠 보고, 품번 TOP 30은 전체 유통 기준입니다. 이 표들에는 맨 위 필터가 적용되지 않습니다. 할인율 = 1 − 순매출 ÷ TAG 금액, 정상 비중 = 그해 상품 매출 비중.`);
       if (cp.status !== 'ok') s.append($('p', 'fj-empty', cp.status === 'error' ? '상품 자료를 불러오지 못했습니다.' : '상품 자료를 불러오는 중…'));
       else {
-        const ty = P.type ? CH[P.type] : '', ps = M.G.product_store, hasTag = ps.columns ? ps.columns.includes('tag') : true;
+        const ps = M.G.product_store, hasTag = ps.columns ? ps.columns.includes('tag') : true;
         const inM = (m) => (S.per ? m === S.per : m <= curM), yy = String(M.Y).slice(2);
         const rows = [];
-        for (const r of cp.data) { if (+r.month.slice(0, 4) !== M.Y || !inM(+r.month.slice(5, 7)) || r.cat !== cat) continue; const t = CH[r.type] || '기타'; if (ty && t !== ty) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: t, net: +r.net || 0, qty: +r.qty || 0, tag: +r.tag || 0 }); }
-        if (inM(curM)) for (const r of ps) { if (CAT(r.line) !== cat) continue; const t = CH[(M.info.get(r.store_code) || {}).type] || '기타'; if (ty && t !== ty) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: t, net: +r.net || 0, qty: +r.qty || 0, tag: hasTag ? +r.tag || 0 : 0 }); }
-        const tot = d3.sum(rows, (r) => r.net), ag = (v) => ({ net: d3.sum(v, (r) => r.net), qty: d3.sum(v, (r) => r.qty), tag: d3.sum(v, (r) => r.tag), reg: d3.sum(v.filter((r) => (r.se || '').slice(0, 2) === yy), (r) => r.net) });
+        for (const r of cp.data) { if (+r.month.slice(0, 4) !== M.Y || !inM(+r.month.slice(5, 7)) || r.cat !== cat) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[r.type] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: +r.tag || 0 }); }
+        if (inM(curM)) for (const r of ps) { if (CAT(r.line) !== cat) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[(M.info.get(r.store_code) || {}).type] || CH[({ C: '백화점', D: '아울렛', B: '가두점' })[r.store_code[0]]] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: hasTag ? +r.tag || 0 : 0 }); }
+        const ag = (v) => ({ net: d3.sum(v, (r) => r.net), qty: d3.sum(v, (r) => r.qty), tag: d3.sum(v, (r) => r.tag), reg: d3.sum(v.filter((r) => (r.se || '').slice(0, 2) === yy), (r) => r.net) });
         const dsc = (o) => (o.tag > 0 ? 1 - o.net / o.tag : null);
-        const items = [...d3.group(rows, (r) => r.it)].map(([k, v]) => ({ k, ...ag(v) })).filter((o) => o.net).sort((a, b) => b.net - a.net);
-        s.append(table([['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['정상 비중', 1]],
-          items.map((o) => [[[o.k], [won(o.net), 'n'], [pct(share(o.net, tot)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [pct(share(o.reg, o.net)), 'n']]]), items.length > 12));
+        for (const c of ['백화점', '아울렛', '대리점']) {
+          const v = rows.filter((r) => r.ch === c), tot = ag(v);
+          const items = [...d3.group(v, (r) => r.it)].map(([k, x]) => ({ k, ...ag(x) })).filter((o) => o.net).sort((a, b) => b.net - a.net);
+          s.append($('h3', 'fj-cath', `${c} · ${won(tot.net)} · 할인율 ${pct(dsc(tot))} · 정상 ${pct(share(tot.reg, tot.net))}`));
+          if (!items.length) { s.append($('p', 'fj-empty', '판매가 없습니다.')); continue; }
+          s.append(table([['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['정상 비중', 1]],
+            [...items.map((o) => [[[o.k], [won(o.net), 'n'], [pct(share(o.net, tot.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [pct(share(o.reg, o.net)), 'n']]]),
+              [[[`${c} 합계`], [won(tot.net), 'n'], ['100.0%', 'n'], [int(tot.qty), 'n'], [wonL(tot.qty ? tot.net / tot.qty : null), 'n'], [pct(dsc(tot)), 'n'], [pct(share(tot.reg, tot.net)), 'n']], 'fj-subrow']], items.length > 12));
+        }
+        const all = ag(rows);
         const prods = [...d3.group(rows, (r) => r.pc)].map(([k, v]) => ({ k, nm: v[0].nm, it: v[0].it, se: v[0].se, ge: v[0].ge, ...ag(v), by: d3.rollup(v, (x) => d3.sum(x, (r) => r.net), (r) => r.ch) })).sort((a, b) => b.net - a.net).slice(0, 30);
-        s.append(table([['순위', 1], ['품번'], ['상품명'], ['상품년도'], ['성별'], ['아이템'], ['순매출', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['백화점', 1], ['아울렛', 1], ['대리점', 1]],
-          prods.map((o, i) => [[[String(i + 1), 'n'], [o.k], [o.nm], [/^\d\d/.test(o.se || '') ? o.se.slice(0, 2) + '년' + ((o.se || '').slice(0, 2) === yy ? ' (정상)' : ' (이월)') : '—'], [o.ge === 'Man' ? '남성' : o.ge === 'Woman' ? '여성' : '—'], [o.it], [won(o.net), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [won(o.by.get('백화점') || 0), 'n'], [won(o.by.get('아울렛') || 0), 'n'], [won(o.by.get('대리점') || 0), 'n']]]), true));
+        s.append($('h3', 'fj-cath', `품번 TOP 30 (전체 유통) · ${cat} 전체 ${won(all.net)}`));
+        s.append(table([['순위', 1], ['품번'], ['상품명'], ['상품년도'], ['성별'], ['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['백화점', 1], ['아울렛', 1], ['대리점', 1]],
+          prods.map((o, i) => [[[String(i + 1), 'n'], [o.k], [o.nm], [/^\d\d/.test(o.se || '') ? o.se.slice(0, 2) + '년' + ((o.se || '').slice(0, 2) === yy ? ' (정상)' : ' (이월)') : '—'], [o.ge === 'Man' ? '남성' : o.ge === 'Woman' ? '여성' : '—'], [o.it], [won(o.net), 'n'], [pct(share(o.net, all.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [won(o.by.get('백화점') || 0), 'n'], [won(o.by.get('아울렛') || 0), 'n'], [won(o.by.get('대리점') || 0), 'n']]]), true));
       }
       out.push(s);
     }
@@ -252,6 +260,7 @@
 .fj-catseg button+button{border-left:1px solid var(--color-border-line)}
 .fj-catseg button.is-on{background:var(--color-fg);color:var(--color-bg)}
 .fj-table tr.fj-subrow td{font-weight:600;background:var(--color-panel)}
+.fj-cath{margin:8px 0 0;font-size:15px;font-weight:600}
 .fj-catmore summary{cursor:pointer;color:var(--color-fg-muted);font-size:14px;margin-bottom:8px}`;
     document.head.append(st);
     window.dash.draw('cat-main', render);
