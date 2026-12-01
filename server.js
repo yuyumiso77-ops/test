@@ -75,7 +75,7 @@ function loginPage(message) {
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="FJ 매출">
 <title>FJ 매출 현황</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -494,7 +494,7 @@ function uploadPage() {
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="FJ 매출">
 <title>자료 올리기 · FJ 매출 현황</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
@@ -777,10 +777,11 @@ http.createServer((req, res) => {
     return handleUpload(req, res, 'api', (['managers', 'competitors'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
-  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png)$/.test(pathname)) {
+  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js)$/.test(pathname)) {
     return fs.readFile(path.join(root, pathname), (err, body) => {
       if (err) { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': types[path.extname(pathname)] || 'image/png', 'Cache-Control': 'public, max-age=86400' }); res.end(body);
+      const ext = path.extname(pathname), sw = pathname === '/sw.js';
+      res.writeHead(200, { 'Content-Type': ext === '.webmanifest' ? 'application/manifest+json; charset=utf-8' : types[ext] || 'image/png', 'Cache-Control': sw || ext === '.webmanifest' ? 'no-cache' : 'public, max-age=86400', ...(sw ? { 'Service-Worker-Allowed': '/' } : {}) }); res.end(body);
     });
   }
   // 매장 공유 링크: /s/<매장코드>/<서명> — 비밀번호 없이 그 매장 자료만
