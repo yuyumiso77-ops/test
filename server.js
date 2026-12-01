@@ -454,7 +454,7 @@ ol { margin: 0; padding-left: 1.3em; }
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
-  <p class="muted">파일 이름을 <b>ITEM번호</b>(예: <b>56968.jpg</b>, 앞 다섯 자리만 맞으면 <b>56968_W080.jpg</b>도 됨)로 해서 여러 장이나 zip 파일로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
+  <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_01처럼 가장 작은 번호, 색상칩 _sw 제외)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
   <label class="drop" id="pdrop" for="pfile"><b id="pdrop-title">사진 폴더를 여기로 끌어다 놓거나, 눌러서 사진을 고르세요</b><span class="muted" id="pdrop-sub">폴더째 끌어다 놓기 · 여러 장 · zip 모두 됩니다 (.jpg · .png · .webp · .zip)</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
   <p class="muted" style="text-align:center">또는 <a href="#" id="pfolder-btn">폴더 통째로 고르기</a><input id="pfolder" type="file" webkitdirectory directory multiple hidden></p>
@@ -567,7 +567,11 @@ $('csend').addEventListener('click', async () => {
 showComp();
 // 제품 사진
 let ppicked = [], known = null;
-const keyOf = (name) => { const b = name.split('/').pop().replace(/\\.[^.]+$/, '').trim(); const m = b.match(/^(\\d{5})/); return (m ? m[1] : b.split(/[\\s_]/)[0]).toUpperCase(); };
+// 파일 이름에서 ITEM번호 찾기: 이름 안의 다섯 자리 숫자(FJ_43232_01.png → 43232), 없으면 이름 첫 덩어리
+const baseOf = (name) => name.split('/').pop().replace(/[.][^.]+$/, '').trim();
+const keyOf = (name) => { const b = baseOf(name), m = b.match(/(^|[^0-9])([0-9]{5})([^0-9]|$)/); return (m ? m[2] : b.split(/[ _]/)[0]).toUpperCase(); };
+// 같은 ITEM번호 사진이 여러 장이면 대표 한 장: _01 같은 가장 작은 번호, 번호가 없으면 그 이름, sw(색상칩)는 마지막
+const rankOf = (name) => { const b = baseOf(name).toLowerCase(), k = keyOf(name).toLowerCase(), rest = b.slice(b.indexOf(k) + k.length); if (/sw|swatch/.test(rest)) return 900; const n = rest.match(/[0-9]+/); return n ? +n[0] : 0; };
 function showPhotos() {
   Promise.all([fetch('/api/photos', { cache: 'no-store' }).then((r) => r.json()), fetch('/data/item_map.csv', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''))]).then(([p, t]) => {
     known = new Set(t.trim().split('\\n').slice(1).map((l) => (l.split(',')[1] || '').toUpperCase()));
@@ -618,6 +622,9 @@ $('psend').addEventListener('click', async () => {
       for (const [n, ent] of Object.entries(z.files)) if (!ent.dir && /\\.(jpe?g|png|webp|gif|bmp)$/i.test(n) && !/(^|\\/)(__MACOSX|\\.)/.test(n)) list.push({ name: n, get: () => ent.async('blob') });
     } else if (/^image\\//.test(f.type) || /\\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)) list.push({ name: f.name, get: async () => f });
   }
+  const best = new Map();
+  for (const it of list) { const k = keyOf(it.name), o = best.get(k); if (!o || rankOf(it.name) < rankOf(o.name)) best.set(k, it); }
+  const total = list.length; list.length = 0; list.push(...best.values());
   let ok = 0, fail = [], unk = [];
   for (let i = 0; i < list.length; i++) {
     const it = list[i], key = keyOf(it.name);
@@ -631,7 +638,7 @@ $('psend').addEventListener('click', async () => {
     } catch (e) { fail.push(it.name.split('/').pop()); }
   }
   prog.className = ok ? 'ok' : 'bad';
-  prog.textContent = list.length ? '사진 ' + ok + '장을 올렸습니다.' + (fail.length ? ' 못 올린 사진 ' + fail.length + '장.' : '') : '사진 파일을 찾지 못했습니다.';
+  prog.textContent = list.length ? '사진 ' + total + '장에서 ITEM번호 ' + list.length + '개를 찾아 대표 사진 ' + ok + '장을 올렸습니다.' + (fail.length ? ' 못 올린 사진 ' + fail.length + '장.' : '') : '사진 파일을 찾지 못했습니다.';
   if (unk.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = 'ERP 판매 자료에 없는 ITEM번호 ' + unk.length + '개(아직 안 팔렸거나 이름이 다름): ' + unk.slice(0, 15).join(', ') + (unk.length > 15 ? ' …' : ''); box.appendChild(w); }
   if (fail.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '못 올린 사진: ' + fail.slice(0, 15).join(', ') + (fail.length > 15 ? ' …' : '') + ' (파일 이름이 ITEM번호인지, 사진 파일이 맞는지 확인해 주세요)'; box.appendChild(w); }
   $('psend').disabled = false; $('psend').textContent = '사진 올리기'; showPhotos();
