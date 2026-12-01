@@ -456,7 +456,8 @@ ol { margin: 0; padding-left: 1.3em; }
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
   <p class="muted">파일 이름을 <b>ITEM번호</b>(예: <b>56968.jpg</b>, 앞 다섯 자리만 맞으면 <b>56968_W080.jpg</b>도 됨)로 해서 여러 장이나 zip 파일로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
-  <label class="drop" for="pfile"><b id="pdrop-title">사진 고르기 (여러 장 또는 zip)</b><span class="muted" id="pdrop-sub">.jpg · .png · .webp · .zip</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
+  <label class="drop" id="pdrop" for="pfile"><b id="pdrop-title">사진 폴더를 여기로 끌어다 놓거나, 눌러서 사진을 고르세요</b><span class="muted" id="pdrop-sub">폴더째 끌어다 놓기 · 여러 장 · zip 모두 됩니다 (.jpg · .png · .webp · .zip)</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
+  <p class="muted" style="text-align:center">또는 <a href="#" id="pfolder-btn">폴더 통째로 고르기</a><input id="pfolder" type="file" webkitdirectory directory multiple hidden></p>
   <button id="psend" type="button" disabled>사진 올리기</button>
   <div class="box" id="presult" hidden></div>
   <p class="muted"><a href="/">대시보드로 돌아가기</a> · <a href="/links">매장 공유 링크</a> · <a href="/logout">로그아웃</a></p>
@@ -580,10 +581,29 @@ async function shrink(blob) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
 }
-$('pfile').addEventListener('change', (e) => {
-  ppicked = [...e.target.files]; if (!ppicked.length) return;
-  $('pdrop-title').textContent = ppicked.length === 1 ? ppicked[0].name : ppicked.length + '개 파일';
-  $('pdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('psend').disabled = false;
+function pickPhotos(files) {
+  ppicked = files.filter((f) => /[.](jpe?g|png|webp|gif|bmp|zip)$/i.test(f.name) && !/^[.]/.test(f.name));
+  if (!ppicked.length) { $('pdrop-sub').textContent = '사진 파일을 찾지 못했습니다.'; $('psend').disabled = true; return; }
+  $('pdrop-title').textContent = ppicked.length === 1 ? ppicked[0].name : '사진 ' + ppicked.length + '개 골랐습니다';
+  $('pdrop-sub').textContent = '다른 사진을 고르려면 다시 누르거나 끌어다 놓으세요'; $('psend').disabled = false;
+}
+$('pfile').addEventListener('change', (e) => pickPhotos([...e.target.files]));
+$('pfolder').addEventListener('change', (e) => pickPhotos([...e.target.files]));
+$('pfolder-btn').addEventListener('click', (e) => { e.preventDefault(); $('pfolder').click(); });
+// 폴더째 끌어다 놓기: 하위 폴더까지 사진을 모읍니다
+const readAll = (entry) => new Promise((ok) => {
+  if (entry.isFile) return entry.file((f) => ok([f]), () => ok([]));
+  const rd = entry.createReader(), out = [];
+  const next = () => rd.readEntries(async (es) => { if (!es.length) return ok((await Promise.all(out.map(readAll))).flat()); out.push(...es); next(); }, () => ok([]));
+  next();
+});
+const pd = $('pdrop');
+['dragenter', 'dragover'].forEach((t) => pd.addEventListener(t, (e) => { e.preventDefault(); pd.classList.add('over'); }));
+pd.addEventListener('dragleave', () => pd.classList.remove('over'));
+pd.addEventListener('drop', async (e) => {
+  e.preventDefault(); pd.classList.remove('over');
+  const items = [...(e.dataTransfer.items || [])].map((i) => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  pickPhotos(items.length ? (await Promise.all(items.map(readAll))).flat() : [...e.dataTransfer.files]);
 });
 $('psend').addEventListener('click', async () => {
   if (!ppicked.length) return;
