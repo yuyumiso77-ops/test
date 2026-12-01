@@ -1,5 +1,5 @@
 // 오늘의 질문 답변 → 전일 매장 현황 (Railway 사이트 전용)
-// '오늘 현장 점검' 탭 맨 위에 마지막 마감일 기준 답변을 모아 보여 줍니다. 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
+// '부진 매장 · 현장 점검' 탭의 ① 오늘 현장 점검 바로 아래에 마지막 마감일 기준 답변을 모아 보여 줍니다. 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
 (() => {
   let items = [], mgr = new Map(), box, tbObs;
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
@@ -137,7 +137,7 @@
   }
 
   function mount() {
-    const tab = document.getElementById('tab-visit');
+    const tab = document.getElementById('tab-weak'), after = document.getElementById('visit-sec');
     if (!tab || box) return;
     const sec = $('section', 'fj-section'); sec.id = 'voice-section';
     const title = $('div', 'fj-sec-title');
@@ -148,7 +148,7 @@
     const more = $('details', 'fd-more'); more.append($('summary', '', '매장별 답변 보기 · 필요할 때만 답변 남기기'));
     const list = $('ul', 'fv-list'); more.append(list);
     sec.append(title, sum, insl, dist, wrap, more);
-    tab.insertBefore(sec, tab.firstElementChild);
+    tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
     box = { sum, ins: insl, dist, tb, list, more, hr };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}

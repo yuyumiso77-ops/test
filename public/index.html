@@ -262,9 +262,8 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
     <button type="button" role="tab" data-tab="tab-month" aria-selected="false">월별 매출 추이</button>
     <button type="button" role="tab" data-tab="tab-now" aria-selected="true" class="is-on">당월 매출 현황</button>
     <button type="button" role="tab" data-tab="tab-mgr" aria-selected="false">당월 담당자별 매출 실적</button>
-    <button type="button" role="tab" data-tab="tab-weak" aria-selected="false">부진 매장 개선 방안</button>
+    <button type="button" role="tab" data-tab="tab-weak" aria-selected="false">부진 매장 · 현장 점검</button>
     <button type="button" role="tab" data-tab="tab-comp" aria-selected="false">경쟁 브랜드 동향</button>
-    <button type="button" role="tab" data-tab="tab-visit" aria-selected="false">오늘 현장 점검</button>
   </nav>
 
   <section class="fj-tab" id="tab-year" hidden>
@@ -1005,10 +1004,17 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   </section>
 
   <section class="fj-tab" id="tab-weak" hidden>
+  <section class="fj-section" id="visit-sec">
+    <div class="fj-sec-title"><h2>① 오늘 현장 점검 매장</h2><span class="fj-label">자료를 올릴 때마다 다시 고릅니다. 담당자마다 최근 7일 하락(비율과 금액)이 크거나, 매출 0원인 날·반품·베스트 상품 미판매·경쟁사 상승이 겹친 매장이 1순위이고, 2순위는 같은 지역(매장코드 둘째 글자)에서 고릅니다. 이번 달이 작년보다 10% 넘게 높은 매장은 뺍니다. 잘하는 매장은 이번 달 +10% 이상이고 최근 7일도 작년보다 나은 매장 중 담당자별 한 곳으로, 배울 점을 다른 매장과 나누려고 넣었습니다. 경쟁사는 마지막 달 백화점 동업계 자료입니다. 매장 칸의 빨간 글씨는 아래 ② 부진 매장 목록에도 있는 매장입니다.</span></div>
+    <p class="fj-lede" data-draw="visit-sum">—</p>
+    <div class="fj-tablewrap"><table class="fj-table" id="visit-table" data-source="visit" data-row-key="store_code">
+      <thead><tr><th>담당자</th><th>순서</th><th>매장</th><th>고른 이유 · 잘한 점</th><th>확인할 것 · 배워 올 것</th></tr></thead>
+      <tbody data-draw="visit-rows"></tbody></table></div>
+  </section>
   <section class="fj-section" id="weak-head">
     <div class="fj-sec-title">
-      <h2>담당자별 부진 매장 선별과 개선 방안</h2>
-      <span class="fj-label">달을 고르면 그 달 자료로 다시 고릅니다. 진행 중인 달은 마지막 판매일까지, 지난 달은 그 달 전체를 작년 같은 날짜와 비교합니다.</span>
+      <h2>② 부진 매장 선별과 개선 방안</h2>
+      <span class="fj-label">①은 늘 마지막 판매일 기준이고, ②·③은 고른 달 기준입니다. 달을 고르면 그 달 자료로 다시 고릅니다. 진행 중인 달은 마지막 판매일까지, 지난 달은 그 달 전체를 작년 같은 날짜와 비교합니다.</span>
     </div>
     <div class="fj-controls">
       <label class="fj-ctl"><span class="fj-label">월</span>
@@ -1050,8 +1056,23 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   </section>
 
   <section class="fj-section" id="weak-actions">
-    <div class="fj-sec-title"><h2>공통 개선 방안과 실행 순서</h2></div>
+    <div class="fj-sec-title"><h2>③ 공통 개선 방안과 실행 순서</h2></div>
     <ol class="fj-ul" data-draw="weak-actions"></ol>
+  </section>
+  <section class="fj-section" id="visit-check">
+    <div class="fj-sec-title"><h2>④ 현장 점검 체크포인트</h2><span class="fj-label">어느 매장에서든 30분 안에 보는 순서입니다.</span></div>
+    <ol class="fj-ul">
+      <li><b>운영:</b> 인력·근무표, 영업 시간, 최근 휴무 — 매출 0원인 날과 맞춰 보기</li>
+      <li><b>위치·동선:</b> 층 공사, 매장 이동, 행사장 위치 — 매장 앞 10분 지나가는 고객 수 세기</li>
+      <li><b>재고:</b> 베스트 상품과 시즌 다운·아우터 사이즈 — 진열대와 창고 모두, 빠진 사이즈 적기</li>
+      <li><b>진열:</b> 입구·정면 시즌 대표 상품, 골프화 시착 공간 — 사진 3장</li>
+      <li><b>반품:</b> 최근 10건 사유 — 사이즈·하자·단순 변심으로 나눠 세기</li>
+      <li><b>회원:</b> 구매 고객 가입 권유, 최근 회원 문자 발송 여부</li>
+      <li><b>경쟁사:</b> 옆 매장 행사·할인율·사은품, 새로 들어온 브랜드 — 사진과 한 줄 메모</li>
+      <li><b>현장 목소리:</b> 매니저에게 "지난주에 뭐가 달랐나요?"</li>
+    </ol>
+    <p class="fj-label">점검 뒤: 매장별 원인 한 줄·조치 한 줄·사진을 남기고, 재고가 없는 베스트 상품은 추가 입고를 요청합니다. 다음 날 자료를 올리면 이 탭에서 같은 매장이 ①·②에 남는지 다시 봅니다.</p>
+  </section>
   </section>
   </section>
 
@@ -1104,29 +1125,6 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   </section>
   </section>
 
-  <section class="fj-tab" id="tab-visit" hidden>
-  <section class="fj-section">
-    <div class="fj-sec-title"><h2>오늘 현장 점검 매장</h2><span class="fj-label">자료를 올릴 때마다 다시 고릅니다. 담당자마다 최근 7일 하락(비율과 금액)이 크거나, 매출 0원인 날·반품·베스트 상품 미판매·경쟁사 상승이 겹친 매장이 1순위이고, 2순위는 같은 지역(매장코드 둘째 글자)에서 고릅니다. 이번 달이 작년보다 10% 넘게 높은 매장은 뺍니다. 잘하는 매장은 이번 달 +10% 이상이고 최근 7일도 작년보다 나은 매장 중 담당자별 한 곳으로, 배울 점을 다른 매장과 나누려고 넣었습니다. 경쟁사는 마지막 달 백화점 동업계 자료입니다.</span></div>
-    <p class="fj-lede" data-draw="visit-sum">—</p>
-    <div class="fj-tablewrap"><table class="fj-table" id="visit-table" data-source="visit" data-row-key="store_code">
-      <thead><tr><th>담당자</th><th>순서</th><th>매장</th><th>고른 이유 · 잘한 점</th><th>확인할 것 · 배워 올 것</th></tr></thead>
-      <tbody data-draw="visit-rows"></tbody></table></div>
-  </section>
-  <section class="fj-section">
-    <div class="fj-sec-title"><h2>공통 체크포인트</h2><span class="fj-label">어느 매장에서든 30분 안에 보는 순서입니다.</span></div>
-    <ol class="fj-ul">
-      <li><b>운영:</b> 인력·근무표, 영업 시간, 최근 휴무 — 매출 0원인 날과 맞춰 보기</li>
-      <li><b>위치·동선:</b> 층 공사, 매장 이동, 행사장 위치 — 매장 앞 10분 지나가는 고객 수 세기</li>
-      <li><b>재고:</b> 베스트 상품과 시즌 다운·아우터 사이즈 — 진열대와 창고 모두, 빠진 사이즈 적기</li>
-      <li><b>진열:</b> 입구·정면 시즌 대표 상품, 골프화 시착 공간 — 사진 3장</li>
-      <li><b>반품:</b> 최근 10건 사유 — 사이즈·하자·단순 변심으로 나눠 세기</li>
-      <li><b>회원:</b> 구매 고객 가입 권유, 최근 회원 문자 발송 여부</li>
-      <li><b>경쟁사:</b> 옆 매장 행사·할인율·사은품, 새로 들어온 브랜드 — 사진과 한 줄 메모</li>
-      <li><b>현장 목소리:</b> 매니저에게 "지난주에 뭐가 달랐나요?"</li>
-    </ol>
-    <p class="fj-label">점검 뒤: 매장별 원인 한 줄·조치 한 줄·사진을 남기고, 재고가 없는 베스트 상품은 추가 입고를 요청합니다. 다음 날 자료를 올리면 이 탭과 부진 매장 개선 방안 탭에서 같은 매장을 다시 봅니다.</p>
-  </section>
-  </section>
 
   <details class="fj-foot" id="about">
     <summary>데이터와 계산 방식</summary>
@@ -2946,7 +2944,7 @@ function fjShowTab(id) {
   dash.setLink(id);
 }
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => fjShowTab(b.dataset.tab)));
-fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp', 'tab-visit'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'tab-now');
+{ const h = location.hash.slice(1) === 'tab-visit' ? 'tab-weak' : location.hash.slice(1); fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp'].includes(h) ? h : 'tab-now'); }
 
 // ── 필터 ──
 document.querySelectorAll('#type-select').forEach((s) => s.addEventListener('change', () => dash.setParams({ type: s.value, store: '' })));
@@ -3748,10 +3746,11 @@ dash.draw('weak-rows', (tb) => {
   const d = dash.data('mgr_weak');
   if (d.status !== 'ok') return FJ.rowsMsg(tb, 9, d.status === 'error' ? '자료를 불러오지 못했습니다.' : '—');
   if (!d.data.length) return FJ.rowsMsg(tb, 9, '기준에 드는 매장이 없습니다.');
-  const T = ['', '집중 관리', '누계 회복 중', '최근 급락'];
+  const T = ['', '집중 관리', '누계 회복 중', '최근 급락'], v = dash.data('visit'), vm = new Map(v.status === 'ok' ? v.data.filter((x) => x.order).map((x) => [x.store_code, x.order]) : []);
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.store_code;
-    tr.append(FJ.td(T[r.tier], r.tier === 1 ? 'fj-down' : ''), FJ.td(r.manager), FJ.td(r.store), FJ.td(r.fix), FJ.td(r.cause),
+    const st = FJ.td(r.store); if (vm.has(r.store_code)) { const b = document.createElement('div'); b.className = 'fj-down'; b.textContent = `오늘 점검 ${vm.get(r.store_code)}순위`; st.append(b); }
+    tr.append(FJ.td(T[r.tier], r.tier === 1 ? 'fj-down' : ''), FJ.td(r.manager), st, FJ.td(r.fix), FJ.td(r.cause),
       FJ.td(FJ.signed(r.yoy), 'n ' + FJ.tone(r.yoy)), FJ.td(FJ.signed(r.w_yoy), 'n ' + FJ.tone(r.w_yoy)), FJ.td(FJ.compact(r.gap), 'n'), FJ.td(FJ.won(r.net), 'n'));
     return tr;
   }));
@@ -3786,9 +3785,11 @@ dash.draw('visit-rows', (tb) => {
   const d = dash.data('visit');
   if (d.status !== 'ok') return FJ.rowsMsg(tb, 5, d.status === 'error' ? '자료를 불러오지 못했습니다.' : '—');
   if (!d.data.length) return FJ.rowsMsg(tb, 5, '점검할 매장이 없습니다.');
+  const w = dash.data('mgr_weak'), wm = new Map(w.status === 'ok' ? w.data.map((x) => [x.store_code, x.tier]) : []);
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.store_code;
-    tr.append(FJ.td(r.order === 1 || (r.order === 0 && !d.data.some((x) => x.manager === r.manager && x.order)) ? r.manager : ''), FJ.td(['잘하는 매장 (배울 점)', '1순위', '2순위 (같은 지역)'][r.order], r.order === 1 ? 'fj-down' : r.order ? '' : 'fj-up'), FJ.td(r.store), FJ.td(r.why), FJ.td(r.check));
+    const st = FJ.td(r.store); if (wm.has(r.store_code)) { const b = document.createElement('div'); b.className = 'fj-down'; b.textContent = '부진: ' + ['', '집중 관리', '누계 회복 중', '최근 급락'][wm.get(r.store_code)]; st.append(b); }
+    tr.append(FJ.td(r.order === 1 || (r.order === 0 && !d.data.some((x) => x.manager === r.manager && x.order)) ? r.manager : ''), FJ.td(['잘하는 매장 (배울 점)', '1순위', '2순위 (같은 지역)'][r.order], r.order === 1 ? 'fj-down' : r.order ? '' : 'fj-up'), st, FJ.td(r.why), FJ.td(r.check));
     return tr;
   }));
 });
