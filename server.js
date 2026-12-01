@@ -289,6 +289,21 @@ function rollMonth(stage, newFirst) {
   return oldMonth;
 }
 
+// 상품코드 ↔ ITEM번호 목록은 지우지 않고 계속 모읍니다(제품 사진 연결용). 같은 짝은 큰 매출을 남깁니다.
+function mergeItemMap(stage) {
+  const add = path.join(stage, 'item_map.csv'); if (!fs.existsSync(add)) return;
+  const old = currentFile('item_map.csv'), m = new Map();
+  for (const f of [old, add]) {
+    if (!f) continue;
+    for (const r of parseCsv(fs.readFileSync(f, 'utf8')).rows) { if (!r[0] || !r[1]) continue; const k = r[0] + '\u0001' + r[1]; m.set(k, Math.max(m.get(k) || 0, Number(r[2]) || 0)); }
+  }
+  fs.writeFileSync(add, toCsv(['product_code', 'item_no', 'net'], [...m].map(([k, n]) => [...k.split('\u0001'), String(n)])));
+}
+// 제품 사진: 저장 공간(dataDir)/photos/<ITEM번호>.jpg — 브라우저에서 줄인 JPEG만 받습니다
+const photoDir = () => path.join(dataDir, 'photos');
+const PHOTO_KEY = /^[A-Za-z0-9-]{3,30}$/;
+function listPhotos() { try { return fs.readdirSync(photoDir()).filter((f) => f.endsWith('.jpg')).map((f) => f.slice(0, -4)); } catch { return []; } }
+
 // 담당자 파일: 매장코드·매장명·유통사·담당자 열이 있는 엑셀 → managers.csv (저장소가 아니라 저장 공간에만 둡니다)
 const MANAGER_HEAD = ['store_code', 'store_name', 'channel', 'manager'];
 async function parseManagers(file) {
@@ -367,6 +382,7 @@ function handleUpload(req, res, by, kind = 'sales') {
       fs.mkdirSync(dataDir, { recursive: true });
       const stage = fs.mkdtempSync(path.join(dataDir, '.incoming-'));
       for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(stage, name), body);
+      mergeItemMap(stage);
       const rolled = rollMonth(stage, meta.first);
       const name = decodeURIComponent(String(req.headers['x-file-name'] || '')).slice(0, 200);
       const full = { ...meta, uploaded_at: new Date().toISOString(), file_name: name, by, persistent: !!volumeDir, rolled_month: rolled };
@@ -437,8 +453,15 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="cfile"><b id="cdrop-title">동업계 매출 엑셀 고르기</b><span class="muted" id="cdrop-sub">.xlsx 파일 하나 (롯데·현대 따로면 하나씩 올리세요)</span><input id="cfile" type="file" accept=".xlsx" hidden></label>
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
+  <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
+  <p class="muted">파일 이름을 <b>ITEM번호</b>(예: <b>56968.jpg</b>, 앞 다섯 자리만 맞으면 <b>56968_W080.jpg</b>도 됨)로 해서 여러 장이나 zip 파일로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
+  <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
+  <label class="drop" for="pfile"><b id="pdrop-title">사진 고르기 (여러 장 또는 zip)</b><span class="muted" id="pdrop-sub">.jpg · .png · .webp · .zip</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
+  <button id="psend" type="button" disabled>사진 올리기</button>
+  <div class="box" id="presult" hidden></div>
   <p class="muted"><a href="/">대시보드로 돌아가기</a> · <a href="/links">매장 공유 링크</a> · <a href="/logout">로그아웃</a></p>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 let picked = null;
@@ -488,14 +511,14 @@ showCurrent();
 let mpicked = null;
 function showMgr() {
   fetch('/data/managers.csv', { cache: 'no-store' }).then((r) => r.text()).then((t) => {
-    const rows = t.trim().split('\n').slice(1).filter(Boolean);
+    const rows = t.trim().split('\\n').slice(1).filter(Boolean);
     const m = new Set(rows.map((l) => l.split(',').pop()));
     $('mgr-current').textContent = rows.length ? '매장 ' + rows.length + '곳 · 담당자 ' + m.size + '명' : '아직 올린 담당자 자료가 없습니다.';
   }).catch(() => { $('mgr-current').textContent = '확인하지 못했습니다.'; });
 }
 $('mfile').addEventListener('change', (e) => {
   const f = e.target.files[0]; if (!f) return;
-  if (!/\.xlsx$/i.test(f.name)) { $('mdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; return; }
+  if (!/\\.xlsx$/i.test(f.name)) { $('mdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; return; }
   mpicked = f; $('mdrop-title').textContent = f.name; $('mdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('msend').disabled = false;
 });
 $('msend').addEventListener('click', async () => {
@@ -516,14 +539,14 @@ showMgr();
 let cpicked = null;
 function showComp() {
   fetch('/data/competitors.csv', { cache: 'no-store' }).then((r) => r.text()).then((t) => {
-    const rows = t.trim().split('\n').slice(1).filter(Boolean), ms = [...new Set(rows.map((l) => l.slice(0, 7)))].sort();
+    const rows = t.trim().split('\\n').slice(1).filter(Boolean), ms = [...new Set(rows.map((l) => l.slice(0, 7)))].sort();
     const g = [...new Set(rows.map((l) => l.split(',')[1]))].join('·');
     $('c-current').textContent = rows.length ? g + ' · ' + ms[0] + ' ~ ' + ms[ms.length - 1] + ' · ' + rows.length.toLocaleString('ko-KR') + '줄' : '아직 올린 경쟁 브랜드 자료가 없습니다.';
   }).catch(() => { $('c-current').textContent = '확인하지 못했습니다.'; });
 }
 $('cfile').addEventListener('change', (e) => {
   const f = e.target.files[0]; if (!f) return;
-  if (!/\.xlsx$/i.test(f.name)) { $('cdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; return; }
+  if (!/\\.xlsx$/i.test(f.name)) { $('cdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; return; }
   cpicked = f; $('cdrop-title').textContent = f.name; $('cdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('csend').disabled = false;
 });
 $('csend').addEventListener('click', async () => {
@@ -541,6 +564,59 @@ $('csend').addEventListener('click', async () => {
   box.hidden = false; $('csend').disabled = false; $('csend').textContent = '경쟁 브랜드 자료 올리기'; showComp();
 });
 showComp();
+// 제품 사진
+let ppicked = [], known = null;
+const keyOf = (name) => { const b = name.split('/').pop().replace(/\\.[^.]+$/, '').trim(); const m = b.match(/^(\\d{5})/); return (m ? m[1] : b.split(/[\\s_]/)[0]).toUpperCase(); };
+function showPhotos() {
+  Promise.all([fetch('/api/photos', { cache: 'no-store' }).then((r) => r.json()), fetch('/data/item_map.csv', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''))]).then(([p, t]) => {
+    known = new Set(t.trim().split('\\n').slice(1).map((l) => (l.split(',')[1] || '').toUpperCase()));
+    const n = p.items.length, hit = p.items.filter((k) => known.has(k)).length;
+    $('p-current').textContent = n ? '사진 ' + n.toLocaleString('ko-KR') + '장 · ERP ITEM번호와 맞는 사진 ' + hit.toLocaleString('ko-KR') + '장' : '아직 올린 사진이 없습니다.';
+  }).catch(() => { $('p-current').textContent = '확인하지 못했습니다.'; });
+}
+async function shrink(blob) {
+  const img = await createImageBitmap(blob), k = Math.min(1, 480 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
+}
+$('pfile').addEventListener('change', (e) => {
+  ppicked = [...e.target.files]; if (!ppicked.length) return;
+  $('pdrop-title').textContent = ppicked.length === 1 ? ppicked[0].name : ppicked.length + '개 파일';
+  $('pdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('psend').disabled = false;
+});
+$('psend').addEventListener('click', async () => {
+  if (!ppicked.length) return;
+  $('psend').disabled = true;
+  const box = $('presult'); box.replaceChildren(); box.hidden = false;
+  const prog = document.createElement('span'); box.appendChild(prog);
+  const list = [];
+  for (const f of ppicked) {
+    if (/\\.zip$/i.test(f.name)) {
+      if (!window.JSZip) { prog.textContent = 'zip을 여는 도구를 불러오지 못했습니다. 사진 파일을 직접 골라 주세요.'; continue; }
+      const z = await JSZip.loadAsync(f);
+      for (const [n, ent] of Object.entries(z.files)) if (!ent.dir && /\\.(jpe?g|png|webp|gif|bmp)$/i.test(n) && !/(^|\\/)(__MACOSX|\\.)/.test(n)) list.push({ name: n, get: () => ent.async('blob') });
+    } else if (/^image\\//.test(f.type) || /\\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name)) list.push({ name: f.name, get: async () => f });
+  }
+  let ok = 0, fail = [], unk = [];
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i], key = keyOf(it.name);
+    $('psend').textContent = '올리는 중… ' + (i + 1) + ' / ' + list.length;
+    try {
+      if (!/^[A-Z0-9-]{3,30}$/.test(key)) throw new Error('이름');
+      const j = await shrink(await it.get());
+      const r = await fetch('/api/photo', { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Item-No': key }, body: j });
+      const d = await r.json(); if (!d.ok) throw new Error(d.message);
+      ok++; if (known && !known.has(key)) unk.push(key);
+    } catch (e) { fail.push(it.name.split('/').pop()); }
+  }
+  prog.className = ok ? 'ok' : 'bad';
+  prog.textContent = list.length ? '사진 ' + ok + '장을 올렸습니다.' + (fail.length ? ' 못 올린 사진 ' + fail.length + '장.' : '') : '사진 파일을 찾지 못했습니다.';
+  if (unk.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = 'ERP 판매 자료에 없는 ITEM번호 ' + unk.length + '개(아직 안 팔렸거나 이름이 다름): ' + unk.slice(0, 15).join(', ') + (unk.length > 15 ? ' …' : ''); box.appendChild(w); }
+  if (fail.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '못 올린 사진: ' + fail.slice(0, 15).join(', ') + (fail.length > 15 ? ' …' : '') + ' (파일 이름이 ITEM번호인지, 사진 파일이 맞는지 확인해 주세요)'; box.appendChild(w); }
+  $('psend').disabled = false; $('psend').textContent = '사진 올리기'; showPhotos();
+});
+showPhotos();
 </script>
 </body>
 </html>`;
@@ -632,6 +708,32 @@ http.createServer((req, res) => {
     const managers = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
     const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
     return send(res, 200, SR.linksPage(rows, base, managers), { 'X-Robots-Tag': 'noindex, nofollow' });
+  }
+  if (pathname === '/api/photos' && req.method === 'GET') return json(res, 200, { items: listPhotos() });
+  if (pathname === '/api/photo' && req.method === 'POST') {
+    const key = String(req.headers['x-item-no'] || '').toUpperCase();
+    if (!PHOTO_KEY.test(key)) return json(res, 400, { ok: false, message: '사진 이름(ITEM번호)을 읽지 못했습니다.' });
+    const file = path.join(photoDir(), key + '.jpg');
+    if (req.headers['x-delete'] === '1') { const had = fs.existsSync(file); if (had) fs.rmSync(file); return json(res, 200, { ok: had }); }
+    const chunks = []; let size = 0, bad = false;
+    req.on('data', (c) => { size += c.length; if (size > 3e6) { bad = true; req.destroy(); } else chunks.push(c); });
+    req.on('end', () => {
+      if (bad) return json(res, 413, { ok: false, message: '사진이 너무 큽니다.' });
+      const b = Buffer.concat(chunks);
+      if (b.length < 100 || b[0] !== 0xff || b[1] !== 0xd8) return json(res, 400, { ok: false, message: 'JPEG 사진이 아닙니다.' });
+      fs.mkdirSync(photoDir(), { recursive: true });
+      const t = file + '.tmp'; fs.writeFileSync(t, b); fs.renameSync(t, file);
+      return json(res, 200, { ok: true, key, persistent: !!volumeDir });
+    });
+    req.on('error', () => {});
+    return;
+  }
+  const ph = pathname.match(/^\/photos\/([A-Za-z0-9-]{3,30})\.jpg$/);
+  if (ph) {
+    const f = path.join(photoDir(), ph[1].toUpperCase() + '.jpg');
+    if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' });
+    return fs.createReadStream(f).pipe(res);
   }
   if (pathname === '/api/upload') {
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }

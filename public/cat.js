@@ -96,7 +96,7 @@
     const w = $('div', 'fj-tablewrap' + (tall ? ' tall' : '')), t = $('table', 'fj-table'), h = $('tr');
     cols.forEach(([c, n]) => h.append($('th', n ? 'n' : '', c)));
     const tb = $('tbody');
-    rows.forEach(([cells, cls]) => { const tr = $('tr', cls || ''); cells.forEach(([x, k]) => tr.append($('td', k || '', x))); tb.append(tr); });
+    rows.forEach(([cells, cls]) => { const tr = $('tr', cls || ''); cells.forEach(([x, k]) => { if (x instanceof Node) { const td = $('td', k || ''); td.append(x); tr.append(td); } else tr.append($('td', k || '', x)); }); tb.append(tr); });
     t.append($('thead'), tb); t.tHead.append(h); w.append(t); return w;
   }
   const sec = (title, note) => { const s = $('section', 'fj-section'), h = $('div', 'fj-sec-title'); h.append($('h2', '', title)); if (note) h.append($('span', 'fj-label', note)); s.append(h); return s; };
@@ -256,11 +256,28 @@
         s.append($('h3', 'fj-cath', `품번 TOP ${N} · ${cond || '전체 유통'} · ${cat} ${won(fa.net)}` + (on ? ` (전체 ${won(all.net)}의 ${pct(share(fa.net, all.net))}, 품번 ${prods.length}개)` : ` · 품번 ${prods.length}개`)));
         s.append(fl);
         s.append(prods.length ? table([['순위', 1], ['품번'], ['상품명'], ['상품년도'], ['성별'], ['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['백화점 (전체)', 1], ['아울렛 (전체)', 1], ['대리점 (전체)', 1]],
-          prods.slice(0, N).map((o, i) => [[[String(i + 1), 'n'], [o.k], [o.nm], [/^\d\d/.test(o.se || '') ? o.se.slice(0, 2) + '년' + ((o.se || '').slice(0, 2) === yy ? ' (정상)' : ' (이월)') : '—'], [o.ge === 'Man' ? '남성' : o.ge === 'Woman' ? '여성' : '—'], [o.it], [won(o.net), 'n'], [pct(share(o.net, fa.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [won((o.by && o.by.get('백화점')) || 0), 'n'], [won((o.by && o.by.get('아울렛')) || 0), 'n'], [won((o.by && o.by.get('대리점')) || 0), 'n']]]), true) : $('p', 'fj-empty', '조건에 맞는 품번이 없습니다.'));
+          prods.slice(0, N).map((o, i) => [[[String(i + 1), 'n'], [thumb(o.k)], [o.nm], [/^\d\d/.test(o.se || '') ? o.se.slice(0, 2) + '년' + ((o.se || '').slice(0, 2) === yy ? ' (정상)' : ' (이월)') : '—'], [o.ge === 'Man' ? '남성' : o.ge === 'Woman' ? '여성' : '—'], [o.it], [won(o.net), 'n'], [pct(share(o.net, fa.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [won((o.by && o.by.get('백화점')) || 0), 'n'], [won((o.by && o.by.get('아울렛')) || 0), 'n'], [won((o.by && o.by.get('대리점')) || 0), 'n']]]), true) : $('p', 'fj-empty', '조건에 맞는 품번이 없습니다.'));
       }
       out.push(s);
     }
     el.replaceChildren(...out);
+  }
+
+  // 제품 사진 (ITEM번호.jpg) — 품번마다 매출이 가장 큰 ITEM번호 중 사진이 있는 것
+  let photos = null; const byPc = {};
+  const loadPhotos = () => fetch('/api/photos', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { items: [] })).then((d) => { photos = new Set(d.items || []); window.dash.draw(); }).catch(() => { photos = new Set(); });
+  function photoOf(pc) {
+    if (!photos || !photos.size) return null;
+    const im = window.dash.data('item_map'); if (im.status !== 'ok') return null;
+    if (byPc.src !== im.data) { byPc.src = im.data; byPc.m = d3.group(im.data, (r) => r.product_code); }
+    const c = (byPc.m.get(pc) || []).slice().sort((a, b) => (+b.net || 0) - (+a.net || 0)).find((r) => photos.has(String(r.item_no).toUpperCase()));
+    return c ? String(c.item_no).toUpperCase() : null;
+  }
+  function thumb(pc) {
+    const k = photoOf(pc), w = $('div', 'fj-pcell');
+    if (k) { const a = $('a'); a.href = 'photos/' + k + '.jpg'; a.target = '_blank'; a.rel = 'noopener'; const i = $('img'); i.src = 'photos/' + k + '.jpg'; i.alt = pc; i.loading = 'lazy'; a.append(i); w.append(a); }
+    else w.append($('span', 'fj-noimg'));
+    w.append($('span', '', pc)); return w;
   }
 
   function mount() {
@@ -279,10 +296,11 @@
 .fj-catseg button+button{border-left:1px solid var(--color-border-line)}
 .fj-catseg button.is-on{background:var(--color-fg);color:var(--color-bg)}
 .fj-table tr.fj-subrow td{font-weight:600;background:var(--color-panel)}
+.fj-pcell{display:flex;align-items:center;gap:8px}.fj-pcell img{width:44px;height:44px;object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--color-border-line);display:block}.fj-noimg{width:44px;height:44px;border-radius:6px;border:1px dashed var(--color-border-line);display:inline-block;flex:none}
 .fj-cath{margin:8px 0 0;font-size:15px;font-weight:600}
 .fj-catmore summary{cursor:pointer;color:var(--color-fg-muted);font-size:14px;margin-bottom:8px}`;
     document.head.append(st);
-    window.dash.draw('cat-main', render);
+    window.dash.draw('cat-main', render); loadPhotos();
     if (location.hash === '#tab-cat' && window.fjShowTab) window.fjShowTab('tab-cat'); else window.dash.draw();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

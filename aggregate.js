@@ -81,6 +81,7 @@ async function aggregate(file) {
       hour: text(r['판매시간']).trim().slice(0, 2),
       saleType: text(r['판매형태']).trim(),
       productCode: text(r['상품코드']).trim(),
+      itemNo: (() => { const it = text(r['ITEM번호']).trim(); return (it.match(/^(\d{5})/) || [])[1] || it.split(/\s+/)[0] || ''; })(),
       productName: text(r['상품명']).trim(),
       line: text(r['라인']).trim() || '기타',
       item: text(r['아이템']).trim() || '기타',
@@ -132,6 +133,13 @@ async function aggregate(file) {
     const list = [...m.values()].map((o) => ({ ...o, product_name: nameOf(o.product_code), season: seasons.get(o.product_code) }))
       .sort((a, b) => cmp(a.store_code, b.store_code) || cmp(a.line, b.line) || cmp(a.item, b.item) || cmp(a.gender, b.gender) || cmp(a.product_code, b.product_code));
     out['product_store.csv'] = csv(['store_code', 'line', 'item', 'gender', 'product_code', 'product_name', 'season', 'qty', 'net', 'confirmed', 'tag'], list);
+  }
+
+  // item_map: 상품코드 ↔ ITEM번호(스타일 번호, 사진 연결용)
+  {
+    const m = new Map();
+    for (const r of rows) { if (!r.productCode || !r.itemNo) continue; const k = r.productCode + '\u0001' + r.itemNo; m.set(k, (m.get(k) || 0) + r.amt); }
+    out['item_map.csv'] = csv(['product_code', 'item_no', 'net'], [...m].map(([k, net]) => { const [product_code, item_no] = k.split('\u0001'); return { product_code, item_no, net: Math.round(net) }; }));
   }
 
   // saletype_store
