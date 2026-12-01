@@ -454,7 +454,7 @@ ol { margin: 0; padding-left: 1.3em; }
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
-  <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_01처럼 가장 작은 번호, 색상칩 _sw 제외)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
+  <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_sw 사진, 없으면 _01처럼 가장 작은 번호)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
   <label class="drop" id="pdrop" for="pfile"><b id="pdrop-title">사진 폴더를 여기로 끌어다 놓거나, 눌러서 사진을 고르세요</b><span class="muted" id="pdrop-sub">폴더째 끌어다 놓기 · 여러 장 · zip 모두 됩니다 (.jpg · .png · .webp · .zip)</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
   <p class="muted" style="text-align:center">또는 <a href="#" id="pfolder-btn">폴더 통째로 고르기</a><input id="pfolder" type="file" webkitdirectory directory multiple hidden></p>
@@ -570,8 +570,8 @@ let ppicked = [], known = null;
 // 파일 이름에서 ITEM번호 찾기: 이름 안의 다섯 자리 숫자(FJ_43232_01.png → 43232), 없으면 이름 첫 덩어리
 const baseOf = (name) => name.split('/').pop().replace(/[.][^.]+$/, '').trim();
 const keyOf = (name) => { const b = baseOf(name), m = b.match(/(^|[^0-9])([0-9]{5})([^0-9]|$)/); return (m ? m[2] : b.split(/[ _]/)[0]).toUpperCase(); };
-// 같은 ITEM번호 사진이 여러 장이면 대표 한 장: _01 같은 가장 작은 번호, 번호가 없으면 그 이름, sw(색상칩)는 마지막
-const rankOf = (name) => { const b = baseOf(name).toLowerCase(), k = keyOf(name).toLowerCase(), rest = b.slice(b.indexOf(k) + k.length); if (/sw|swatch/.test(rest)) return 900; const n = rest.match(/[0-9]+/); return n ? +n[0] : 0; };
+// 같은 ITEM번호 사진이 여러 장이면 대표 한 장: _sw 사진, 없으면 _01 같은 가장 작은 번호
+const rankOf = (name) => { const b = baseOf(name).toLowerCase(), k = keyOf(name).toLowerCase(), rest = b.slice(b.indexOf(k) + k.length); if (/sw|swatch/.test(rest)) return -1; const n = rest.match(/[0-9]+/); return n ? +n[0] : 0; };
 function showPhotos() {
   Promise.all([fetch('/api/photos', { cache: 'no-store' }).then((r) => r.json()), fetch('/data/item_map.csv', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''))]).then(([p, t]) => {
     known = new Set(t.trim().split('\\n').slice(1).map((l) => (l.split(',')[1] || '').toUpperCase()));
