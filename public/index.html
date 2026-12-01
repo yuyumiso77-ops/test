@@ -175,6 +175,11 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-halo { paint-order: stroke; stroke: var(--color-bg); stroke-width: 4px; stroke-linejoin: round; }
 .fj-up { color: var(--color-ok); }
 .fj-down { color: var(--color-bad); }
+.fj-vgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; margin-top: 6px; }
+.fj-vrow { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.fj-vb { flex: none; font-size: 12px; padding: 1px 6px; border-radius: 4px; border: 1px solid; color: var(--color-fg-muted); }
+.fj-vb.o1 { color: var(--color-bad); }
+.fj-vb.o0 { color: var(--color-ok); }
 .fj-best { color: var(--color-ok); }
 .fj-worst { color: var(--color-bad); }
 .fj-strip-dot { cursor: default; }
@@ -1006,7 +1011,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   <section class="fj-tab" id="tab-weak" hidden>
   <section class="fj-section" id="visit-sec">
     <div class="fj-sec-title"><h2>① 오늘 현장 점검 매장</h2><span class="fj-label">자료를 올릴 때마다 다시 고릅니다. 담당자마다 최근 7일 하락(비율과 금액)이 크거나, 매출 0원인 날·반품·베스트 상품 미판매·경쟁사 상승이 겹친 매장이 1순위이고, 2순위는 같은 지역(매장코드 둘째 글자)에서 고릅니다. 이번 달이 작년보다 10% 넘게 높은 매장은 뺍니다. 잘하는 매장은 이번 달 +10% 이상이고 최근 7일도 작년보다 나은 매장 중 담당자별 한 곳으로, 배울 점을 다른 매장과 나누려고 넣었습니다. 경쟁사는 마지막 달 백화점 동업계 자료입니다. 매장 칸의 빨간 글씨는 아래 ② 부진 매장 목록에도 있는 매장입니다.</span></div>
-    <p class="fj-lede" data-draw="visit-sum">—</p>
+    <div data-draw="visit-sum">—</div>
     <div class="fj-tablewrap"><table class="fj-table" id="visit-table" data-source="visit" data-row-key="store_code">
       <thead><tr><th>담당자</th><th>순서</th><th>매장</th><th>고른 이유 · 잘한 점</th><th>확인할 것 · 배워 올 것</th></tr></thead>
       <tbody data-draw="visit-rows"></tbody></table></div>
@@ -3775,11 +3780,20 @@ dash.draw('weak-actions', (el) => {
 FJ.cbrand = (list) => { const b = dash.params().cbrand; return list.includes(b) ? b : list.includes(FJ.OURS) ? FJ.OURS : list[0]; };
 dash.draw('visit-sum', (el) => {
   const d = dash.data('visit');
-  if (d.status !== 'ok') { el.textContent = '—'; return; }
-  if (!d.data.length) { el.textContent = '담당자 자료가 없거나 점검할 만큼 떨어진 매장이 없습니다.'; return; }
-  const l = d.data[0].last, n = FJ.shiftDays(l, 1);
-  const g = d.data.filter((r) => !r.order);
-  el.textContent = `${FJ.md(n)}(${FJ.dow(n)}) 점검 추천 · ${FJ.md(l)}까지 자료 기준 · ` + Array.from(d3.group(d.data.filter((r) => r.order), (r) => r.manager), ([m, v]) => `${m} ${v.map((r) => FJ.short(r.store)).join(' → ')}`).join(' · ') + (g.length ? ` · 잘하는 매장: ${g.map((r) => FJ.short(r.store)).join(', ')}` : '');
+  if (d.status !== 'ok' || !d.data.length) { el.textContent = d.status === 'ok' ? '담당자 자료가 없거나 점검할 만큼 떨어진 매장이 없습니다.' : '—'; return; }
+  const l = d.data[0].last, n = FJ.shiftDays(l, 1), w = dash.data('mgr_weak'), wm = new Set(w.status === 'ok' ? w.data.map((x) => x.store_code) : []);
+  const E = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }, g = E('div', 'fj-vgrid');
+  for (const [m, v] of d3.group(d.data, (r) => r.manager)) {
+    const c = E('div', 'fj-card'); c.append(E('b', '', m));
+    for (const r of v.slice().sort((a, b) => (a.order || 9) - (b.order || 9))) {
+      const row = E('div', 'fj-vrow'), t = E('div'), nm = E('div', '', FJ.short(r.store));
+      if (wm.has(r.store_code)) nm.append(E('span', 'fj-down', ' · 부진'));
+      t.append(nm, E('div', 'fj-label', r.why.split(', ')[0]));
+      row.append(E('span', 'fj-vb o' + r.order, ['배울 매장', '1순위', '2순위'][r.order]), t); c.append(row);
+    }
+    g.append(c);
+  }
+  el.replaceChildren(E('p', 'fj-label', `${FJ.md(n)}(${FJ.dow(n)}) 점검 추천 · ${FJ.md(l)}까지 자료 기준 · 자세한 이유와 확인할 것은 아래 표`), g);
 });
 dash.draw('visit-rows', (tb) => {
   const d = dash.data('visit');
