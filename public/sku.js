@@ -61,8 +61,8 @@
       const se = $('select', 'dash-select'); O[k].forEach((v) => se.append(new Option(VL[k] ? VL[k](v) : v, v))); se.value = F[k]; se.onchange = () => D.setParams({ [k]: se.value });
       l.append(se); ctl.append(l);
     }
-    const ql = $('label', 'fj-ctl'); ql.append($('span', 'fj-label', '검색 (품번·상품명·아이템)'));
-    const qi = $('input', 'dash-select'); qi.type = 'search'; qi.value = P.sq || ''; qi.placeholder = '예: ProSL, FNSMI, PANTS'; qi.onchange = () => D.setParams({ sq: qi.value.trim() });
+    const ql = $('label', 'fj-ctl'); ql.append($('span', 'fj-label', '검색 (품번·상품명·아이템·시즌)'));
+    const qi = $('input', 'dash-select'); qi.type = 'search'; qi.value = P.sq || ''; qi.placeholder = '예: ProSL, PANTS, 26FW'; qi.onchange = () => D.setParams({ sq: qi.value.trim() });
     ql.append(qi); ctl.append(ql);
     head.append(ctl);
 
@@ -76,7 +76,7 @@
     if (!weeks.length) { head.append($('p', 'fj-empty', '이 매장은 올해 판매 자료가 없습니다.')); el.replaceChildren(head); return; }
     const vi = F.sval === '수량' ? 0 : 1, q = (P.sq || '').toLowerCase();
     const curWeekEnd = new Date(Date.parse(weeks[weeks.length - 1] + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10), partial = curWeekEnd > last;
-    const rows = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item).toLowerCase().includes(q)))
+    const rows = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item + ' ' + r.season).toLowerCase().includes(q)))
       .map((r) => {
         const vals = weeks.map((w) => (r.w[w] ? r.w[w][vi] : 0)), qty = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][0] : 0)), net = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][1] : 0)), tag = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][2] : 0));
         // 변화: 마지막 '끝난' 주 ÷ 그 앞 4주 평균 (맨 끝 주가 덜 끝났으면 그 앞 주 기준)
@@ -97,17 +97,17 @@
 
     // 표
     const wrap = $('div', 'fj-tablewrap tall'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
-    ['품번', '상품명', '아이템', '년도', '성별'].forEach((x) => hr.append($('th', '', x)));
+    ['품번', '상품명', '아이템', '년도', '시즌', '성별'].forEach((x) => hr.append($('th', '', x)));
     weeks.forEach((w, i) => { const c = $('th', 'n', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
     ['합계 수량', '순매출', '할인율', '변화', '추이'].forEach((x) => hr.append($('th', x === '추이' ? '' : 'n', x)));
     th.append(hr); const tb = $('tbody');
-    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', '', '합계'), $('td', '', `SKU ${int(rows.length)}개`), $('td'), $('td'), $('td'));
+    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', '', '합계'), $('td', '', `SKU ${int(rows.length)}개`), $('td'), $('td'), $('td'), $('td'));
     totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v))));
     tr0.append($('td', 'n', int(tq)), $('td', 'n', won(tn)), $('td', 'n', pct(tg > 0 ? 1 - tn / tg : null)), $('td'), $('td')); tb.append(tr0);
     for (const r of rows.slice(0, N)) {
       const tr = $('tr'), pcCell = $('td'), w2 = $('div', 'fj-tdph');
       if (window.FJPhoto) w2.append(window.FJPhoto.img(r.pc, 34)); w2.append($('span', '', r.pc)); pcCell.append(w2);
-      tr.append(pcCell, $('td', 'fj-skunm', r.nm), $('td', '', r.item), $('td', '', /^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), $('td', '', r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—'));
+      tr.append(pcCell, $('td', 'fj-skunm', r.nm), $('td', '', r.item), $('td', '', /^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), $('td', '', ({ FW: 'FW', SS: 'SS', ALL: '사계절' })[(r.season || '').slice(2)] || '—'), $('td', '', r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—'));
       const rm = Math.max(1, ...r.vals);
       r.vals.forEach((v) => { const c = $('td', 'n', v ? (vi ? won(v) : int(v)) : '·'); if (v > 0) c.style.background = `color-mix(in srgb, var(--c1, #2f5fd0) ${Math.round(8 + (v / rm) * 40)}%, transparent)`; tr.append(c); });
       const chg = $('td', 'n ' + (r.chg == null ? '' : r.chg >= 0 ? 'fj-up' : 'fj-down'), r.chg === Infinity ? '새로 팔림' : sgn(r.chg));
