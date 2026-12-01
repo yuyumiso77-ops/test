@@ -16,7 +16,7 @@
     const info = new Map();
     for (const k of ['hist_store_daily', 'store_daily']) { const d = D.data(k); if (d.status !== 'ok') return null; for (const r of d.data) info.set(r.store_code, { store: r.store, type: r.type }); }
     const m = D.data('managers'), mgr = new Map(m.status === 'ok' ? m.data.map((r) => [r.store_code, r.manager]) : []);
-    return [...info].filter(([sc, i]) => (!P.type || i.type === P.type) && (!P.mgr || mgr.get(sc) === P.mgr) && !/사용중지/.test(i.store))
+    return [...info].filter(([sc, i]) => (!mgr.size || mgr.has(sc)) && (!P.type || i.type === P.type) && (!P.mgr || mgr.get(sc) === P.mgr) && !/사용중지/.test(i.store))
       .map(([sc, i]) => ({ sc, ...i })).sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.store.replace(/^\(.*?\)\s*/, '').localeCompare(b.store.replace(/^\(.*?\)\s*/, ''), 'ko'));
   }
   function load(key) {

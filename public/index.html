@@ -2973,7 +2973,8 @@ dash.onData(() => {
 
 dash.draw('store-select', (sel) => {
   const d = dash.data('stores');
-  const rows = d.status === 'ok' ? d.data.slice().sort((a, b) => a.store.localeCompare(b.store, 'ko')) : [];
+  const m = dash.data('managers'), fj = m.status === 'ok' && m.data.length ? new Set(m.data.map((r) => r.store_code)) : null; // 매장 정보(담당자 파일)에 있는 매장만
+  const rows = d.status === 'ok' ? d.data.filter((r) => !fj || fj.has(r.store_code)).sort((a, b) => a.store.localeCompare(b.store, 'ko')) : [];
   sel.replaceChildren(new Option('전체 매장', ''), ...rows.map((r) => new Option(r.store, r.store_code)));
   sel.value = dash.params().store || '';
   sel.onchange = () => dash.setParams({ store: sel.value });
