@@ -76,7 +76,13 @@
     if (!weeks.length) { head.append($('p', 'fj-empty', '이 매장은 올해 판매 자료가 없습니다.')); el.replaceChildren(head); return; }
     const vi = F.sval === '수량' ? 0 : 1, q = (P.sq || '').toLowerCase();
     const curWeekEnd = new Date(Date.parse(weeks[weeks.length - 1] + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10), partial = curWeekEnd > last;
-    const rows = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item + ' ' + r.season).toLowerCase().includes(q)))
+    // 열 필터: 품번·상품명(글자), 아이템·년도·시즌·성별(고르기). 목록은 분류·검색만 적용한 SKU에서 만듭니다.
+    const yrOf = (r) => (/^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), seOf = (r) => ({ FW: 'FW', SS: 'SS', ALL: '사계절' })[(r.season || '').slice(2)] || '—', geOf = (r) => (r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—');
+    const base = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item + ' ' + r.season).toLowerCase().includes(q)) && Math.abs(d3.sum(weeks, (w) => (r.w[w] ? r.w[w][1] : 0))) >= 1);
+    const CF = { fpc: P.fpc || '', fnm: P.fnm || '', fit: P.fit || '', fyr: P.fyr || '', fse: P.fse || '', fge: P.fge || '' };
+    const colOk = (r) => (!CF.fpc || r.pc.toLowerCase().includes(CF.fpc.toLowerCase())) && (!CF.fnm || r.nm.toLowerCase().includes(CF.fnm.toLowerCase())) &&
+      (!CF.fit || r.item === CF.fit) && (!CF.fyr || yrOf(r) === CF.fyr) && (!CF.fse || seOf(r) === CF.fse) && (!CF.fge || geOf(r) === CF.fge);
+    const rows = base.filter(colOk)
       .map((r) => {
         const vals = weeks.map((w) => (r.w[w] ? r.w[w][vi] : 0)), qty = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][0] : 0)), net = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][1] : 0)), tag = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][2] : 0));
         // 변화: 마지막 '끝난' 주 ÷ 그 앞 4주 평균 (맨 끝 주가 덜 끝났으면 그 앞 주 기준)
@@ -90,6 +96,10 @@
     const nm = pick ? short((list.find((s) => s.sc === pick) || {}).store || pick) : `필터 범위 ${list.length}개 매장 합계`;
     head.append($('p', 'fj-lede', `${nm} · ${F.scat === '전체' ? '전체 분류' : F.scat} · ${VL.sper(F.sper)} (${+weeks[0].slice(5, 7)}/${+weeks[0].slice(8)}~) · SKU ${int(rows.length)}개 · 수량 ${int(tq)} · 순매출 ${won(tn)} · 할인율 ${pct(tg > 0 ? 1 - tn / tg : null)}`));
 
+    if (Object.values(CF).some(Boolean)) {
+      const fb = $('p', 'fj-label'); fb.append(document.createTextNode(`표 필터 적용 중: ${[['품번', 'fpc'], ['상품명', 'fnm'], ['아이템', 'fit'], ['년도', 'fyr'], ['시즌', 'fse'], ['성별', 'fge']].filter(([, k]) => CF[k]).map(([l, k]) => l + ' ' + CF[k]).join(' · ')} (SKU ${int(base.length)}개 중 ${int(rows.length)}개) `));
+      const cb = $('button', 'fj-clear', '표 필터 지우기'); cb.type = 'button'; cb.onclick = () => D.setParams({ fpc: '', fnm: '', fit: '', fyr: '', fse: '', fge: '' }); fb.append(cb); head.append(fb);
+    }
     // 주별 합계 막대
     const bars = $('div', 'fj-skubars'), mx = Math.max(1, ...totW);
     weeks.forEach((w, i) => { const b = $('div', 'fj-skubar'); b.title = `${w} 주 · ${vi ? won(totW[i]) : int(totW[i])}`; const f = $('i'); f.style.height = Math.max(2, (totW[i] / mx) * 64) + 'px'; if (i === weeks.length - 1) f.style.background = 'var(--color-fg)'; b.append($('span', 'v', vi ? won(totW[i]) : int(totW[i])), f, $('span', 'l', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : ''))); bars.append(b); });
@@ -97,7 +107,15 @@
 
     // 표
     const wrap = $('div', 'fj-tablewrap tall'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
-    ['품번', '상품명', '아이템', '년도', '시즌', '성별'].forEach((x) => hr.append($('th', '', x)));
+    const uniq = (f) => [...new Set(base.map(f))].sort((a, b) => (a === '—') - (b === '—') || String(a).localeCompare(String(b), 'ko'));
+    const fth = (label, k, opts) => {
+      const c = $('th', 'fj-fth'), lb = $('div', CF[k] ? 'on' : '', label + (CF[k] ? ' ●' : '')); c.append(lb);
+      let e;
+      if (opts) { e = $('select'); e.append(new Option('전체', '')); opts.forEach((o) => e.append(new Option(o, o))); e.value = CF[k]; e.onchange = () => D.setParams({ [k]: e.value }); }
+      else { e = $('input'); e.type = 'search'; e.placeholder = '포함 글자'; e.value = CF[k]; e.onchange = () => D.setParams({ [k]: e.value.trim() }); }
+      e.setAttribute('aria-label', label + ' 필터'); c.append(e); return c;
+    };
+    hr.append(fth('품번', 'fpc'), fth('상품명', 'fnm'), fth('아이템', 'fit', uniq((r) => r.item)), fth('년도', 'fyr', uniq(yrOf).sort().reverse()), fth('시즌', 'fse', uniq(seOf)), fth('성별', 'fge', uniq(geOf)));
     weeks.forEach((w, i) => { const c = $('th', 'n', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
     ['합계 수량', '순매출', '할인율', '변화', '추이'].forEach((x) => hr.append($('th', x === '추이' ? '' : 'n', x)));
     th.append(hr); const tb = $('tbody');
@@ -135,6 +153,8 @@
 .fj-skubar i{display:block;width:70%;background:var(--c1,#2f5fd0);border-radius:3px 3px 0 0;opacity:.75}
 .fj-skubar .v{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}.fj-skubar .l{font-size:11px;color:var(--color-fg-muted)}
 .fj-skut td{padding:5px 8px}.fj-skut .fj-skunm{white-space:normal;min-width:160px;max-width:240px}
+.fj-fth{vertical-align:bottom}.fj-fth div{margin-bottom:4px}.fj-fth div.on{color:var(--c1,#2f5fd0)}.fj-fth select{min-width:88px}
+.fj-fth select,.fj-fth input{font:inherit;font-size:12px;width:100%;min-width:64px;max-width:150px;padding:3px 4px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-panel);color:var(--color-fg)}
 .fj-skut tr.fj-subrow td{font-weight:600;background:var(--color-panel)}`;
     document.head.append(st);
     window.dash.draw('sku-main', render);
