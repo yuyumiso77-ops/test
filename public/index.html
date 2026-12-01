@@ -2973,9 +2973,11 @@ dash.onData(() => {
 
 dash.draw('store-select', (sel) => {
   const d = dash.data('stores');
-  const m = dash.data('managers'), fj = m.status === 'ok' && m.data.length ? new Set(m.data.map((r) => r.store_code)) : null; // 매장 정보(담당자 파일)에 있는 매장만
-  const rows = d.status === 'ok' ? d.data.filter((r) => !fj || fj.has(r.store_code)).sort((a, b) => a.store.localeCompare(b.store, 'ko')) : [];
-  sel.replaceChildren(new Option('전체 매장', ''), ...rows.map((r) => new Option(r.store, r.store_code)));
+  const nk = (r) => r.store.replace(/^\(.*?\)\s*/, ''), m = dash.data('managers'), fj = m.status === 'ok' && m.data.length ? new Set(m.data.map((r) => r.store_code)) : null; // 매장 정보(담당자 파일)에 있는 매장만
+  const rows = d.status === 'ok' ? d.data.filter((r) => !fj || fj.has(r.store_code)).sort((a, b) => FJ.retailerRank(a) - FJ.retailerRank(b) || nk(a).localeCompare(nk(b), 'ko')) : [];
+  // 유통사별 묶음 (롯데·현대·신세계… 백화점 → 아울렛 → 대리점 → 기타)
+  sel.replaceChildren(new Option('전체 매장', '')); let g, k;
+  for (const r of rows) { const x = FJ.retailer(r).replace('가두점', '대리점'); if (x !== k) { g = document.createElement('optgroup'); g.label = k = x; sel.append(g); } g.append(new Option(r.store, r.store_code)); }
   sel.value = dash.params().store || '';
   sel.onchange = () => dash.setParams({ store: sel.value });
 });
