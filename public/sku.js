@@ -1,0 +1,145 @@
+// 매장 SKU 주간 탭 (Railway 사이트 전용)
+// 매장(또는 필터 범위 매장 합계)의 상품코드(SKU)별 주간 판매 추이. 자료는 /api/sku 에서 고른 매장만 받습니다.
+(() => {
+  const $ = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+  const loc = 'ko-KR';
+  const won = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억' : Math.abs(v) >= 1e4 ? Math.round(v / 1e4).toLocaleString(loc) + '만' : Math.round(v).toLocaleString(loc));
+  const int = (v) => (v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString(loc));
+  const pct = (v) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(1) + '%');
+  const sgn = (v) => (v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + Math.round(v * 100) + '%');
+  const CAT = (l) => (l === 'Shoes' || l === 'S(임시)' ? '골프화' : l === 'Glove' ? '장갑' : l === '기타' ? '기타' : '어패럴');
+  const TYPES = ['백화점', '아울렛', '가두점', '기타'], TN = { 가두점: '대리점' };
+  const short = (n) => n.replace(/^FJ\s+/, '').replace(/\s+/g, ' ').trim();
+  const cache = new Map(); let pending = '';
+
+  function stores(D, P) {
+    const info = new Map();
+    for (const k of ['hist_store_daily', 'store_daily']) { const d = D.data(k); if (d.status !== 'ok') return null; for (const r of d.data) info.set(r.store_code, { store: r.store, type: r.type }); }
+    const m = D.data('managers'), mgr = new Map(m.status === 'ok' ? m.data.map((r) => [r.store_code, r.manager]) : []);
+    return [...info].filter(([sc, i]) => (!P.type || i.type === P.type) && (!P.mgr || mgr.get(sc) === P.mgr) && !/사용중지/.test(i.store))
+      .map(([sc, i]) => ({ sc, ...i })).sort((a, b) => TYPES.indexOf(a.type) - TYPES.indexOf(b.type) || a.store.replace(/^\(.*?\)\s*/, '').localeCompare(b.store.replace(/^\(.*?\)\s*/, ''), 'ko'));
+  }
+  function load(key) {
+    if (cache.has(key) || pending === key) return;
+    pending = key;
+    fetch('/api/sku?stores=' + encodeURIComponent(key), { cache: 'no-store' }).then((r) => r.json()).then((d) => { cache.set(key, d); })
+      .catch(() => cache.set(key, { ok: false, message: '자료를 불러오지 못했습니다.' })).finally(() => { pending = ''; window.dash.draw(); });
+  }
+
+  function spark(vals) {
+    const w = 84, h = 22, mx = Math.max(1, ...vals.map((v) => Math.abs(v))), n = vals.length;
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'); svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const bw = w / Math.max(n, 1);
+    vals.forEach((v, i) => { const r = document.createElementNS(ns, 'rect'), bh = Math.max(v > 0 ? 1.5 : 0, (Math.max(v, 0) / mx) * (h - 2)); r.setAttribute('x', i * bw + 0.5); r.setAttribute('y', h - bh); r.setAttribute('width', Math.max(1, bw - 1.5)); r.setAttribute('height', bh); r.setAttribute('fill', i === n - 1 ? 'var(--color-fg)' : 'var(--c1, #2f5fd0)'); r.setAttribute('opacity', i === n - 1 ? 1 : 0.55); svg.append(r); });
+    return svg;
+  }
+
+  function render(el) {
+    const D = window.dash, P = D.params();
+    const list = stores(D, P), sd = D.data('store_daily');
+    if (!list || sd.status !== 'ok') { el.replaceChildren($('p', 'fj-empty', '자료를 불러오는 중…')); return; }
+    const last = sd.data.reduce((a, r) => (r.date > a ? r.date : a), '');
+    const pick = P.store && list.some((s) => s.sc === P.store) ? P.store : (list.some((s) => s.sc === P.sstore) ? P.sstore : '');
+    const key = pick || list.map((s) => s.sc).join(',');
+    const O = { scat: ['전체', '어패럴', '골프화', '장갑'], sper: ['8', '13', '26', '전체'], sval: ['수량', '순매출'], ssort: ['기간 합계', '최근 주', '늘어난 순', '줄어든 순'], sn: ['50', '100', '300', '전체'] };
+    const F = Object.fromEntries(Object.keys(O).map((k) => [k, O[k].includes(P[k]) ? P[k] : O[k][0]]));
+    const LAB = { scat: '분류', sper: '기간', sval: '보기', ssort: '정렬', sn: '표시' };
+    const VL = { sper: (v) => (v === '전체' ? '올해 전체' : `최근 ${v}주`), sn: (v) => (v === '전체' ? '전체' : `${v}개`) };
+
+    const head = $('section', 'fj-section'), tt = $('div', 'fj-sec-title');
+    tt.append($('h2', '', '매장 SKU 주간 판매'), $('span', 'fj-label', `매장의 상품코드(SKU)별 주간 판매 추이입니다. 주는 일요일~토요일, 맨 오른쪽 주는 ${+last.slice(5, 7)}/${+last.slice(8)}까지라 덜 끝난 주일 수 있습니다(*). 매장을 고르지 않으면 맨 위 유통 형태·담당자 필터 범위 매장의 합계입니다. 칸 색이 진할수록 그 SKU의 기간 중 많이 판 주입니다. 변화 = 마지막으로 끝난 주 ÷ 그 앞 4주 평균 − 1(정렬의 '최근 주'·'늘어난 순'·'줄어든 순'도 같은 기준). 0원 사은품·증정품은 뺐습니다.`));
+    head.append(tt);
+    const ctl = $('div', 'fj-controls');
+    const sl = $('label', 'fj-ctl'); sl.append($('span', 'fj-label', '매장'));
+    const ss = $('select', 'dash-select'); ss.append(new Option(`필터 범위 전체 (${list.length}개 매장 합계)`, ''));
+    let lastT = '', og = null;
+    for (const s of list) { if (s.type !== lastT) { og = document.createElement('optgroup'); og.label = TN[s.type] || s.type; ss.append(og); lastT = s.type; } og.append(new Option(short(s.store), s.sc)); }
+    ss.value = pick; ss.onchange = () => D.setParams(P.store ? { store: ss.value, sstore: ss.value } : { sstore: ss.value });
+    sl.append(ss); ctl.append(sl);
+    for (const k of Object.keys(O)) {
+      const l = $('label', 'fj-ctl'); l.append($('span', 'fj-label', LAB[k]));
+      const se = $('select', 'dash-select'); O[k].forEach((v) => se.append(new Option(VL[k] ? VL[k](v) : v, v))); se.value = F[k]; se.onchange = () => D.setParams({ [k]: se.value });
+      l.append(se); ctl.append(l);
+    }
+    const ql = $('label', 'fj-ctl'); ql.append($('span', 'fj-label', '검색 (품번·상품명·아이템)'));
+    const qi = $('input', 'dash-select'); qi.type = 'search'; qi.value = P.sq || ''; qi.placeholder = '예: ProSL, FNSMI, PANTS'; qi.onchange = () => D.setParams({ sq: qi.value.trim() });
+    ql.append(qi); ctl.append(ql);
+    head.append(ctl);
+
+    const data = cache.get(key);
+    if (!data) { load(key); head.append($('p', 'fj-empty', '자료를 불러오는 중…')); el.replaceChildren(head); return; }
+    if (!data.ok) { head.append($('p', 'fj-empty', data.message || '자료를 불러오지 못했습니다.')); el.replaceChildren(head); return; }
+    // 올해 1월 1일이 든 주부터 마지막 판매일이 든 주까지 빠짐없이 (팔지 않은 주도 칸을 둠)
+    const wk = (d) => { const x = Date.parse(d + 'T00:00:00Z'); return x - new Date(x).getUTCDay() * 864e5; };
+    const allW = []; for (let t = wk(last.slice(0, 4) + '-01-01'); t <= wk(last); t += 7 * 864e5) allW.push(new Date(t).toISOString().slice(0, 10));
+    const weeks = F.sper === '전체' ? allW : allW.slice(-+F.sper);
+    if (!weeks.length) { head.append($('p', 'fj-empty', '이 매장은 올해 판매 자료가 없습니다.')); el.replaceChildren(head); return; }
+    const vi = F.sval === '수량' ? 0 : 1, q = (P.sq || '').toLowerCase();
+    const curWeekEnd = new Date(Date.parse(weeks[weeks.length - 1] + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10), partial = curWeekEnd > last;
+    const rows = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item).toLowerCase().includes(q)))
+      .map((r) => {
+        const vals = weeks.map((w) => (r.w[w] ? r.w[w][vi] : 0)), qty = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][0] : 0)), net = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][1] : 0)), tag = d3.sum(weeks, (w) => (r.w[w] ? r.w[w][2] : 0));
+        // 변화: 마지막 '끝난' 주 ÷ 그 앞 4주 평균 (맨 끝 주가 덜 끝났으면 그 앞 주 기준)
+        const full = partial ? vals.slice(0, -1) : vals, lastV = full.length ? full[full.length - 1] : 0, prev = full.slice(-5, -1), avg = prev.length ? d3.mean(prev) : null;
+        return { ...r, vals, qty, net, tag, sum: vi ? net : qty, lastV, avg: avg || 0, chg: avg > 0 ? lastV / avg - 1 : lastV > 0 ? Infinity : null };
+      }).filter((r) => Math.abs(r.net) >= 1); // 0원 사은품·증정품은 뺌
+    const S = { '기간 합계': (a, b) => b.sum - a.sum, '최근 주': (a, b) => b.lastV - a.lastV || b.sum - a.sum, '늘어난 순': (a, b) => (b.lastV - b.avg) - (a.lastV - a.avg), '줄어든 순': (a, b) => (a.lastV - a.avg) - (b.lastV - b.avg) };
+    rows.sort(S[F.ssort]);
+    const N = F.sn === '전체' ? rows.length : +F.sn;
+    const totW = weeks.map((_, i) => d3.sum(rows, (r) => r.vals[i])), tq = d3.sum(rows, (r) => r.qty), tn = d3.sum(rows, (r) => r.net), tg = d3.sum(rows, (r) => r.tag);
+    const nm = pick ? short((list.find((s) => s.sc === pick) || {}).store || pick) : `필터 범위 ${list.length}개 매장 합계`;
+    head.append($('p', 'fj-lede', `${nm} · ${F.scat === '전체' ? '전체 분류' : F.scat} · ${VL.sper(F.sper)} (${+weeks[0].slice(5, 7)}/${+weeks[0].slice(8)}~) · SKU ${int(rows.length)}개 · 수량 ${int(tq)} · 순매출 ${won(tn)} · 할인율 ${pct(tg > 0 ? 1 - tn / tg : null)}`));
+
+    // 주별 합계 막대
+    const bars = $('div', 'fj-skubars'), mx = Math.max(1, ...totW);
+    weeks.forEach((w, i) => { const b = $('div', 'fj-skubar'); b.title = `${w} 주 · ${vi ? won(totW[i]) : int(totW[i])}`; const f = $('i'); f.style.height = Math.max(2, (totW[i] / mx) * 64) + 'px'; if (i === weeks.length - 1) f.style.background = 'var(--color-fg)'; b.append($('span', 'v', vi ? won(totW[i]) : int(totW[i])), f, $('span', 'l', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : ''))); bars.append(b); });
+    head.append(bars);
+
+    // 표
+    const wrap = $('div', 'fj-tablewrap tall'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
+    ['품번', '상품명', '아이템', '년도', '성별'].forEach((x) => hr.append($('th', '', x)));
+    weeks.forEach((w, i) => { const c = $('th', 'n', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
+    ['합계 수량', '순매출', '할인율', '변화', '추이'].forEach((x) => hr.append($('th', x === '추이' ? '' : 'n', x)));
+    th.append(hr); const tb = $('tbody');
+    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', '', '합계'), $('td', '', `SKU ${int(rows.length)}개`), $('td'), $('td'), $('td'));
+    totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v))));
+    tr0.append($('td', 'n', int(tq)), $('td', 'n', won(tn)), $('td', 'n', pct(tg > 0 ? 1 - tn / tg : null)), $('td'), $('td')); tb.append(tr0);
+    for (const r of rows.slice(0, N)) {
+      const tr = $('tr'), pcCell = $('td'), w2 = $('div', 'fj-tdph');
+      if (window.FJPhoto) w2.append(window.FJPhoto.img(r.pc, 34)); w2.append($('span', '', r.pc)); pcCell.append(w2);
+      tr.append(pcCell, $('td', 'fj-skunm', r.nm), $('td', '', r.item), $('td', '', /^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), $('td', '', r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—'));
+      const rm = Math.max(1, ...r.vals);
+      r.vals.forEach((v) => { const c = $('td', 'n', v ? (vi ? won(v) : int(v)) : '·'); if (v > 0) c.style.background = `color-mix(in srgb, var(--c1, #2f5fd0) ${Math.round(8 + (v / rm) * 40)}%, transparent)`; tr.append(c); });
+      const chg = $('td', 'n ' + (r.chg == null ? '' : r.chg >= 0 ? 'fj-up' : 'fj-down'), r.chg === Infinity ? '새로 팔림' : sgn(r.chg));
+      const sp = $('td'); sp.append(spark(r.vals));
+      tr.append($('td', 'n', int(r.qty)), $('td', 'n', won(r.net)), $('td', 'n', pct(r.tag > 0 ? 1 - r.net / r.tag : null)), chg, sp);
+      tb.append(tr);
+    }
+    t.append(th, tb); wrap.append(t);
+    head.append(wrap);
+    if (rows.length > N) head.append($('p', 'fj-label', `${int(rows.length)}개 중 ${N}개를 보여 줍니다. 위 '표시'에서 늘릴 수 있습니다.`));
+    el.replaceChildren(head);
+  }
+
+  function mount() {
+    const tabs = document.querySelector('.fj-tabs'), after = document.getElementById('tab-cat') || document.getElementById('tab-comp');
+    if (!tabs || !after || document.getElementById('tab-sku')) return;
+    const b = $('button', '', '매장 SKU 주간'); b.type = 'button'; b.setAttribute('role', 'tab'); b.dataset.tab = 'tab-sku'; b.setAttribute('aria-selected', 'false');
+    b.addEventListener('click', () => window.fjShowTab && window.fjShowTab('tab-sku'));
+    tabs.append(b);
+    const tab = $('section', 'fj-tab'); tab.id = 'tab-sku'; tab.hidden = true;
+    const box = $('div'); box.dataset.draw = 'sku-main'; tab.append(box); after.after(tab);
+    const st = document.createElement('style');
+    st.textContent = `.fj-skubars{display:flex;gap:4px;align-items:flex-end;overflow-x:auto;padding-bottom:4px}
+.fj-skubar{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;flex:1}
+.fj-skubar i{display:block;width:70%;background:var(--c1,#2f5fd0);border-radius:3px 3px 0 0;opacity:.75}
+.fj-skubar .v{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}.fj-skubar .l{font-size:11px;color:var(--color-fg-muted)}
+.fj-skut td{padding:5px 8px}.fj-skut .fj-skunm{white-space:normal;min-width:160px;max-width:240px}
+.fj-skut tr.fj-subrow td{font-weight:600;background:var(--color-panel)}`;
+    document.head.append(st);
+    window.dash.draw('sku-main', render);
+    if (location.hash === '#tab-sku' && window.fjShowTab) window.fjShowTab('tab-sku'); else window.dash.draw();
+    if (window.FJPhoto) window.FJPhoto.ready.then(() => window.dash.draw());
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();
+})();

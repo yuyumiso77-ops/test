@@ -135,6 +135,19 @@ async function aggregate(file) {
     out['product_store.csv'] = csv(['store_code', 'line', 'item', 'gender', 'product_code', 'product_name', 'season', 'qty', 'net', 'confirmed', 'tag'], list);
   }
 
+  // sku_week: 월·주(일요일 시작)·매장·상품코드별 수량·순매출·TAG 금액 (매장 SKU 주간 탭)
+  {
+    const wk = (d) => { const x = Date.parse(d + 'T00:00:00Z'); return new Date(x - new Date(x).getUTCDay() * 864e5).toISOString().slice(0, 10); };
+    const m = new Map();
+    for (const r of rows) {
+      if (!r.productCode) continue;
+      const k = [r.date.slice(0, 7), wk(r.date), r.storeCode, r.productCode].join('\u0001');
+      const o = bump(m, k, () => ({ qty: 0, net: 0, tag: 0 })); o.qty += r.qty; o.net += r.amt; o.tag += r.tag;
+    }
+    out['sku_week.csv'] = csv(['month', 'week', 'store_code', 'product_code', 'qty', 'net', 'tag'], [...m].filter(([, o]) => o.qty || o.net)
+      .map(([k, o]) => { const [month, week, store_code, product_code] = k.split('\u0001'); return { month, week, store_code, product_code, qty: Math.round(o.qty), net: Math.round(o.net), tag: Math.round(o.tag) }; }));
+  }
+
   // item_map: 상품코드 ↔ ITEM번호(스타일 번호, 사진 연결용)
   {
     const m = new Map();

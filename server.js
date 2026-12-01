@@ -286,6 +286,8 @@ function rollMonth(stage, newFirst) {
     rows: catAgg(src, (g) => [typeOf.get(g('store_code')) || '기타', g('product_code'), g('item'), g('gender')].join('\u0001'),
       (g) => ({ t: typeOf.get(g('store_code')) || '기타', pc: g('product_code'), nm: g('product_name'), c: CAT(g('line')), it: g('item'), se: g('season'), ge: g('gender') }))
       .map((o) => [oldMonth, o.t, o.pc, o.nm, o.c, o.it, o.se, o.ge, String(o.net), String(o.qty), o.tag == null ? '' : String(o.tag)]) }));
+  // 매장 SKU 주간: 이번 달 주별 자료를 기록(hist_sku_week)에 붙임
+  appendMonthly(stage, 'sku_week.csv', 'hist_sku_week.csv', oldMonth, (src) => ({ head: src.head, rows: src.rows }));
   return oldMonth;
 }
 
@@ -299,6 +301,34 @@ function mergeItemMap(stage) {
   }
   fs.writeFileSync(add, toCsv(['product_code', 'item_no', 'net'], [...m].map(([k, n]) => [...k.split('\u0001'), String(n)])));
 }
+// 상품 목록(products.csv): 상품코드별 이름·라인·아이템·시즌·성별을 계속 모읍니다(새 자료가 우선)
+function mergeProducts(stage) {
+  const ps = path.join(stage, 'product_store.csv'); if (!fs.existsSync(ps)) return;
+  const head = ['product_code', 'product_name', 'line', 'item', 'season', 'gender'], m = new Map();
+  const old = currentFile('products.csv');
+  if (old) { const t = parseCsv(fs.readFileSync(old, 'utf8')); const ix = head.map((h) => t.head.indexOf(h)); for (const r of t.rows) if (r[ix[0]]) m.set(r[ix[0]], ix.map((i) => r[i] || '')); }
+  const t = parseCsv(fs.readFileSync(ps, 'utf8')), ix = head.map((h) => t.head.indexOf(h));
+  for (const r of t.rows) if (r[ix[0]]) m.set(r[ix[0]], ix.map((i) => r[i] || ''));
+  fs.writeFileSync(path.join(stage, 'products.csv'), toCsv(head, [...m.values()]));
+}
+// 매장 SKU 주간 자료: 기록(hist_sku_week) + 이번 달(sku_week)을 매장별 줄 묶음으로 메모리에 둡니다(파일이 바뀌면 다시 읽음)
+const skuCache = { key: '', byStore: new Map(), prod: new Map() };
+function skuData() {
+  const files = ['hist_sku_week.csv', 'sku_week.csv', 'products.csv'].map((n) => currentFile(n));
+  const key = files.map((f) => (f ? f + ':' + fs.statSync(f).mtimeMs : '-')).join('|');
+  if (key === skuCache.key) return skuCache;
+  const byStore = new Map(), curMonths = new Set();
+  const cur = files[1] ? fs.readFileSync(files[1], 'utf8').split('\n').slice(1).filter(Boolean) : [];
+  cur.forEach((l) => curMonths.add(l.slice(0, 7)));
+  const take = (lines, skip) => { for (const l of lines) { if (!l || (skip && curMonths.has(l.slice(0, 7)))) continue; const c = l.split(','), sc = c[2]; if (!byStore.has(sc)) byStore.set(sc, []); byStore.get(sc).push(c); } };
+  if (files[0]) take(fs.readFileSync(files[0], 'utf8').split('\n').slice(1), true);
+  take(cur, false);
+  const prod = new Map();
+  if (files[2]) { const t = parseCsv(fs.readFileSync(files[2], 'utf8')); for (const r of t.rows) prod.set(r[0], r.slice(1)); }
+  Object.assign(skuCache, { key, byStore, prod });
+  return skuCache;
+}
+
 // 제품 사진: 저장 공간(dataDir)/photos/<ITEM번호>.jpg — 브라우저에서 줄인 JPEG만 받습니다
 const photoDir = () => path.join(dataDir, 'photos');
 const PHOTO_KEY = /^[A-Za-z0-9-]{3,30}$/;
@@ -382,7 +412,7 @@ function handleUpload(req, res, by, kind = 'sales') {
       fs.mkdirSync(dataDir, { recursive: true });
       const stage = fs.mkdtempSync(path.join(dataDir, '.incoming-'));
       for (const [name, body] of Object.entries(files)) fs.writeFileSync(path.join(stage, name), body);
-      mergeItemMap(stage);
+      mergeItemMap(stage); mergeProducts(stage);
       const rolled = rollMonth(stage, meta.first);
       const name = decodeURIComponent(String(req.headers['x-file-name'] || '')).slice(0, 200);
       const full = { ...meta, uploaded_at: new Date().toISOString(), file_name: name, by, persistent: !!volumeDir, rolled_month: rolled };
@@ -750,6 +780,21 @@ http.createServer((req, res) => {
     return send(res, 200, SR.linksPage(rows, base, managers), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
   if (pathname === '/api/photos' && req.method === 'GET') return json(res, 200, { items: listPhotos() });
+  // 매장 SKU 주간: ?stores=코드,코드 (여러 매장이면 합계) → 주 목록과 상품별 주간 [수량, 순매출, TAG]
+  if (pathname === '/api/sku' && req.method === 'GET') {
+    try {
+      const want = String(query.get('stores') || '').split(',').filter((x) => /^[A-Z0-9]{3,12}$/.test(x)).slice(0, 200);
+      if (!want.length) return json(res, 400, { ok: false, message: '매장을 골라 주세요.' });
+      const D = skuData(), agg = new Map(), weeks = new Set();
+      for (const sc of want) for (const c of D.byStore.get(sc) || []) {
+        const [, wk, , pc] = c; weeks.add(wk);
+        let o = agg.get(pc); if (!o) { o = {}; agg.set(pc, o); }
+        const v = o[wk] || (o[wk] = [0, 0, 0]); v[0] += +c[4] || 0; v[1] += +c[5] || 0; v[2] += +c[6] || 0;
+      }
+      const rows = [...agg].map(([pc, w]) => { const p = D.prod.get(pc) || []; return { pc, nm: p[0] || '', line: p[1] || '', item: p[2] || '', season: p[3] || '', ge: p[4] || '', w }; });
+      return json(res, 200, { ok: true, weeks: [...weeks].sort(), rows });
+    } catch (e) { console.error('SKU 주간 실패:', e.message); return json(res, 500, { ok: false, message: '자료를 읽지 못했습니다.' }); }
+  }
   if (pathname === '/api/photo' && req.method === 'POST') {
     const key = String(req.headers['x-item-no'] || '').toUpperCase();
     if (!PHOTO_KEY.test(key)) return json(res, 400, { ok: false, message: '사진 이름(ITEM번호)을 읽지 못했습니다.' });

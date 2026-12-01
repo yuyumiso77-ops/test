@@ -46,6 +46,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
 <script src="photos.js" defer></script>
 <script src="cat.js" defer></script>
 <script src="now.js" defer></script>
+<script src="sku.js" defer></script>
 <script>
 // claude.ai 대시보드의 dash API를 흉내 내는 작은 실행기: CSV는 처음 쓰일 때 읽고, 계산(calc)과 그리기(draw)를 돌립니다.
 (() => {
@@ -2953,7 +2954,7 @@ function fjShowTab(id) {
   dash.setLink(id);
 }
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => fjShowTab(b.dataset.tab)));
-{ const h = location.hash.slice(1) === 'tab-visit' ? 'tab-weak' : location.hash.slice(1); fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp', 'tab-cat'].includes(h) ? h : 'tab-now'); }
+{ const h = location.hash.slice(1) === 'tab-visit' ? 'tab-weak' : location.hash.slice(1); fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp', 'tab-cat', 'tab-sku'].includes(h) ? h : 'tab-now'); }
 
 // ── 필터 ──
 document.querySelectorAll('#type-select').forEach((s) => s.addEventListener('change', () => dash.setParams({ type: s.value, store: '' })));

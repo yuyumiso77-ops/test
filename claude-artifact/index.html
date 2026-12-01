@@ -2832,7 +2832,7 @@ function fjShowTab(id) {
   dash.setLink(id);
 }
 document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => fjShowTab(b.dataset.tab)));
-{ const h = location.hash.slice(1) === 'tab-visit' ? 'tab-weak' : location.hash.slice(1); fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp', 'tab-cat'].includes(h) ? h : 'tab-now'); }
+{ const h = location.hash.slice(1) === 'tab-visit' ? 'tab-weak' : location.hash.slice(1); fjShowTab(['tab-year', 'tab-month', 'tab-now', 'tab-mgr', 'tab-weak', 'tab-comp', 'tab-cat', 'tab-sku'].includes(h) ? h : 'tab-now'); }
 
 // ── 필터 ──
 document.querySelectorAll('#type-select').forEach((s) => s.addEventListener('change', () => dash.setParams({ type: s.value, store: '' })));
