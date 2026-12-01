@@ -191,31 +191,38 @@
     head.append(bars);
 
     // 표
-    const wrap = $('div', 'fj-tablewrap tall'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
+    // 표 필터: 표 위 한 줄 (품번·상품명 글자, 아이템·년도·시즌·성별 고르기)
     const uniq = (f) => [...new Set(base.map(f))].sort((a, b) => (a === '—') - (b === '—') || String(a).localeCompare(String(b), 'ko'));
-    const fth = (label, k, opts) => {
-      const c = $('th', 'fj-fth'), lb = $('div', CF[k] ? 'on' : '', label + (CF[k] ? ' ●' : '')); c.append(lb);
+    const fbar = $('div', 'fj-skuf');
+    const fctl = (label, k, opts) => {
+      const c = $('label', 'fj-skufc' + (CF[k] ? ' on' : '')); c.append($('span', '', label));
       let e;
       if (opts) { e = $('select'); e.append(new Option('전체', '')); opts.forEach((o) => e.append(new Option(o, o))); e.value = CF[k]; e.onchange = () => D.setParams({ [k]: e.value }); }
       else { e = $('input'); e.type = 'search'; e.placeholder = '포함 글자'; e.value = CF[k]; e.onchange = () => D.setParams({ [k]: e.value.trim() }); }
-      e.setAttribute('aria-label', label + ' 필터'); c.append(e); return c;
+      c.append(e); fbar.append(c);
     };
-    hr.append(fth('품번', 'fpc'), fth('상품명', 'fnm'), fth('아이템', 'fit', uniq((r) => r.item)), fth('년도', 'fyr', uniq(yrOf).sort().reverse()), fth('시즌', 'fse', uniq(seOf)), fth('성별', 'fge', uniq(geOf)));
-    weeks.forEach((w, i) => { const c = $('th', 'n', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
-    ['합계 수량', '순매출', '할인율', '변화', '추이'].forEach((x) => hr.append($('th', x === '추이' ? '' : 'n', x)));
+    fctl('품번', 'fpc'); fctl('상품명', 'fnm'); fctl('아이템', 'fit', uniq((r) => r.item)); fctl('년도', 'fyr', uniq(yrOf).sort().reverse()); fctl('시즌', 'fse', uniq(seOf)); fctl('성별', 'fge', uniq(geOf));
+    head.append(fbar);
+    // 표: 왼쪽 SKU 칸(사진·상품명·품번·아이템·시즌·성별)은 가로로 밀어도 고정, 그 다음 합계·변화·추이, 그 뒤 주별
+    const wrap = $('div', 'fj-tablewrap fj-skuw'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
+    hr.append($('th', 'fj-skuc', 'SKU'));
+    [['합계 수량', 'n'], ['순매출', 'n'], ['할인율', 'n'], ['변화', 'n'], ['추이', '']].forEach(([x, c]) => hr.append($('th', c + ' fj-skus', x)));
+    weeks.forEach((w, i) => { const c = $('th', 'n fj-skwk', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
     th.append(hr); const tb = $('tbody');
-    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', '', '합계'), $('td', '', `SKU ${int(rows.length)}개`), $('td'), $('td'), $('td'), $('td'));
-    totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v))));
-    tr0.append($('td', 'n', int(tq)), $('td', 'n', won(tn)), $('td', 'n', pct(tg > 0 ? 1 - tn / tg : null)), $('td'), $('td')); tb.append(tr0);
+    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', 'fj-skuc', `합계 · SKU ${int(rows.length)}개`));
+    tr0.append($('td', 'n', int(tq)), $('td', 'n', won(tn)), $('td', 'n', pct(tg > 0 ? 1 - tn / tg : null)), $('td'), $('td'));
+    totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v)))); tb.append(tr0);
     for (const r of rows.slice(0, N)) {
-      const tr = $('tr'), pcCell = $('td'), w2 = $('div', 'fj-tdph');
-      if (window.FJPhoto) w2.append(window.FJPhoto.img(r.pc, 34)); w2.append($('span', '', r.pc)); pcCell.append(w2);
-      tr.append(pcCell, $('td', 'fj-skunm', r.nm), $('td', '', r.item), $('td', '', /^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), $('td', '', ({ FW: 'FW', SS: 'SS', ALL: '사계절' })[(r.season || '').slice(2)] || '—'), $('td', '', r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—'));
-      const rm = Math.max(1, ...r.vals);
-      r.vals.forEach((v) => { const c = $('td', 'n', v ? (vi ? won(v) : int(v)) : '·'); if (v > 0) c.style.background = `color-mix(in srgb, var(--c1, #2f5fd0) ${Math.round(8 + (v / rm) * 40)}%, transparent)`; tr.append(c); });
-      const chg = $('td', 'n ' + (r.chg == null ? '' : r.chg >= 0 ? 'fj-up' : 'fj-down'), r.chg === Infinity ? '새로 팔림' : sgn(r.chg));
+      const tr = $('tr'), sc = $('td', 'fj-skuc'), w2 = $('div', 'fj-skucell');
+      if (window.FJPhoto) w2.append(window.FJPhoto.img(r.pc, 30));
+      const tx = $('div', 'tx'), nm = $('div', 'nm', r.nm); nm.title = r.nm;
+      tx.append(nm, $('div', 'cd', [r.pc, r.item, (yrOf(r) !== '—' ? yrOf(r) : '') + (seOf(r) !== '—' ? seOf(r).replace('사계절', ' 사계절') : ''), geOf(r) !== '—' ? geOf(r) : ''].filter(Boolean).join(' · ')));
+      w2.append(tx); sc.append(w2); tr.append(sc);
+      const chg = $('td', 'n ' + (r.chg == null ? '' : r.chg >= 0 ? 'fj-up' : 'fj-down'), r.chg === Infinity ? '새로' : sgn(r.chg));
       const sp = $('td'); sp.append(spark(r.vals));
       tr.append($('td', 'n', int(r.qty)), $('td', 'n', won(r.net)), $('td', 'n', pct(r.tag > 0 ? 1 - r.net / r.tag : null)), chg, sp);
+      const rm = Math.max(1, ...r.vals);
+      r.vals.forEach((v) => { const c = $('td', 'n fj-skwk', v ? (vi ? won(v) : int(v)) : '·'); if (v > 0) c.style.background = `color-mix(in srgb, var(--c1, #2f5fd0) ${Math.round(8 + (v / rm) * 40)}%, var(--color-bg))`; tr.append(c); });
       tb.append(tr);
     }
     t.append(th, tb); wrap.append(t);
@@ -237,7 +244,16 @@
 .fj-skubar{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;flex:1}
 .fj-skubar i{display:block;width:70%;background:var(--c1,#2f5fd0);border-radius:3px 3px 0 0;opacity:.75}
 .fj-skubar .v{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}.fj-skubar .l{font-size:11px;color:var(--color-fg-muted)}
-.fj-skut td{padding:5px 8px}.fj-skut .fj-skunm{white-space:normal;min-width:160px;max-width:240px}
+.fj-skuw{max-height:calc(100vh - 110px);overflow:auto}
+.fj-skut{font-size:13px}.fj-skut td,.fj-skut th{padding:4px 7px}.fj-skut td.fj-skwk,.fj-skut th.fj-skwk{min-width:42px;padding:4px 5px}
+.fj-skut .fj-skuc{position:sticky;left:0;z-index:2;background:var(--color-bg);min-width:240px;max-width:280px;border-right:1px solid var(--color-border-line)}
+.fj-skut thead th.fj-skuc{z-index:4}.fj-skut thead th{z-index:3}.fj-skut tr.fj-subrow td.fj-skuc{background:var(--color-panel)}
+.fj-skut td.fj-skus,.fj-skut th.fj-skus{background:var(--color-bg)}
+.fj-skucell{display:flex;gap:8px;align-items:center;min-width:0}.fj-skucell .tx{min-width:0}.fj-skucell .nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}.fj-skucell .cd{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}
+.fj-skuf{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-end;padding:8px 10px;border:1px solid var(--color-border-line);border-radius:10px;background:var(--color-panel)}
+.fj-skufc{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--color-fg-muted)}.fj-skufc.on span{color:var(--c1,#2f5fd0);font-weight:600}
+.fj-skufc select,.fj-skufc input{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-bg);color:var(--color-fg);min-width:80px;max-width:160px}
+@media (max-width:600px){.fj-skut .fj-skuc{min-width:170px;max-width:190px}.fj-skucell .nm{max-width:130px}.fj-skuw{max-height:calc(100vh - 80px)}}
 .fj-fth{vertical-align:bottom}.fj-fth div{margin-bottom:4px}.fj-fth div.on{color:var(--c1,#2f5fd0)}.fj-fth select{min-width:88px}
 .fj-fth select,.fj-fth input{font:inherit;font-size:12px;width:100%;min-width:64px;max-width:150px;padding:3px 4px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-panel);color:var(--color-fg)}
 .fj-rchips{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
