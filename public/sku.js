@@ -123,7 +123,7 @@
     const list = stores(D, P), sd = D.data('store_daily');
     if (!list || sd.status !== 'ok') { el.replaceChildren($('p', 'fj-empty', '자료를 불러오는 중…')); return; }
     const last = sd.data.reduce((a, r) => (r.date > a ? r.date : a), '');
-    const pick = P.store && list.some((s) => s.sc === P.store) ? P.store : (list.some((s) => s.sc === P.sstore) ? P.sstore : '');
+    const pick = P.store && list.some((s) => s.sc === P.store) ? P.store : ''; // 맨 위 '매장' 필터를 그대로 씀
     const key = pick || list.map((s) => s.sc).join(',');
     const O = { scat: ['전체', '어패럴', '골프화', '장갑'], sper: ['8', '13', '26', '전체'], sval: ['수량', '순매출'], ssort: ['기간 합계', '최근 주', '늘어난 순', '줄어든 순'], sn: ['50', '100', '300', '전체'] };
     const F = Object.fromEntries(Object.keys(O).map((k) => [k, O[k].includes(P[k]) ? P[k] : O[k][0]]));
@@ -131,25 +131,17 @@
     const VL = { sper: (v) => (v === '전체' ? '올해 전체' : `최근 ${v}주`), sn: (v) => (v === '전체' ? '전체' : `${v}개`) };
 
     const head = $('section', 'fj-section'), tt = $('div', 'fj-sec-title');
-    tt.append($('h2', '', '매장 SKU 주간 판매'), $('span', 'fj-label', `매장의 상품코드(SKU)별 주간 판매 추이입니다. 주는 일요일~토요일, 맨 오른쪽 주는 ${+last.slice(5, 7)}/${+last.slice(8)}까지라 덜 끝난 주일 수 있습니다(*). 매장을 고르지 않으면 맨 위 유통 형태·담당자 필터 범위 매장의 합계입니다. 칸 색이 진할수록 그 SKU의 기간 중 많이 판 주입니다. 변화 = 마지막으로 끝난 주 ÷ 그 앞 4주 평균 − 1(정렬의 '최근 주'·'늘어난 순'·'줄어든 순'도 같은 기준). 0원 사은품·증정품은 뺐습니다.`));
+    tt.append($('h2', '', '매장 SKU 주간 판매'), $('span', 'fj-label', `매장의 상품코드(SKU)별 주간 판매 추이입니다. 주는 일요일~토요일, 맨 오른쪽 주는 ${+last.slice(5, 7)}/${+last.slice(8)}까지라 덜 끝난 주일 수 있습니다(*). 매장은 맨 위 '매장' 필터에서 고릅니다. 고르지 않으면 유통 형태·담당자 필터 범위 매장의 합계입니다. 칸 색이 진할수록 그 SKU의 기간 중 많이 판 주입니다. 변화 = 마지막으로 끝난 주 ÷ 그 앞 4주 평균 − 1(정렬의 '최근 주'·'늘어난 순'·'줄어든 순'도 같은 기준). 0원 사은품·증정품은 뺐습니다.`));
     head.append(tt);
     const ctl = $('div', 'fj-controls');
-    const sl = $('label', 'fj-ctl'); sl.append($('span', 'fj-label', '매장'));
-    const ss = $('select', 'dash-select'); ss.append(new Option(`필터 범위 전체 (${list.length}개 매장 합계)`, ''));
-    let lastT = '', og = null;
-    for (const s of list) { if (s.type !== lastT) { og = document.createElement('optgroup'); og.label = TN[s.type] || s.type; ss.append(og); lastT = s.type; } og.append(new Option(short(s.store), s.sc)); }
-    ss.value = pick; ss.onchange = () => D.setParams(P.store ? { store: ss.value, sstore: ss.value } : { sstore: ss.value });
-    sl.append(ss); ctl.append(sl);
     for (const k of Object.keys(O)) {
       const l = $('label', 'fj-ctl'); l.append($('span', 'fj-label', LAB[k]));
       const se = $('select', 'dash-select'); O[k].forEach((v) => se.append(new Option(VL[k] ? VL[k](v) : v, v))); se.value = F[k]; se.onchange = () => D.setParams({ [k]: se.value });
       l.append(se); ctl.append(l);
     }
-    const ql = $('label', 'fj-ctl'); ql.append($('span', 'fj-label', '검색 (품번·상품명·아이템·시즌)'));
-    const qi = $('input', 'dash-select'); qi.type = 'search'; qi.value = P.sq || ''; qi.placeholder = '예: ProSL, PANTS, 26FW'; qi.onchange = () => D.setParams({ sq: qi.value.trim() });
-    ql.append(qi); ctl.append(ql);
     head.append(ctl);
     if (pick) head.append(recSection(pick, last, P));
+    else head.append($('p', 'fj-skuhint', `맨 위 '매장' 필터에서 매장을 고르면 그 매장의 SKU 주간 판매와 매장 상품 진단(주력·이동·반품·입고 요청)이 나옵니다.`));
 
     const data = cache.get(key);
     if (!data) { load(key); head.append($('p', 'fj-empty', '자료를 불러오는 중…')); el.replaceChildren(head); return; }
@@ -159,7 +151,7 @@
     const allW = []; for (let t = wk(last.slice(0, 4) + '-01-01'); t <= wk(last); t += 7 * 864e5) allW.push(new Date(t).toISOString().slice(0, 10));
     const weeks = F.sper === '전체' ? allW : allW.slice(-+F.sper);
     if (!weeks.length) { head.append($('p', 'fj-empty', '이 매장은 올해 판매 자료가 없습니다.')); el.replaceChildren(head); return; }
-    const vi = F.sval === '수량' ? 0 : 1, q = (P.sq || '').toLowerCase();
+    const vi = F.sval === '수량' ? 0 : 1, q = '';
     const curWeekEnd = new Date(Date.parse(weeks[weeks.length - 1] + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10), partial = curWeekEnd > last;
     // 열 필터: 품번·상품명(글자), 아이템·년도·시즌·성별(고르기). 목록은 분류·검색만 적용한 SKU에서 만듭니다.
     const yrOf = (r) => (/^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), seOf = (r) => ({ FW: 'FW', SS: 'SS', ALL: '사계절' })[(r.season || '').slice(2)] || '—', geOf = (r) => (r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—');
@@ -244,6 +236,7 @@
 .fj-skubar{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;flex:1}
 .fj-skubar i{display:block;width:70%;background:var(--c1,#2f5fd0);border-radius:3px 3px 0 0;opacity:.75}
 .fj-skubar .v{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}.fj-skubar .l{font-size:11px;color:var(--color-fg-muted)}
+.fj-skuhint{margin:0;padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--c1,#2f5fd0) 8%,var(--color-panel));border:1px solid color-mix(in srgb,var(--c1,#2f5fd0) 30%,transparent);font-size:14px}
 .fj-skuw{max-height:calc(100vh - 110px);overflow:auto}
 .fj-skut{font-size:13px}.fj-skut td,.fj-skut th{padding:4px 7px}.fj-skut td.fj-skwk,.fj-skut th.fj-skwk{min-width:42px;padding:4px 5px}
 .fj-skut .fj-skuc{position:sticky;left:0;z-index:2;background:var(--color-bg);min-width:240px;max-width:280px;border-right:1px solid var(--color-border-line)}
