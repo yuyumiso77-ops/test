@@ -61,36 +61,51 @@
     const det = $('details', 'fj-catmore'); det.append($('summary', '', '고르는 기준 보기'), crit); box.append(det);
     if (!d.seasons.length) { box.append($('p', 'fj-empty', '진단할 판매 기록이 없습니다.')); return box; }
     const cur = d.seasons.some((x) => x.season === P.rseason) ? P.rseason : (d.seasons.filter((x) => x.current).sort((a, b) => b.l4 - a.l4)[0] || d.seasons[0]).season;
-    // 시즌 요약 (누르면 그 시즌)
-    const wrap = $('div', 'fj-tablewrap'), t = $('table', 'fj-table fj-rect'), h = $('tr');
-    [['시즌'], ['최근 4주 수량', 1], ['최근 4주 순매출', 1], ['올해 판 SKU', 1], ['주력', 1], ['이동 추천', 1], ['반품 후보', 1], ['입고 요청', 1]].forEach(([x, n]) => h.append($('th', n ? 'n' : '', x)));
-    const tb = $('tbody');
-    for (const x of d.seasons) {
-      const tr = $('tr', x.season === cur ? 'on' : ''); tr.tabIndex = 0; tr.title = '눌러서 이 시즌 보기';
-      tr.onclick = () => window.dash.setParams({ rseason: x.season }); tr.onkeydown = (e) => { if (e.key === 'Enter') tr.onclick(); };
-      tr.append($('td', '', SLAB(x.season) + (x.season === cur ? ' ◀' : '')), $('td', 'n', int(x.l4)), $('td', 'n', won(x.l4net)), $('td', 'n', int(x.skus)),
-        $('td', 'n fj-up', x.counts.key || '·'), $('td', 'n fj-warn', x.counts.move || '·'), $('td', 'n fj-down', x.counts.ret || '·'), $('td', 'n', x.counts.want || '·'));
-      tb.append(tr);
-    }
-    t.append($('thead'), tb); t.tHead.append(h); wrap.append(t); box.append(wrap);
-    // 고른 시즌 카드 4개
+    // 시즌 고르기: 단추(올해 시즌은 앞에 크게, 지난 시즌은 작게)
     const S = d.seasons.find((x) => x.season === cur);
-    const img = (pc) => (window.FJPhoto ? window.FJPhoto.img(pc, 38) : $('span'));
-    const item = (o, lines) => { const li = $('li', 'fj-recli'); const tx = $('div', 'tx'); tx.append($('div', 'nm', o.nm), $('div', 'cd', `${o.pc} · ${o.item}${o.ge === 'Man' ? ' · 남' : o.ge === 'Woman' ? ' · 여' : ''}`)); lines.forEach((l) => tx.append($('div', 'sub', l))); li.append(img(o.pc), tx); return li; };
-    const agoT = (o) => (o.lastW ? (o.ago <= 0 ? '이번 달 판매' : `마지막 판매 ${o.ago}주 전`) : '올해 판매 없음');
-    const tgt = (o) => (o.targets && o.targets.length ? '→ ' + o.targets.map((x) => `${short(x.store)} ${x.l4}개`).join(', ') : '');
-    const card = (title, cls, rows, n, f, none) => {
-      const c = $('div', 'fj-rcard'), hh = $('h3', cls, `${title} · ${n}개`); c.append(hh);
-      const ul = $('ul', 'fj-reclist'); rows.forEach((o) => ul.append(f(o))); if (!rows.length) ul.append($('li', 'none', none));
-      c.append(ul); if (n > rows.length) c.append($('div', 'fj-label', `상위 ${rows.length}개만 보여 줍니다.`)); return c;
+    const chips = $('div', 'fj-rchips');
+    const chip = (x) => {
+      const b = $('button', 'fj-rchip' + (x.season === cur ? ' on' : '') + (x.current ? ' now' : '')); b.type = 'button';
+      b.append($('b', '', SLAB(x.season)), $('span', '', `4주 ${int(x.l4)}개`));
+      const c = $('span', 'cnt'); [['k', x.counts.key], ['m', x.counts.move], ['r', x.counts.ret], ['w', x.counts.want]].forEach(([k, n]) => { if (n) c.append($('i', k, String(n))); }); b.append(c);
+      b.onclick = () => window.dash.setParams({ rseason: x.season }); return b;
     };
-    const grid = $('div', 'fj-rcards');
+    d.seasons.filter((x) => x.current).forEach((x) => chips.append(chip(x)));
+    const old = d.seasons.filter((x) => !x.current);
+    if (old.length) { const o = $('details', 'fj-rold'); o.open = old.some((x) => x.season === cur); o.append($('summary', '', `지난 시즌 ${old.length}개`)); const w = $('div', 'fj-rchips'); old.forEach((x) => w.append(chip(x))); o.append(w); chips.append(o); }
+    box.append(chips);
+    // 고른 시즌: 숫자 타일 4개 (누르면 그 목록으로)
+    const tiles = $('div', 'fj-rtiles');
+    const T = [['key', '주력 상품', '잘 팔리는 상품 · 재고 넉넉히', S.counts.key], ['move', '이동 추천', '여기선 안 팔림 · 잘 파는 매장으로', S.counts.move], ['ret', '반품 후보', '어디서도 안 팔림 · 반품 검토', S.counts.ret], ['want', '입고 요청', '남들은 잘 파는데 여기 0개', S.counts.want]];
+    T.forEach(([k, t, sub, n]) => { const a = $('a', 'fj-rtile ' + k); a.href = '#rec-' + k; a.append($('span', 't', t), $('span', 'n', int(n)), $('span', 's', sub)); a.onclick = (e) => { e.preventDefault(); const tg = box.querySelector('#rec-' + k); if (tg) tg.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; tiles.append(a); });
+    box.append($('h3', 'fj-cath', `${SLAB(cur)} · 최근 4주 ${int(S.l4)}개 · ${won(S.l4net)} · 올해 판 SKU ${int(S.skus)}개`), tiles);
+    // 목록: 한 줄 = 사진 | 이름·품번·보낼 곳 | 오른쪽 큰 숫자
+    const img = (pc) => (window.FJPhoto ? window.FJPhoto.img(pc, 48) : $('span'));
+    const sex = (o) => (o.ge === 'Man' ? '남' : o.ge === 'Woman' ? '여' : '');
+    const stores = (o, cls) => { const w = $('div', 'fj-rst ' + cls); (o.targets || []).forEach((x) => { const c = $('span', '', short(x.store).replace(/백화점|프리미엄\s*아울렛|아울렛/g, '').replace(/\s+/g, ' ').trim() + ' '); c.append($('b', '', x.l4 + '')); w.append(c); }); return w; };
+    const row = (o, big, unit, label, tone, extra) => {
+      const li = $('li', 'fj-rrow'); const tx = $('div', 'tx');
+      tx.append($('div', 'nm', o.nm), $('div', 'cd', [o.pc, o.item, sex(o)].filter(Boolean).join(' · ')));
+      if (extra) tx.append(extra);
+      const m = $('div', 'mt ' + tone); const bn = $('b', '', big); bn.append($('small', '', unit)); m.append(bn, $('span', '', label));
+      li.append(img(o.pc), tx, m); return li;
+    };
+    const arrow = (o) => (o.l4 > o.p4 ? `▲ 직전 ${o.p4}` : o.l4 < o.p4 ? `▼ 직전 ${o.p4}` : `= 직전 ${o.p4}`);
+    const noSale = (o) => (o.ago > 0 ? [String(o.ago), '주째', '판매 없음'] : [String(o.l4), '개', '최근 4주']);
+    const block = (k, title, guide, rows, n, f, none) => {
+      const c = $('div', 'fj-rblock ' + k); c.id = 'rec-' + k;
+      const h = $('div', 'hd'); h.append($('b', '', title), $('span', 'n', `${int(n)}개`), $('span', 'g', guide)); c.append(h);
+      const ul = $('ul', 'fj-rrows'); rows.forEach((o) => ul.append(f(o))); if (!rows.length) ul.append($('li', 'none', none)); c.append(ul);
+      if (n > rows.length) c.append($('div', 'more', `상위 ${rows.length}개만 보여 줍니다 · 전체는 CSV로 받으세요`));
+      return c;
+    };
+    const grid = $('div', 'fj-rgrid');
     grid.append(
-      card('주력 상품', 'fj-best', S.key, S.counts.key, (o) => item(o, [`최근 4주 ${o.l4}개 (직전 4주 ${o.p4}개) · 올해 ${o.ytd}개`, `같은 유통 ${o.netStores}곳에서도 최근 4주 ${o.netL4}개`]), '최근 4주 2개 넘게 판 상품이 없습니다.'),
-      card('이동 추천', 'fj-warnh', S.move, S.counts.move, (o) => item(o, [`올해 ${o.ytd}개 · 최근 4주 ${o.l4}개 · ${agoT(o)}`, tgt(o)]), '해당 없음'),
-      card('반품 후보', 'fj-worst', S.ret, S.counts.ret, (o) => item(o, [`올해 ${o.ytd}개 · 최근 4주 ${o.l4}개 · ${agoT(o)}`, `같은 유통 최근 4주 ${o.netL4}개 (${o.netStores}곳)`]), '해당 없음'),
-      card('입고 요청 후보', '', S.want, S.counts.want, (o) => item(o, [`같은 유통 ${o.netStores}곳 최근 4주 ${o.netL4}개 · 이 매장 0개 (올해 ${o.ytd}개)`, tgt(o).replace('→ ', '잘 파는 곳: ')]), '해당 없음'));
-    box.append($('h3', 'fj-cath', `${SLAB(cur)} · 최근 4주 ${int(S.l4)}개 · ${won(S.l4net)}`), grid);
+      block('key', '주력 상품', '재고·사이즈를 넉넉히 유지', S.key, S.counts.key, (o) => row(o, String(o.l4), '개', '최근 4주', 'up', $('div', 'sub', `${arrow(o)} · 올해 ${o.ytd}개 · 같은 유통 ${o.netStores}곳 ${o.netL4}개`)), '최근 4주 2개 넘게 판 상품이 없습니다.'),
+      block('move', '이동 추천', '→ 아래 매장(최근 4주 판매 수량)으로 보내기', S.move, S.counts.move, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'warn', (() => { const w = $('div'); w.append($('div', 'sub', `올해 ${o.ytd}개 팔림`), stores(o, 'warn')); return w; })()); }, '해당 없음'),
+      block('ret', '반품 후보', '다른 매장에서도 안 팔림 · 이월은 반품 우선', S.ret, S.counts.ret, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'down', $('div', 'sub', `올해 ${o.ytd}개 · 같은 유통 최근 4주 ${o.netL4}개(${o.netStores}곳)`)); }, '해당 없음'),
+      block('want', '입고 요청 후보', '재고·사이즈 확인 → 없으면 입고 요청', S.want, S.counts.want, (o) => row(o, String(o.netL4), '개', `같은 유통 ${o.netStores}곳`, 'info', (() => { const w = $('div'); w.append($('div', 'sub', `이 매장 최근 4주 0개 · 올해 ${o.ytd}개 · 잘 파는 곳`), stores(o, 'info')); return w; })()), '해당 없음'));
+    box.append(grid);
     // 내려받기 (고른 시즌 네 목록)
     const dl = $('button', 'fj-clear', `${SLAB(cur)} 목록 내려받기 (CSV)`); dl.type = 'button';
     dl.onclick = () => {
@@ -225,6 +240,28 @@
 .fj-skut td{padding:5px 8px}.fj-skut .fj-skunm{white-space:normal;min-width:160px;max-width:240px}
 .fj-fth{vertical-align:bottom}.fj-fth div{margin-bottom:4px}.fj-fth div.on{color:var(--c1,#2f5fd0)}.fj-fth select{min-width:88px}
 .fj-fth select,.fj-fth input{font:inherit;font-size:12px;width:100%;min-width:64px;max-width:150px;padding:3px 4px;border:1px solid var(--color-border-line);border-radius:6px;background:var(--color-panel);color:var(--color-fg)}
+.fj-rchips{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.fj-rchip{appearance:none;font:inherit;text-align:left;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);border-radius:10px;padding:8px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:120px}
+.fj-rchip b{font-size:15px}.fj-rchip>span{font-size:12px;color:var(--color-fg-muted)}.fj-rchip.on{border-color:var(--color-fg);box-shadow:inset 0 0 0 1px var(--color-fg)}
+.fj-rchip .cnt{display:flex;gap:4px}.fj-rchip .cnt i{font-style:normal;font-size:11px;font-weight:600;padding:0 6px;border-radius:999px;color:#fff}
+.cnt i.k,.fj-rtile.key,.fj-rblock.key .hd{--tc:#138a52}.cnt i.m,.fj-rtile.move,.fj-rblock.move .hd{--tc:#c27400}.cnt i.r,.fj-rtile.ret,.fj-rblock.ret .hd{--tc:#c8372d}.cnt i.w,.fj-rtile.want,.fj-rblock.want .hd{--tc:#2f5fd0}
+.cnt i{background:var(--tc)}
+.fj-rold{width:100%}.fj-rold summary{cursor:pointer;color:var(--color-fg-muted);font-size:13px;margin:4px 0}.fj-rold .fj-rchip{min-width:100px;padding:6px 10px}.fj-rold .fj-rchip b{font-size:13px}
+.fj-rtiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.fj-rtile{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:12px;text-decoration:none;color:var(--color-fg);background:color-mix(in srgb,var(--tc) 10%,var(--color-panel));border:1px solid color-mix(in srgb,var(--tc) 35%,transparent)}
+.fj-rtile .t{font-weight:600;color:var(--tc)}.fj-rtile .n{font-size:30px;font-weight:700;line-height:1.1;color:var(--tc)}.fj-rtile .s{font-size:12px;color:var(--color-fg-muted)}
+.fj-rgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px}
+.fj-rblock{border:1px solid var(--color-border-line);border-radius:12px;background:var(--color-panel);overflow:hidden;scroll-margin-top:60px}
+.fj-rblock .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:10px 14px;background:color-mix(in srgb,var(--tc) 12%,transparent);border-bottom:3px solid var(--tc)}
+.fj-rblock .hd b{font-size:16px;color:var(--tc)}.fj-rblock .hd .n{font-weight:700;color:var(--tc)}.fj-rblock .hd .g{font-size:12px;color:var(--color-fg-muted)}
+.fj-rrows{list-style:none;margin:0;padding:4px 0}.fj-rrows li.none{padding:12px 14px;color:var(--color-fg-muted);font-size:13px}
+.fj-rrow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid var(--color-border-line)}
+.fj-rrow:last-child{border-bottom:0}.fj-rrow .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fj-rrow .cd{font-size:12px;color:var(--color-fg-muted)}.fj-rrow .sub{font-size:12px;color:var(--color-fg-muted);margin-top:2px}
+.fj-rrow .mt{text-align:right;min-width:64px}.fj-rrow .mt b{display:block;font-size:22px;line-height:1.1}.fj-rrow .mt b small{font-size:12px;font-weight:500;margin-left:1px}.fj-rrow .mt span{font-size:11px;color:var(--color-fg-muted)}
+.fj-rrow .mt.up b{color:#138a52}.fj-rrow .mt.warn b{color:#c27400}.fj-rrow .mt.down b{color:#c8372d}.fj-rrow .mt.info b{color:#2f5fd0}
+.fj-rst{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.fj-rst span{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid}.fj-rst.warn span{color:#c27400;border-color:#f0c88a;background:#fff7ea}.fj-rst.info span{color:#2f5fd0;border-color:#b9c9f2;background:#f1f5ff}
+.fj-rst b{font-weight:700}.fj-rblock .more{padding:8px 14px;font-size:12px;color:var(--color-fg-muted);border-top:1px solid var(--color-border-line)}
+@media (prefers-color-scheme: dark){.fj-rst.warn span{background:transparent}.fj-rst.info span{background:transparent}}
 .fj-rect tr{cursor:pointer}.fj-rect tr.on td{background:var(--color-panel);font-weight:600}.fj-rect tr:hover td{background:var(--color-panel)}
 .fj-reclist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .fj-recli{display:flex;gap:8px;align-items:flex-start;font-size:13px}.fj-recli .tx{min-width:0}.fj-recli .nm{font-weight:600}.fj-recli .cd,.fj-recli .sub{color:var(--color-fg-muted);font-size:12px}
