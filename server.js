@@ -457,7 +457,8 @@ ol { margin: 0; padding-left: 1.3em; }
   <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_sw 사진, 없으면 _01처럼 가장 작은 번호)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
   <label class="drop" id="pdrop" for="pfile"><b id="pdrop-title">사진 폴더를 여기로 끌어다 놓거나, 눌러서 사진을 고르세요</b><span class="muted" id="pdrop-sub">폴더째 끌어다 놓기 · 여러 장 · zip 모두 됩니다 (.jpg · .png · .webp · .zip)</span><input id="pfile" type="file" accept="image/*,.zip" multiple hidden></label>
-  <p class="muted" style="text-align:center">또는 <a href="#" id="pfolder-btn">폴더 통째로 고르기</a><input id="pfolder" type="file" webkitdirectory directory multiple hidden></p>
+  <p class="muted" style="text-align:center"><a href="#" id="pfile-btn">파일 추가</a> · <a href="#" id="pfolder-btn">폴더 추가</a> · <a href="#" id="pclear">모두 비우기</a><input id="pfolder" type="file" webkitdirectory directory multiple hidden></p>
+  <p class="muted" id="plist" hidden></p>
   <button id="psend" type="button" disabled>사진 올리기</button>
   <div class="box" id="presult" hidden></div>
   <p class="muted"><a href="/">대시보드로 돌아가기</a> · <a href="/links">매장 공유 링크</a> · <a href="/logout">로그아웃</a></p>
@@ -585,15 +586,27 @@ async function shrink(blob) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.85));
 }
-function pickPhotos(files) {
-  ppicked = files.filter((f) => /[.](jpe?g|png|webp|gif|bmp|zip)$/i.test(f.name) && !/^[.]/.test(f.name));
-  if (!ppicked.length) { $('pdrop-sub').textContent = '사진 파일을 찾지 못했습니다.'; $('psend').disabled = true; return; }
-  $('pdrop-title').textContent = ppicked.length === 1 ? ppicked[0].name : '사진 ' + ppicked.length + '개 골랐습니다';
-  $('pdrop-sub').textContent = '다른 사진을 고르려면 다시 누르거나 끌어다 놓으세요'; $('psend').disabled = false;
+// 고른 사진은 계속 더해집니다(파일 추가·폴더 추가·끌어다 놓기). 올리고 나면 비웁니다.
+function showPicked() {
+  const imgs = ppicked.filter((f) => !/[.]zip$/i.test(f.name)), zips = ppicked.length - imgs.length, keys = new Set(imgs.map((f) => keyOf(f.name)));
+  if (!ppicked.length) { $('pdrop-title').textContent = '사진 폴더를 여기로 끌어다 놓거나, 눌러서 사진을 고르세요'; $('pdrop-sub').textContent = '폴더째 끌어다 놓기 · 여러 장 · zip 모두 됩니다 (.jpg · .png · .webp · .zip)'; $('psend').disabled = true; $('plist').hidden = true; return; }
+  $('pdrop-title').textContent = '사진 ' + imgs.length.toLocaleString('ko-KR') + '장' + (zips ? ' + zip ' + zips + '개' : '') + ' · ITEM번호 ' + keys.size.toLocaleString('ko-KR') + '개';
+  $('pdrop-sub').textContent = '더 넣으려면 다시 누르거나 끌어다 놓으세요 (아래 파일 추가 · 폴더 추가)'; $('psend').disabled = false;
+  const ks = [...keys].sort(); $('plist').textContent = '고른 ITEM번호: ' + ks.slice(0, 40).join(', ') + (ks.length > 40 ? ' … 외 ' + (ks.length - 40) + '개' : ''); $('plist').hidden = !ks.length;
 }
-$('pfile').addEventListener('change', (e) => pickPhotos([...e.target.files]));
-$('pfolder').addEventListener('change', (e) => pickPhotos([...e.target.files]));
+function pickPhotos(files) {
+  const seen = new Set(ppicked.map((f) => (f.webkitRelativePath || f.name) + '|' + f.size));
+  for (const f of files) {
+    if (!/[.](jpe?g|png|webp|gif|bmp|zip)$/i.test(f.name) || /^[.]/.test(f.name)) continue;
+    const k = (f.webkitRelativePath || f.name) + '|' + f.size; if (seen.has(k)) continue; seen.add(k); ppicked.push(f);
+  }
+  showPicked();
+}
+$('pfile').addEventListener('change', (e) => { pickPhotos([...e.target.files]); e.target.value = ''; });
+$('pfolder').addEventListener('change', (e) => { pickPhotos([...e.target.files]); e.target.value = ''; });
+$('pfile-btn').addEventListener('click', (e) => { e.preventDefault(); $('pfile').click(); });
 $('pfolder-btn').addEventListener('click', (e) => { e.preventDefault(); $('pfolder').click(); });
+$('pclear').addEventListener('click', (e) => { e.preventDefault(); ppicked = []; showPicked(); });
 // 폴더째 끌어다 놓기: 하위 폴더까지 사진을 모읍니다
 const readAll = (entry) => new Promise((ok) => {
   if (entry.isFile) return entry.file((f) => ok([f]), () => ok([]));
@@ -641,7 +654,7 @@ $('psend').addEventListener('click', async () => {
   prog.textContent = list.length ? '사진 ' + total + '장에서 ITEM번호 ' + list.length + '개를 찾아 대표 사진 ' + ok + '장을 올렸습니다.' + (fail.length ? ' 못 올린 사진 ' + fail.length + '장.' : '') : '사진 파일을 찾지 못했습니다.';
   if (unk.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = 'ERP 판매 자료에 없는 ITEM번호 ' + unk.length + '개(아직 안 팔렸거나 이름이 다름): ' + unk.slice(0, 15).join(', ') + (unk.length > 15 ? ' …' : ''); box.appendChild(w); }
   if (fail.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '못 올린 사진: ' + fail.slice(0, 15).join(', ') + (fail.length > 15 ? ' …' : '') + ' (파일 이름이 ITEM번호인지, 사진 파일이 맞는지 확인해 주세요)'; box.appendChild(w); }
-  $('psend').disabled = false; $('psend').textContent = '사진 올리기'; showPhotos();
+  $('psend').textContent = '사진 올리기'; if (ok && !fail.length) ppicked = []; showPicked(); showPhotos();
 });
 showPhotos();
 </script>
