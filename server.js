@@ -329,6 +329,67 @@ function skuData() {
   return skuCache;
 }
 
+// 매장 상품 진단 (재고 자료가 없어 판매 기록으로만 고릅니다)
+// L4 = 마지막으로 끝난 4주, P4 = 그 앞 4주. 같은 유통 묶음(아울렛 / 백화점·대리점)끼리 비교합니다.
+function skuRec(store, last) {
+  const D = skuData(), DAY = 864e5, wk = (d) => { const x = Date.parse(d + 'T00:00:00Z'); return x - new Date(x).getUTCDay() * DAY; };
+  let end = wk(last); if (end + 6 * DAY > Date.parse(last + 'T00:00:00Z')) end -= 7 * DAY; // 덜 끝난 주는 뺌
+  const iso = (t) => new Date(t).toISOString().slice(0, 10), L4 = [0, 1, 2, 3].map((i) => iso(end - i * 7 * DAY)), P4 = [4, 5, 6, 7].map((i) => iso(end - i * 7 * DAY));
+  const inL = new Set(L4), inP = new Set(P4), year = last.slice(0, 4);
+  const grp = (c) => (c[0] === 'D' ? 'outlet' : 'main'), myG = grp(store);
+  const names = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, x.store.replace(/^FJ\s+/, '')]));
+  const closed = (c) => /사용중지|폐점/.test(names.get(c) || '');
+  // 이 매장: SKU별 L4·P4·올해 수량, 마지막 판매 주, 처음 판매 주
+  const me = new Map();
+  for (const c of D.byStore.get(store) || []) {
+    const [, w, , pc] = c, q = +c[4] || 0, n = +c[5] || 0;
+    let o = me.get(pc); if (!o) { o = { l4: 0, p4: 0, ytd: 0, net: 0, l4net: 0, first: '9', lastW: '', now: 0 }; me.set(pc, o); }
+    if (inL.has(w)) { o.l4 += q; o.l4net += n; } if (inP.has(w)) o.p4 += q; if (w > L4[0]) o.now += q; // now = 덜 끝난 이번 주 판매
+    if (w >= (+year - 1) + '-12-26') { o.ytd += q; o.net += n; }
+    if (q > 0) { if (w < o.first) o.first = w; if (w > o.lastW) o.lastW = w; }
+  }
+  // 같은 유통 묶음 다른 매장: SKU별 매장별 L4 수량
+  const net = new Map();
+  for (const [s2, rows] of D.byStore) {
+    if (s2 === store || grp(s2) !== myG || closed(s2)) continue;
+    for (const c of rows) { if (!inL.has(c[1])) continue; const q = +c[4] || 0; if (!q) continue; let m = net.get(c[3]); if (!m) { m = new Map(); net.set(c[3], m); } m.set(s2, (m.get(s2) || 0) + q); }
+  }
+  const nstat = (pc) => { const m = net.get(pc); if (!m) return { stores: 0, qty: 0, good: 0, best: 0, top: [] }; const a = [...m].filter(([, q]) => q > 0).sort((x, y) => y[1] - x[1]), g = a.filter(([, q]) => q >= 2); return { stores: a.length, qty: a.reduce((t, x) => t + x[1], 0), good: g.length, best: a.length ? a[0][1] : 0, top: g.slice(0, 3).map(([c, q]) => ({ sc: c, store: names.get(c) || c, l4: q })) }; };
+  const prod = (pc) => { const p = D.prod.get(pc) || []; return { pc, nm: p[0] || '', line: p[1] || '', item: p[2] || '', season: p[3] || '', ge: p[4] || '' }; };
+  const seasonKey = (s) => (/^\d\d(FW|SS|ALL)$/.test(s) ? s : '기타');
+  const yy = year.slice(2), weeksAgo = (w) => (w ? Math.round((end - Date.parse(w + 'T00:00:00Z')) / (7 * DAY)) : null);
+  const bySeason = new Map(), sea = (k) => { if (!bySeason.has(k)) bySeason.set(k, { key: [], move: [], ret: [], want: [], l4: 0, l4net: 0, ytd: 0, skus: 0 }); return bySeason.get(k); }, add = (k, list, o) => sea(k)[list].push(o);
+  const stat = (k, o) => { const b = sea(k); b.l4 += o.l4; b.l4net += o.l4net; b.ytd += o.ytd; if (o.ytd > 0) b.skus++; };
+  for (const [pc, o] of me) {
+    const p = prod(pc); if (Math.abs(o.net) < 1 || p.line === '기타') continue;
+    const k = seasonKey(p.season), ns = nstat(pc); stat(k, o);
+    const base = { ...p, l4: o.l4, p4: o.p4, ytd: o.ytd, lastW: o.lastW, ago: weeksAgo(o.lastW), netStores: ns.stores, netL4: ns.qty };
+    if (o.l4 >= 2) add(k, 'key', { ...base, score: o.l4 + 0.5 * Math.max(0, o.l4 - o.p4) });
+    // 저조: 올해 2개 넘게 팔았고 처음 판 지 6주가 지났는데 최근 4주 0개, 또는 직전 4주보다 크게 줄어 1개 이하
+    const slow = o.ytd >= 2 && o.now <= 0 && weeksAgo(o.first) >= 6 && (o.l4 <= 0 || (o.l4 <= 1 && o.p4 >= 4));
+    if (!slow) continue;
+    if (ns.good >= 2 || ns.best >= 4) add(k, 'move', { ...base, targets: ns.top });
+    else add(k, 'ret', base);
+  }
+  // 입고 요청 후보: 같은 유통 묶음에서 최근 4주 잘 팔리는데(5곳 이상, 10개 이상) 이 매장은 최근 4주 판매가 없음
+  for (const [pc, m] of net) {
+    const o = me.get(pc); if (o && (o.l4 > 0 || o.now > 0)) continue;
+    const ns = nstat(pc); if (ns.good < 4 || ns.qty < 10) continue;
+    const p = prod(pc); if (p.line === '기타') continue;
+    add(seasonKey(p.season), 'want', { ...p, l4: 0, ytd: o ? o.ytd : 0, lastW: o ? o.lastW : '', ago: o ? weeksAgo(o.lastW) : null, netStores: ns.stores, netL4: ns.qty, targets: ns.top });
+  }
+  const order = (k) => (k === '기타' ? 9999 : (+yy - +k.slice(0, 2)) * 10 + ['FW', 'SS', 'ALL'].indexOf(k.slice(2)));
+  const seasons = [...bySeason].map(([k, v]) => ({
+    season: k, current: k.slice(0, 2) === yy,
+    key: v.key.sort((a, b) => b.score - a.score).slice(0, 8),
+    move: v.move.sort((a, b) => b.ytd - a.ytd).slice(0, 12),
+    ret: v.ret.sort((a, b) => b.ytd - a.ytd).slice(0, 12),
+    want: v.want.sort((a, b) => b.netL4 - a.netL4).slice(0, 8),
+    counts: { key: v.key.length, move: v.move.length, ret: v.ret.length, want: v.want.length }, l4: v.l4, l4net: v.l4net, ytd: v.ytd, skus: v.skus,
+  })).filter((x) => x.key.length || x.move.length || x.ret.length || x.want.length).sort((a, b) => order(a.season) - order(b.season));
+  return { ok: true, store, name: names.get(store) || store, group: myG === 'outlet' ? '아울렛' : '백화점·대리점', L4: [L4[3], iso(end + 6 * DAY)], P4: [P4[3], iso(Date.parse(P4[0] + 'T00:00:00Z') + 6 * DAY)], seasons };
+}
+
 // 제품 사진: 저장 공간(dataDir)/photos/<ITEM번호>.jpg — 브라우저에서 줄인 JPEG만 받습니다
 const photoDir = () => path.join(dataDir, 'photos');
 const PHOTO_KEY = /^[A-Za-z0-9-]{3,30}$/;
@@ -781,6 +842,14 @@ http.createServer((req, res) => {
   }
   if (pathname === '/api/photos' && req.method === 'GET') return json(res, 200, { items: listPhotos() });
   // 매장 SKU 주간: ?stores=코드,코드 (여러 매장이면 합계) → 주 목록과 상품별 주간 [수량, 순매출, TAG]
+  // 매장 상품 진단: ?store=코드&last=마지막 판매일 → 시즌별 주력 상품, 이동 추천(잘 파는 매장), 반품 후보, 입고 요청 후보
+  if (pathname === '/api/sku-rec' && req.method === 'GET') {
+    try {
+      const sc = String(query.get('store') || ''), last = String(query.get('last') || '');
+      if (!/^[A-Z0-9]{3,12}$/.test(sc) || !/^\d{4}-\d\d-\d\d$/.test(last)) return json(res, 400, { ok: false, message: '매장을 골라 주세요.' });
+      return json(res, 200, skuRec(sc, last));
+    } catch (e) { console.error('상품 진단 실패:', e.message); return json(res, 500, { ok: false, message: '진단하지 못했습니다.' }); }
+  }
   if (pathname === '/api/sku' && req.method === 'GET') {
     try {
       const want = String(query.get('stores') || '').split(',').filter((x) => /^[A-Z0-9]{3,12}$/.test(x)).slice(0, 200);
