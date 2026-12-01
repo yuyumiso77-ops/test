@@ -20,8 +20,8 @@
     const nav = $('nav', 'fj-gnav'); nav.setAttribute('aria-label', '당월 매출 현황 바로 가기');
     let anchor = kpis;
     GROUPS.forEach(([name, sub, ids], gi) => {
-      const g = $('div', 'fj-group'); g.id = 'now-g' + (gi + 1);
-      const h = $('div', 'fj-group-h'); h.append($('span', 'fj-group-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
+      const g = $('div', 'fj-ngroup'); g.id = 'now-g' + (gi + 1);
+      const h = $('div', 'fj-ngroup-h'); h.append($('span', 'fj-ngroup-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
       g.append(h);
       for (const id of ids) {
         const el = id[0] === '@' ? (document.getElementById(id.slice(1)) || {}).parentElement : document.getElementById(id);
@@ -37,9 +37,9 @@
     st.textContent = `.fj-gnav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--color-bg);border-bottom:1px solid var(--color-border-line)}
 .fj-gnav button{appearance:none;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);font:inherit;font-size:14px;padding:5px 12px;border-radius:999px;cursor:pointer}
 .fj-gnav button:hover{border-color:var(--color-fg)}
-.fj-group{display:flex;flex-direction:column;gap:var(--cds-gap-xl,28px);scroll-margin-top:56px}
-.fj-group-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-top:18px;border-top:2px solid var(--color-fg)}
-.fj-group-h b{font-size:20px}.fj-group-n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--color-fg);color:var(--color-bg);font-size:13px;font-weight:600;align-self:center}
+.fj-ngroup{display:flex;flex-direction:column;gap:var(--cds-gap-xl,28px);scroll-margin-top:56px}
+.fj-ngroup-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding-top:18px;border-top:2px solid var(--color-fg)}
+.fj-ngroup-h b{font-size:20px}.fj-ngroup-n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--color-fg);color:var(--color-bg);font-size:13px;font-weight:600;align-self:center}
 .fj-tdph{display:flex;align-items:center;gap:8px}
 .fj-rlist li.fj-liph{grid-template-columns:1.6em 36px minmax(0,1fr) auto;align-items:center}`;
     document.head.append(st);
