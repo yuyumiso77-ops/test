@@ -51,7 +51,8 @@
     const R = [];
     for (const r of G.cat_month) {
       if (!ok(r.store_code)) continue;
-      R.push(row(+r.month.slice(0, 4), +r.month.slice(5, 7), r.store_code, r.cat, r.py, r.gender, +r.net || 0, +r.qty || 0, r.tag === '' || r.tag == null ? null : +r.tag));
+      const q = +r.qty || 0; // ERP 원본의 잘못된 수량(한 줄에 수십만 개, 2025-12·2026-01 기타)은 0으로
+      R.push(row(+r.month.slice(0, 4), +r.month.slice(5, 7), r.store_code, r.cat, r.py, r.gender, +r.net || 0, Math.abs(q) > 100000 ? 0 : q, r.tag === '' || r.tag == null ? null : +r.tag));
     }
     const hasTag = G.product_store.columns ? G.product_store.columns.includes('tag') : 'tag' in (G.product_store[0] || {});
     for (const r of G.product_store) {
@@ -104,16 +105,16 @@
   function render(el) {
     const M = model();
     if (M.status !== 'ok') { el.replaceChildren($('p', 'fj-empty', M.status === 'error' ? '자료를 불러오지 못했습니다.' : '자료를 불러오는 중…')); return; }
-    const P = M.P, cat = CATS.includes(P.ccat) ? P.ccat : '어패럴', S = scope(M, cat), A = scope(M, '');
+    const P = M.P, cat = CATS.includes(P.ccat) ? P.ccat : '', CN = cat || '전체(합계)', S = scope(M, cat), A = scope(M, '');
     const curM = S.curM, months = Array.from({ length: curM }, (_, i) => i + 1);
     const perTxt = S.per ? `${S.per}월` + (S.per === curM && M.partial ? `(${+M.last.slice(8)}일까지)` : '') : `1–${curM}월` + (M.partial ? ` (${curM}월은 ${+M.last.slice(8)}일까지)` : '');
     const out = [];
 
     // 머리: 분류·기간 고르기
-    const head = sec(`${cat} 분석`, `ERP 판매정보현황 순매출(판매−반품) 기준. 골프화 = 라인 Shoes·S(임시), 장갑 = Glove, 어패럴 = 그 밖 라인(J line·Socks 등). 상품년도 = 시즌코드 앞 두 자리, 정상 = 그해 상품(${M.Y}년은 ${String(M.Y).slice(2)}년 상품, 작년은 ${String(M.LY).slice(2)}·${String(M.Y).slice(2)}년 상품), 이월 = 그 전 상품. 할인율 = 1 − 순매출 ÷ TAG 금액. 전년은 작년 같은 달(이번 달이 진행 중이면 순매출은 같은 날까지, 비율은 그 달 전체). 맨 위 유통 형태·담당자·매장 필터가 적용됩니다.`);
+    const head = sec(cat ? `${cat} 분석` : '어패럴·골프화·장갑 합계 분석', `ERP 판매정보현황 순매출(판매−반품) 기준. 골프화 = 라인 Shoes·S(임시), 장갑 = Glove, 어패럴 = 그 밖 라인(J line·Socks 등). 상품년도 = 시즌코드 앞 두 자리, 정상 = 그해 상품(${M.Y}년은 ${String(M.Y).slice(2)}년 상품, 작년은 ${String(M.LY).slice(2)}·${String(M.Y).slice(2)}년 상품), 이월 = 그 전 상품. 할인율 = 1 − 순매출 ÷ TAG 금액. 전년은 작년 같은 달(이번 달이 진행 중이면 순매출은 같은 날까지, 비율은 그 달 전체). 맨 위 유통 형태·담당자·매장 필터가 적용됩니다.`);
     const ctl = $('div', 'fj-controls');
     const seg = $('div', 'fj-catseg');
-    CATS.forEach((c) => { const b = $('button', c === cat ? 'is-on' : '', c); b.type = 'button'; b.onclick = () => window.dash.setParams({ ccat: c }); seg.append(b); });
+    [['', '전체 합계'], ...CATS.map((c) => [c, c])].forEach(([c, t]) => { const b = $('button', c === cat ? 'is-on' : '', t); b.type = 'button'; b.onclick = () => window.dash.setParams({ ccat: c || '전체' }); seg.append(b); });
     const lab = $('label', 'fj-ctl'); lab.append($('span', 'fj-label', '기간'));
     const sel = $('select', 'dash-select'); sel.append(new Option(`올해 누계 (1–${curM}월)`, ''));
     for (let m = curM; m >= 1; m--) sel.append(new Option(`${M.Y}년 ${m}월` + (m === curM && M.partial ? ' (진행 중)' : ''), `${M.Y}-${String(m).padStart(2, '0')}`));
@@ -129,7 +130,7 @@
     card('할인율', pct(disc(T)), `전년 ${pct(disc(L))} · ${pp(disc(T) != null && disc(L) != null ? disc(T) - disc(L) : null)}`);
     card('정상 비중', pct(share(T.reg, T.net)), `전년 ${pct(share(L.reg, L.net))}`);
     card('여성 비중', pct(share(T.wom, T.net)), `전년 ${pct(share(L.wom, L.net))}`);
-    card(`FJ 전체 중 ${cat}`, pct(share(T.net, all.net)), `전년 ${pct(share(L.net, allL.net))}`);
+    if (cat) card(`FJ 전체 중 ${cat}`, pct(share(T.net, all.net)), `전년 ${pct(share(L.net, allL.net))}`); else card('어패럴 · 골프화 비중', `${pct(share(sum(S.ty.filter((r) => r.cat === '어패럴')).net, T.net))} · ${pct(share(sum(S.ty.filter((r) => r.cat === '골프화')).net, T.net))}`, `전년 ${pct(share(sum(S.ly.filter((r) => r.cat === '어패럴')).net, L.net))} · ${pct(share(sum(S.ly.filter((r) => r.cat === '골프화')).net, L.net))}`);
     head.append(kp);
     const pts = $('ul', 'fj-ul');
     const reg = S.ty.filter((r) => r.reg), regL = S.ly.filter((r) => r.reg), carry = S.ty.filter((r) => !r.reg), carryL = S.ly.filter((r) => !r.reg);
@@ -145,7 +146,7 @@
 
     // 유통사별 운영 현황
     {
-      const s = sec('유통사별 운영 현황', `${perTxt}. 매장 수 = 이 분류를 판 매장. FJ 중 비중 = 그 유통사 FJ 전체 순매출 중 ${cat}.`);
+      const s = sec('유통사별 운영 현황', `${perTxt}. 매장 수 = 이 분류를 판 매장. FJ 중 비중 = 그 유통사 FJ 전체 순매출 중 ${CN}.`);
       const rows = [];
       const line = (label, ty, lyRows, lyn, allN, cls, nst) => {
         const t = sum(ty), l = sum(lyRows), st = nst != null ? nst : new Set(ty.filter((r) => r.net > 0).map((r) => r.sc)).size;
@@ -190,9 +191,9 @@
     // 월별 흐름 (기간과 상관없이 올해 전체)
     {
       const s = sec('월별 흐름', `올해 달마다 작년 같은 달과 비교합니다(위 기간 선택과 상관없음).${M.partial ? ` ${curM}월은 ${+M.last.slice(8)}일까지, 전년 순매출도 같은 날까지.` : ''}`);
-      const ty = M.R.filter((r) => r.y === M.Y && r.cat === cat), ly = M.R.filter((r) => r.y === M.LY && r.cat === cat);
+      const ty = M.R.filter((r) => r.y === M.Y && (!cat || r.cat === cat)), ly = M.R.filter((r) => r.y === M.LY && (!cat || r.cat === cat));
       const bm = (rs, m) => sum(rs.filter((r) => r.m === m));
-      const lyn = (m) => (M.partial && m === curM ? [...M.lyCur].filter(([k]) => k.startsWith(cat + '|')).reduce((a, [, o]) => a + o.net, 0) : bm(ly, m).net);
+      const lyn = (m) => (M.partial && m === curM ? [...M.lyCur].filter(([k]) => !cat || k.startsWith(cat + '|')).reduce((a, [, o]) => a + o.net, 0) : bm(ly, m).net);
       const mk = (lab2, f, cls) => [[[lab2], ...months.map((m) => { const [x, k] = f(m); return [x, 'n ' + (k || '')]; })], cls];
       s.append(table([['구분'], ...months.map((m) => [`${m}월`, 1])], [
         mk('순매출', (m) => [won(bm(ty, m).net)]), mk('전년', (m) => [won(lyn(m))]),
@@ -221,8 +222,8 @@
         const ps = M.G.product_store, hasTag = ps.columns ? ps.columns.includes('tag') : true;
         const inM = (m) => (S.per ? m === S.per : m <= curM), yy = String(M.Y).slice(2);
         let rows = [];
-        for (const r of cp.data) { if (+r.month.slice(0, 4) !== M.Y || !inM(+r.month.slice(5, 7)) || r.cat !== cat) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[r.type] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: +r.tag || 0 }); }
-        if (inM(curM)) for (const r of ps) { if (CAT(r.line) !== cat) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[(M.info.get(r.store_code) || {}).type] || CH[({ C: '백화점', D: '아울렛', B: '가두점' })[r.store_code[0]]] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: hasTag ? +r.tag || 0 : 0 }); }
+        for (const r of cp.data) { if (+r.month.slice(0, 4) !== M.Y || !inM(+r.month.slice(5, 7)) || (cat && r.cat !== cat)) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[r.type] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: +r.tag || 0 }); }
+        if (inM(curM)) for (const r of ps) { if (cat && CAT(r.line) !== cat) continue; rows.push({ pc: r.product_code, nm: r.product_name, it: r.item, se: r.season, ge: r.gender, ch: CH[(M.info.get(r.store_code) || {}).type] || CH[({ C: '백화점', D: '아울렛', B: '가두점' })[r.store_code[0]]] || '기타', net: +r.net || 0, qty: +r.qty || 0, tag: hasTag ? +r.tag || 0 : 0 }); }
         // 매장을 골랐으면 아이템·품번 TOP은 그 매장 판매(달별, /api/sku)로 — 유통별 열은 전체 매장 기준 그대로
         const G = rows, st = P.store && M.info.get(P.store);
         if (st) {
@@ -230,7 +231,7 @@
           if (!sd) { loadStoreMonth(P.store); s.append($('p', 'fj-empty', `${st.store} 상품 자료를 불러오는 중…`)); out.push(s); el.replaceChildren(...out); return; }
           const ch = CH[st.type] || '기타', mos = new Set(); for (let m = 1; m <= curM; m++) if (inM(m)) mos.add(`${M.Y}-${String(m).padStart(2, '0')}`);
           rows = [];
-          for (const r of sd.rows || []) { if (CAT(r.line) !== cat) continue; let net = 0, qty = 0, tag = 0; for (const [mo, v] of Object.entries(r.w)) if (mos.has(mo)) { qty += v[0]; net += v[1]; tag += v[2]; } if (net || qty) rows.push({ pc: r.pc, nm: r.nm, it: r.item, se: r.season, ge: r.ge, ch, net, qty, tag }); }
+          for (const r of sd.rows || []) { if (cat && CAT(r.line) !== cat) continue; let net = 0, qty = 0, tag = 0; for (const [mo, v] of Object.entries(r.w)) if (mos.has(mo)) { qty += v[0]; net += v[1]; tag += v[2]; } if (net || qty) rows.push({ pc: r.pc, nm: r.nm, it: r.item, se: r.season, ge: r.ge, ch, net, qty, tag }); }
         }
         const ag = (v) => ({ net: d3.sum(v, (r) => r.net), qty: d3.sum(v, (r) => r.qty), tag: d3.sum(v, (r) => r.tag), reg: d3.sum(v.filter((r) => (r.se || '').slice(0, 2) === yy), (r) => r.net) });
         const dsc = (o) => (o.tag > 0 ? 1 - o.net / o.tag : null);
@@ -263,7 +264,7 @@
         const fr = rows.filter(ok2), fa = ag(fr), byAll = d3.rollup(G, (v) => d3.rollup(v, (x) => d3.sum(x, (r) => r.net), (r) => r.ch), (r) => r.pc);
         const N = +F.tn, prods = [...d3.group(fr, (r) => r.pc)].map(([k, v]) => ({ k, nm: v[0].nm, it: v[0].it, se: v[0].se, ge: v[0].ge, ...ag(v), by: byAll.get(k) })).filter((o) => o.net > 0).sort((a, b) => b.net - a.net);
         const cond = Object.keys(opt).filter((k) => k !== 'tn' && F[k] !== '전체').map((k) => (k === 'tpy' ? F[k] + '년 상품' : F[k])).join(' · ');
-        s.append($('h3', 'fj-cath', `품번 TOP ${N} · ${cond || (st ? st.store : '전체 유통')} · ${cat} ${won(fa.net)}` + (on ? ` (전체 ${won(all.net)}의 ${pct(share(fa.net, all.net))}, 품번 ${prods.length}개)` : ` · 품번 ${prods.length}개`)));
+        s.append($('h3', 'fj-cath', `품번 TOP ${N} · ${cond || (st ? st.store : '전체 유통')} · ${CN} ${won(fa.net)}` + (on ? ` (전체 ${won(all.net)}의 ${pct(share(fa.net, all.net))}, 품번 ${prods.length}개)` : ` · 품번 ${prods.length}개`)));
         s.append(fl);
         s.append(prods.length ? table([['순위', 1], ['품번'], ['상품명'], ['상품년도'], ['성별'], ['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['백화점 (전체)', 1], ['아울렛 (전체)', 1], ['대리점 (전체)', 1]],
           prods.slice(0, N).map((o, i) => [[[String(i + 1), 'n'], [thumb(o.k)], [o.nm], [/^\d\d/.test(o.se || '') ? o.se.slice(0, 2) + '년' + ((o.se || '').slice(0, 2) === yy ? ' (정상)' : ' (이월)') : '—'], [o.ge === 'Man' ? '남성' : o.ge === 'Woman' ? '여성' : '—'], [o.it], [won(o.net), 'n'], [pct(share(o.net, fa.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [won((o.by && o.by.get('백화점')) || 0), 'n'], [won((o.by && o.by.get('아울렛')) || 0), 'n'], [won((o.by && o.by.get('대리점')) || 0), 'n']]]), true) : $('p', 'fj-empty', '조건에 맞는 품번이 없습니다.'));
