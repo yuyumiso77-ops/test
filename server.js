@@ -548,6 +548,7 @@ ol { margin: 0; padding-left: 1.3em; }
   <h1 style="font-size:19px;margin-top:14px">경쟁 브랜드 파일</h1>
   <p class="muted">두 가지를 다 읽습니다. ① 합쳐 둔 <b>동업계 매출 현황 엑셀</b>(롯데 Data_lotte, 현대 Data_hyundai 시트). ② 롯데 파트너포털 <b>기간별 매출 원본</b>(브랜드 계정마다 받은 ExcelExport 파일) — 여러 개를 한꺼번에 골라 올리면 브랜드별로 쌓입니다. 올린 브랜드·달만 바뀌고 나머지는 그대로 남습니다. 월은 매장 자료의 이번 달로 자동 지정됩니다.</p>
   <div class="box"><span class="muted">지금 경쟁 브랜드 자료</span><span id="c-current">확인하는 중…</span></div>
+  <p class="muted" style="margin-top:6px">매출 월 <input id="cmonth" type="month" style="font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--fg)"> <span class="muted">(롯데 기간별 매출 원본은 파일에 월이 없어, 받으신 영업기간의 월을 골라 주세요. 합본 파일은 파일 안 월을 씁니다.)</span></p>
   <label class="drop" for="cfile"><b id="cdrop-title">동업계·기간별 매출 엑셀 고르기</b><span class="muted" id="cdrop-sub">.xlsx 여러 개 가능</span><input id="cfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
@@ -637,6 +638,7 @@ $('msend').addEventListener('click', async () => {
 });
 showMgr();
 let cpicked = null;
+try { const d = new Date(); $('cmonth').value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); } catch (e) {}
 function showComp() {
   fetch('/data/competitors.csv', { cache: 'no-store' }).then((r) => r.text()).then((t) => {
     const rows = t.trim().split('\\n').slice(1).filter(Boolean), ms = [...new Set(rows.map((l) => l.slice(0, 7)))].sort();
@@ -657,7 +659,7 @@ $('csend').addEventListener('click', async () => {
   for (let i = 0; i < cpicked.length; i++) {
     const f = cpicked[i]; $('csend').textContent = '처리하는 중… ' + (i + 1) + ' / ' + cpicked.length;
     try {
-      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'competitors', 'X-File-Name': encodeURIComponent(f.name) }, body: f });
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'competitors', 'X-File-Name': encodeURIComponent(f.name), 'X-Period': ($('cmonth').value || '') }, body: f });
       const d = await r.json().catch(() => ({ ok: false }));
       if (d.ok) { okN++; (d.brands || []).forEach((b) => brandsAll.add(b)); (d.groups || []).forEach((g) => groups.add(g)); months = d.months || months; persistent = d.persistent; }
       else fails.push(f.name + (d.message ? ' (' + d.message + ')' : ''));
