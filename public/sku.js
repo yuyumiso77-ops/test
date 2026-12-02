@@ -35,7 +35,7 @@
   }
 
   // 매장 상품 진단 (매장 하나를 골랐을 때)
-  const recCache = new Map(); let recPending = '';
+  const recCache = new Map(), recOpen = new Set(); let recPending = '';
   function loadRec(sc, last) {
     const k = sc + '|' + last; if (recCache.has(k) || recPending === k) return;
     recPending = k;
@@ -52,37 +52,55 @@
     const tt = $('div', 'fj-sec-title');
     tt.append($('h2', '', `매장 상품 진단 · ${short(d.name)}`), $('span', 'fj-label', `최근 4주 = ${md(d.L4[0])}~${md(d.L4[1])}(끝난 주 기준), 직전 4주 = ${md(d.P4[0])}~${md(d.P4[1])}. 비교 매장은 같은 유통 묶음(${d.group})입니다. 재고 자료가 없어 판매 기록으로만 고릅니다 — 이동·반품 전에 실제 재고를 확인해 주세요.`));
     box.append(tt);
+    // 네 가지 목록 (이름을 쉽게): ① 잘 팔리는 상품 ② 다른 매장으로 보낼 상품 ③ 반품·정리할 상품 ④ 받아 올 상품
+    const G = {
+      key: ['① 잘 팔리는 상품', '이 매장에서 잘 팔림 → 재고·사이즈가 떨어지지 않게 유지'],
+      move: ['② 다른 매장으로 보낼 상품', '이 매장에선 안 팔리는데 다른 매장에선 팔림 → 잘 파는 매장으로 이동'],
+      ret: ['③ 반품·정리할 상품', '이 매장도 다른 매장도 안 팔림 → 반품하거나 행사로 정리'],
+      want: ['④ 받아 올 상품', '다른 매장은 잘 파는데 이 매장은 최근 0개 → 재고·사이즈가 없을 수 있음, 입고 요청'],
+    };
     const crit = $('ul', 'fj-ul fj-reccrit');
-    [['주력 상품', '최근 4주 2개 넘게 판 상품. 최근 4주 판매가 많고 직전 4주보다 늘어난 순.'],
-      ['이동 추천', '올해 2개 넘게 팔았고 처음 판 지 6주가 지났는데 최근 4주에 안 팔리거나(이번 주도 0개) 직전 4주보다 크게 줄어 1개 이하인 상품 중, 같은 유통 다른 매장 2곳 이상에서 최근 4주 2개 넘게(또는 한 곳에서 4개 넘게) 팔리는 상품 → 잘 파는 매장으로 보내기.'],
-      ['반품 후보', '위 저조 기준에 들지만 다른 매장에서도 잘 안 팔리는 상품. 이월·지난 시즌이면 반품 우선.'],
-      ['입고 요청', '같은 유통 4곳 이상에서 최근 4주 2개 넘게 팔리고 합계 10개 이상인데 이 매장은 최근 4주(이번 주 포함) 판매가 없는 상품 — 재고·사이즈가 있는지 확인하고 없으면 입고 요청.']]
+    [[G.key[0], '최근 4주(끝난 주)에 2개 넘게 판 상품. 많이 팔고, 직전 4주보다 늘어난 순서.'],
+      [G.move[0], '올해 2개 넘게 팔았고 처음 판 지 6주가 지났는데, 최근 4주·이번 주에 안 팔렸거나 직전 4주보다 크게 줄어 1개 이하인 상품 중, 같은 유통의 다른 매장 2곳 넘게(또는 한 곳에서 4개 넘게) 최근 4주에 팔린 상품. 보낼 매장(최근 4주 판매 수량)을 같이 적습니다.'],
+      [G.ret[0], '②와 같은 기준으로 안 팔리는데, 다른 매장에서도 잘 안 팔리는 상품. 지난 시즌·이월이면 반품을 먼저 검토.'],
+      [G.want[0], '같은 유통 4곳 넘게에서 최근 4주에 2개 넘게 팔리고 합계 10개 이상인데, 이 매장은 최근 4주·이번 주 판매가 0개인 상품.']]
       .forEach(([b, t]) => { const li = $('li'); li.append($('b', '', b + ': '), document.createTextNode(t)); crit.append(li); });
-    const det = $('details', 'fj-catmore'); det.append($('summary', '', '고르는 기준 보기'), crit); box.append(det);
+    const det = $('details', 'fj-catmore'); det.append($('summary', '', '고르는 기준 자세히 보기'), crit); box.append(det);
     if (!d.seasons.length) { box.append($('p', 'fj-empty', '진단할 판매 기록이 없습니다.')); return box; }
-    const cur = d.seasons.some((x) => x.season === P.rseason) ? P.rseason : (d.seasons.filter((x) => x.current).sort((a, b) => b.l4 - a.l4)[0] || d.seasons[0]).season;
-    // 시즌 고르기: 단추(올해 시즌은 앞에 크게, 지난 시즌은 작게)
-    const S = d.seasons.find((x) => x.season === cur);
+    // 분류(위 '분류' 선택)·아이템·성별 필터
+    const catF = P.scat && P.scat !== '전체' ? P.scat : '', itF = P.rit || '', geF = P.rge || '';
+    const okF = (o) => (!catF || CAT(o.line) === catF) && (!itF || o.item === itF) && (!geF || (geF === '남' ? o.ge === 'Man' : o.ge === 'Woman'));
+    const cnt = (x) => ({ key: x.key.filter(okF).length, move: x.move.filter(okF).length, ret: x.ret.filter(okF).length, want: x.want.filter(okF).length });
+    const curAuto = (d.seasons.filter((x) => x.current).sort((a, b) => b.l4 - a.l4)[0] || d.seasons[0]).season;
+    const cur = d.seasons.some((x) => x.season === P.rseason) ? P.rseason : curAuto;
+    const S = d.seasons.find((x) => x.season === cur), C = cnt(S);
+    const fbar = $('div', 'fj-skuf');
+    const fsel = (label, k, opts, val) => { const c = $('label', 'fj-skufc' + (val ? ' on' : '')); c.append($('span', '', label)); const e = $('select'); e.append(new Option('전체', '')); opts.forEach((o) => e.append(new Option(o, o))); e.value = val; e.onchange = () => window.dash.setParams({ [k]: e.value }); c.append(e); fbar.append(c); };
+    const allItems = [...new Set(['key', 'move', 'ret', 'want'].flatMap((k) => S[k]).filter((o) => !catF || CAT(o.line) === catF).map((o) => o.item))].sort();
+    const cf = $('label', 'fj-skufc' + (catF ? ' on' : '')); cf.append($('span', '', '분류'), $('b', '', catF || '전체 (위 분류에서 바꿈)')); fbar.append(cf);
+    fsel('아이템', 'rit', allItems, allItems.includes(itF) ? itF : ''); fsel('성별', 'rge', ['남', '여'], geF);
+    if (itF || geF) { const b = $('button', 'fj-clear', '필터 지우기'); b.type = 'button'; b.onclick = () => window.dash.setParams({ rit: '', rge: '' }); fbar.append(b); }
+    box.append(fbar);
+    // 시즌 단추
     const chips = $('div', 'fj-rchips');
     const chip = (x) => {
       const b = $('button', 'fj-rchip' + (x.season === cur ? ' on' : '') + (x.current ? ' now' : '')); b.type = 'button';
-      b.append($('b', '', SLAB(x.season)), $('span', '', `4주 ${int(x.l4)}개`));
-      const c = $('span', 'cnt'); [['k', x.counts.key], ['m', x.counts.move], ['r', x.counts.ret], ['w', x.counts.want]].forEach(([k, n]) => { if (n) c.append($('i', k, String(n))); }); b.append(c);
+      b.append($('b', '', SLAB(x.season)), $('span', '', `최근 4주 ${int(x.l4)}개 판매`));
+      const k = cnt(x), c = $('span', 'cnt'); [['k', k.key, '①'], ['m', k.move, '②'], ['r', k.ret, '③'], ['w', k.want, '④']].forEach(([kk, n, l]) => { if (n) { const i = $('i', kk, `${l} ${n}`); c.append(i); } }); b.append(c);
       b.onclick = () => window.dash.setParams({ rseason: x.season }); return b;
     };
     d.seasons.filter((x) => x.current).forEach((x) => chips.append(chip(x)));
     const old = d.seasons.filter((x) => !x.current);
-    if (old.length) { const o = $('details', 'fj-rold'); o.open = old.some((x) => x.season === cur); o.append($('summary', '', `지난 시즌 ${old.length}개`)); const w = $('div', 'fj-rchips'); old.forEach((x) => w.append(chip(x))); o.append(w); chips.append(o); }
-    box.append(chips);
+    if (old.length) { const o = $('details', 'fj-rold'); o.open = old.some((x) => x.season === cur); o.append($('summary', '', `지난 시즌 ${old.length}개 보기`)); const w = $('div', 'fj-rchips'); old.forEach((x) => w.append(chip(x))); o.append(w); chips.append(o); }
+    box.append(chips, $('p', 'fj-label', '시즌 단추의 숫자: ① 잘 팔리는 상품 · ② 다른 매장으로 보낼 상품 · ③ 반품·정리할 상품 · ④ 받아 올 상품 개수'));
     // 고른 시즌: 숫자 타일 4개 (누르면 그 목록으로)
     const tiles = $('div', 'fj-rtiles');
-    const T = [['key', '주력 상품', '잘 팔리는 상품 · 재고 넉넉히', S.counts.key], ['move', '이동 추천', '여기선 안 팔림 · 잘 파는 매장으로', S.counts.move], ['ret', '반품 후보', '어디서도 안 팔림 · 반품 검토', S.counts.ret], ['want', '입고 요청', '남들은 잘 파는데 여기 0개', S.counts.want]];
-    T.forEach(([k, t, sub, n]) => { const a = $('a', 'fj-rtile ' + k); a.href = '#rec-' + k; a.append($('span', 't', t), $('span', 'n', int(n)), $('span', 's', sub)); a.onclick = (e) => { e.preventDefault(); const tg = box.querySelector('#rec-' + k); if (tg) tg.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; tiles.append(a); });
-    box.append($('h3', 'fj-cath', `${SLAB(cur)} · 최근 4주 ${int(S.l4)}개 · ${won(S.l4net)} · 올해 판 SKU ${int(S.skus)}개`), tiles);
+    [['key', C.key], ['move', C.move], ['ret', C.ret], ['want', C.want]].forEach(([k, n]) => { const a = $('a', 'fj-rtile ' + k); a.href = '#rec-' + k; a.append($('span', 't', G[k][0]), $('span', 'n', int(n)), $('span', 's', G[k][1])); a.onclick = (e) => { e.preventDefault(); const tg = box.querySelector('#rec-' + k); if (tg) tg.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; tiles.append(a); });
+    box.append($('h3', 'fj-cath', `${SLAB(cur)} · 최근 4주 ${int(S.l4)}개 · ${won(S.l4net)} · 올해 판 SKU ${int(S.skus)}개` + (catF || itF || geF ? ` · 필터: ${[catF, itF, geF].filter(Boolean).join(' · ')}` : '')), tiles);
     // 목록: 한 줄 = 사진 | 이름·품번·보낼 곳 | 오른쪽 큰 숫자
     const img = (pc) => (window.FJPhoto ? window.FJPhoto.img(pc, 48) : $('span'));
     const sex = (o) => (o.ge === 'Man' ? '남' : o.ge === 'Woman' ? '여' : '');
-    const stores = (o, cls) => { const w = $('div', 'fj-rst ' + cls); (o.targets || []).forEach((x) => { const c = $('span', '', short(x.store).replace(/백화점|프리미엄\s*아울렛|아울렛/g, '').replace(/\s+/g, ' ').trim() + ' '); c.append($('b', '', x.l4 + '')); w.append(c); }); return w; };
+    const stores = (o, cls, lab) => { const w = $('div', 'fj-rst ' + cls); if (lab) w.append($('em', '', lab)); (o.targets || []).forEach((x) => { const c = $('span', '', short(x.store).replace(/백화점|프리미엄\s*아울렛|아울렛/g, '').replace(/\s+/g, ' ').trim() + ' '); c.append($('b', '', x.l4 + '개')); w.append(c); }); return w; };
     const row = (o, big, unit, label, tone, extra) => {
       const li = $('li', 'fj-rrow'); const tx = $('div', 'tx');
       tx.append($('div', 'nm', o.nm), $('div', 'cd', [o.pc, o.item, sex(o)].filter(Boolean).join(' · ')));
@@ -90,28 +108,29 @@
       const m = $('div', 'mt ' + tone); const bn = $('b', '', big); bn.append($('small', '', unit)); m.append(bn, $('span', '', label));
       li.append(img(o.pc), tx, m); return li;
     };
-    const arrow = (o) => (o.l4 > o.p4 ? `▲ 직전 ${o.p4}` : o.l4 < o.p4 ? `▼ 직전 ${o.p4}` : `= 직전 ${o.p4}`);
-    const noSale = (o) => (o.ago > 0 ? [String(o.ago), '주째', '판매 없음'] : [String(o.l4), '개', '최근 4주']);
-    const block = (k, title, guide, rows, n, f, none) => {
+    const arrow = (o) => (o.l4 > o.p4 ? `▲ 직전 4주 ${o.p4}개` : o.l4 < o.p4 ? `▼ 직전 4주 ${o.p4}개` : `= 직전 4주 ${o.p4}개`);
+    const noSale = (o) => (o.ago > 0 ? [String(o.ago), '주째', '판매 없음'] : [String(o.l4), '개', '최근 4주 판매']);
+    const block = (k, rowsAll, f, none) => {
+      const rows = rowsAll.filter(okF), open = recOpen.has(k), show = open ? rows : rows.slice(0, 10);
       const c = $('div', 'fj-rblock ' + k); c.id = 'rec-' + k;
-      const h = $('div', 'hd'); h.append($('b', '', title), $('span', 'n', `${int(n)}개`), $('span', 'g', guide)); c.append(h);
-      const ul = $('ul', 'fj-rrows'); rows.forEach((o) => ul.append(f(o))); if (!rows.length) ul.append($('li', 'none', none)); c.append(ul);
-      if (n > rows.length) c.append($('div', 'more', `상위 ${rows.length}개만 보여 줍니다 · 전체는 CSV로 받으세요`));
+      const h = $('div', 'hd'); h.append($('b', '', G[k][0]), $('span', 'n', `${int(rows.length)}개`), $('span', 'g', G[k][1])); c.append(h);
+      const ul = $('ul', 'fj-rrows'); show.forEach((o) => ul.append(f(o))); if (!rows.length) ul.append($('li', 'none', none)); c.append(ul);
+      if (rows.length > 10) { const m = $('button', 'more', open ? '접기' : `더 보기 (${rows.length - 10}개 더)`); m.type = 'button'; m.onclick = () => { open ? recOpen.delete(k) : recOpen.add(k); window.dash.draw(); }; c.append(m); }
       return c;
     };
     const grid = $('div', 'fj-rgrid');
     grid.append(
-      block('key', '주력 상품', '재고·사이즈를 넉넉히 유지', S.key, S.counts.key, (o) => row(o, String(o.l4), '개', '최근 4주', 'up', $('div', 'sub', `${arrow(o)} · 올해 ${o.ytd}개 · 같은 유통 ${o.netStores}곳 ${o.netL4}개`)), '최근 4주 2개 넘게 판 상품이 없습니다.'),
-      block('move', '이동 추천', '→ 아래 매장(최근 4주 판매 수량)으로 보내기', S.move, S.counts.move, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'warn', (() => { const w = $('div'); w.append($('div', 'sub', `올해 ${o.ytd}개 팔림`), stores(o, 'warn')); return w; })()); }, '해당 없음'),
-      block('ret', '반품 후보', '다른 매장에서도 안 팔림 · 이월은 반품 우선', S.ret, S.counts.ret, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'down', $('div', 'sub', `올해 ${o.ytd}개 · 같은 유통 최근 4주 ${o.netL4}개(${o.netStores}곳)`)); }, '해당 없음'),
-      block('want', '입고 요청 후보', '재고·사이즈 확인 → 없으면 입고 요청', S.want, S.counts.want, (o) => row(o, String(o.netL4), '개', `같은 유통 ${o.netStores}곳`, 'info', (() => { const w = $('div'); w.append($('div', 'sub', `이 매장 최근 4주 0개 · 올해 ${o.ytd}개 · 잘 파는 곳`), stores(o, 'info')); return w; })()), '해당 없음'));
+      block('key', S.key, (o) => row(o, String(o.l4), '개', '최근 4주 판매', 'up', $('div', 'sub', `${arrow(o)} · 올해 ${o.ytd}개 · 다른 매장 ${o.netStores}곳에서도 ${o.netL4}개`)), '최근 4주 2개 넘게 판 상품이 없습니다.'),
+      block('move', S.move, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'warn', (() => { const w = $('div'); w.append($('div', 'sub', `이 매장 올해 ${o.ytd}개 팔림 · 최근 4주 ${o.l4}개`), stores(o, 'warn', '보낼 곳 (최근 4주 판매)')); return w; })()); }, '해당 없음'),
+      block('ret', S.ret, (o) => { const [b, u, l] = noSale(o); return row(o, b, u, l, 'down', $('div', 'sub', `이 매장 올해 ${o.ytd}개 · 다른 매장도 최근 4주 ${o.netL4}개(${o.netStores}곳)뿐`)); }, '해당 없음'),
+      block('want', S.want, (o) => row(o, String(o.netL4), '개', `다른 매장 ${o.netStores}곳 판매`, 'info', (() => { const w = $('div'); w.append($('div', 'sub', `이 매장 최근 4주 0개 (올해 ${o.ytd}개)`), stores(o, 'info', '잘 파는 곳')); return w; })()), '해당 없음'));
     box.append(grid);
     // 내려받기 (고른 시즌 네 목록)
     const dl = $('button', 'fj-clear', `${SLAB(cur)} 목록 내려받기 (CSV)`); dl.type = 'button';
     dl.onclick = () => {
       const q = (v) => { const x = String(v ?? ''); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; };
       const lines = [['구분', '품번', '상품명', '아이템', '시즌', '성별', '최근4주', '직전4주', '올해', '마지막판매주', '같은유통최근4주', '같은유통매장수', '보낼곳/잘파는곳'].join(',')];
-      [['주력', S.key], ['이동 추천', S.move], ['반품 후보', S.ret], ['입고 요청', S.want]].forEach(([g, rs]) => rs.forEach((o) => lines.push([g, o.pc, o.nm, o.item, o.season, o.ge, o.l4, o.p4 ?? '', o.ytd, o.lastW, o.netL4, o.netStores, (o.targets || []).map((x) => short(x.store) + ' ' + x.l4).join(' / ')].map(q).join(','))));
+      [['① 잘 팔리는 상품', S.key], ['② 다른 매장으로 보낼 상품', S.move], ['③ 반품·정리할 상품', S.ret], ['④ 받아 올 상품', S.want]].forEach(([g, rs]) => rs.filter(okF).forEach((o) => lines.push([g, o.pc, o.nm, o.item, o.season, o.ge, o.l4, o.p4 ?? '', o.ytd, o.lastW, o.netL4, o.netStores, (o.targets || []).map((x) => short(x.store) + ' ' + x.l4).join(' / ')].map(q).join(','))));
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' })); a.download = `상품진단_${short(d.name)}_${cur}_${last}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
     box.append(dl);
@@ -269,7 +288,8 @@
 .fj-rrow .mt{text-align:right;min-width:64px}.fj-rrow .mt b{display:block;font-size:22px;line-height:1.1}.fj-rrow .mt b small{font-size:12px;font-weight:500;margin-left:1px}.fj-rrow .mt span{font-size:11px;color:var(--color-fg-muted)}
 .fj-rrow .mt.up b{color:#138a52}.fj-rrow .mt.warn b{color:#c27400}.fj-rrow .mt.down b{color:#c8372d}.fj-rrow .mt.info b{color:#2f5fd0}
 .fj-rst{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.fj-rst span{font-size:12px;padding:1px 8px;border-radius:999px;border:1px solid}.fj-rst.warn span{color:#c27400;border-color:#f0c88a;background:#fff7ea}.fj-rst.info span{color:#2f5fd0;border-color:#b9c9f2;background:#f1f5ff}
-.fj-rst b{font-weight:700}.fj-rblock .more{padding:8px 14px;font-size:12px;color:var(--color-fg-muted);border-top:1px solid var(--color-border-line)}
+.fj-rst b{font-weight:700}.fj-rblock .more{display:block;width:100%;appearance:none;border:0;border-top:1px solid var(--color-border-line);background:transparent;color:var(--c1,#2f5fd0);font:inherit;font-size:13px;font-weight:600;padding:10px 14px;cursor:pointer}
+.fj-rst em{font-style:normal;font-size:11px;color:var(--color-fg-muted);margin-right:2px;align-self:center}.fj-skufc b{font-size:13px;padding:4px 0}
 @media (prefers-color-scheme: dark){.fj-rst.warn span{background:transparent}.fj-rst.info span{background:transparent}}
 .fj-rect tr{cursor:pointer}.fj-rect tr.on td{background:var(--color-panel);font-weight:600}.fj-rect tr:hover td{background:var(--color-panel)}
 .fj-reclist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}

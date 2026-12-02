@@ -381,10 +381,10 @@ function skuRec(store, last) {
   const order = (k) => (k === '기타' ? 9999 : (+yy - +k.slice(0, 2)) * 10 + ['FW', 'SS', 'ALL'].indexOf(k.slice(2)));
   const seasons = [...bySeason].map(([k, v]) => ({
     season: k, current: k.slice(0, 2) === yy,
-    key: v.key.sort((a, b) => b.score - a.score).slice(0, 8),
-    move: v.move.sort((a, b) => b.ytd - a.ytd).slice(0, 12),
-    ret: v.ret.sort((a, b) => b.ytd - a.ytd).slice(0, 12),
-    want: v.want.sort((a, b) => b.netL4 - a.netL4).slice(0, 8),
+    key: v.key.sort((a, b) => b.score - a.score).slice(0, 200),
+    move: v.move.sort((a, b) => b.ytd - a.ytd).slice(0, 200),
+    ret: v.ret.sort((a, b) => b.ytd - a.ytd).slice(0, 200),
+    want: v.want.sort((a, b) => b.netL4 - a.netL4).slice(0, 100),
     counts: { key: v.key.length, move: v.move.length, ret: v.ret.length, want: v.want.length }, l4: v.l4, l4net: v.l4net, ytd: v.ytd, skus: v.skus,
   })).filter((x) => x.key.length || x.move.length || x.ret.length || x.want.length).sort((a, b) => order(a.season) - order(b.season));
   return { ok: true, store, name: names.get(store) || store, group: myG === 'outlet' ? '아울렛' : '백화점·대리점', L4: [L4[3], iso(end + 6 * DAY)], P4: [P4[3], iso(Date.parse(P4[0] + 'T00:00:00Z') + 6 * DAY)], seasons };
