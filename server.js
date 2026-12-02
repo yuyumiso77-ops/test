@@ -855,9 +855,9 @@ http.createServer((req, res) => {
     try {
       const want = String(query.get('stores') || '').split(',').filter((x) => /^[A-Z0-9]{3,12}$/.test(x)).slice(0, 200);
       if (!want.length) return json(res, 400, { ok: false, message: '매장을 골라 주세요.' });
-      const D = skuData(), agg = new Map(), weeks = new Set();
+      const D = skuData(), agg = new Map(), weeks = new Set(), byMonth = query.get('by') === 'month'; // by=month: 주 대신 달로 묶음
       for (const sc of want) for (const c of D.byStore.get(sc) || []) {
-        const [, wk, , pc] = c; weeks.add(wk);
+        const [mo, w0, , pc] = c, wk = byMonth ? mo : w0; weeks.add(wk);
         let o = agg.get(pc); if (!o) { o = {}; agg.set(pc, o); }
         const v = o[wk] || (o[wk] = [0, 0, 0]); v[0] += +c[4] || 0; v[1] += +c[5] || 0; v[2] += +c[6] || 0;
       }
