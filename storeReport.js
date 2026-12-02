@@ -228,7 +228,7 @@ tr.me td{font-weight:700}
 .vbtn{display:inline-block;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--accent);border-radius:999px;padding:5px 12px;cursor:pointer}
 #today-q{display:none}#today-q:target{display:block;scroll-margin-top:12px}
 .pcell{display:flex;align-items:center;gap:9px}.pth{width:40px;height:40px;object-fit:cover;border-radius:7px;border:1px solid var(--line);flex:0 0 auto;background:var(--bg)}
-.plist{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.plist{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}.plist .pcell{min-width:0}.plist .pcell span{min-width:0;word-break:break-word}
 .vf{display:flex;flex-direction:column;gap:10px}.vf label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .vf select,.vf textarea,.vf input{font:inherit;font-size:15px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .vf button{align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
