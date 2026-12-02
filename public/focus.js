@@ -39,7 +39,7 @@
       // 강조 지우기
       document.querySelectorAll('.fj-focus, .fj-focus-soft').forEach((e) => { const k = e.dataset.key; const keep = I && (k === sc || softKey(e, I)); if (!keep) e.classList.remove('fj-focus', 'fj-focus-soft'); });
       document.querySelectorAll('[data-fhide]').forEach((e) => { if (!I) { e.hidden = false; delete e.dataset.fhide; } });
-      document.querySelectorAll('.fj-focus-none').forEach((e) => { if (!I) e.remove(); });
+      document.querySelectorAll('.fj-focus-none, .fj-focus-note').forEach((e) => { if (!I) e.remove(); });
       if (!I) { last = ''; return; }
       // 매장 줄
       document.querySelectorAll(`tr[data-key="${CSS.escape(sc)}"]`).forEach((tr) => tr.classList.add('fj-focus'));
@@ -56,6 +56,8 @@
         if (!hit && !note) { const n = $('p', 'fj-focus-none', `${I.store}은(는) 이 목록에 없습니다.`); t.parentElement.insertBefore(n, t); }
         if (hit && note) note.remove();
       });
+      // 당월 매출 현황: 그 매장이 속한 유통사만 남김 (유통사별 표·매장별 표·베스트/워스트 카드), 전체 비교용 차트는 숨김
+      nowStore(I);
       // 현장 점검 카드: 이 매장 담당자 카드만
       document.querySelectorAll('.fj-vgrid > .fj-card').forEach((c) => { const m = (c.querySelector('b') || {}).textContent; const mine = !I.mgr || m === I.mgr; if (!mine && !c.hidden) { c.hidden = true; c.dataset.fhide = '1'; } if (mine && c.dataset.fhide) { c.hidden = false; delete c.dataset.fhide; } });
       // 표 안에서 그 줄로 스크롤 (매장을 바꿨을 때·탭을 바꿨을 때 한 번)
@@ -65,6 +67,37 @@
         setTimeout(() => document.querySelectorAll('.fj-tab:not([hidden]) tr.fj-focus').forEach((tr) => { const w = tr.closest('.fj-tablewrap'); if (w && w.scrollHeight > w.clientHeight + 4) w.scrollTop = Math.max(0, tr.offsetTop - w.clientHeight / 3); }), 400);
       }
     } finally { busy = false; }
+  }
+  const hide = (e, on) => { if (!e) return; if (on && !e.hidden) { e.hidden = true; e.dataset.fhide = '1'; } if (!on && e.dataset.fhide) { e.hidden = false; delete e.dataset.fhide; } };
+  function note(sec, text) {
+    if (!sec) return; let n = sec.querySelector(':scope > .fj-focus-note');
+    if (!n) { n = $('p', 'fj-focus-note'); const t = sec.querySelector('.fj-sec-title'); t ? t.after(n) : sec.prepend(n); }
+    if (n.textContent !== text) n.textContent = text;
+  }
+  function nowStore(I) {
+    const tl = TN[I.type] || I.type, rl = I.ret && (I.type === '백화점' || I.type === '아울렛') ? `${I.ret} ${I.type}` : '';
+    // 유통사별 매출 현황: 그 유통사 줄 + 그 유통 형태 소계 + 합계
+    const rm = document.getElementById('retailer-mix-table');
+    if (rm) rm.querySelectorAll('tbody tr').forEach((tr) => { const [t, r] = (tr.dataset.key || '').split('|'); hide(tr, !(t === '합계' || (t === I.type && (r === I.ret || r === '소계' || r === I.type || (!I.ret && r === '기타'))))); });
+    hide(document.getElementById('retailer-mix-chart'), true);
+    note(document.getElementById('retailer-mix'), `선택한 매장(${I.store})이 속한 ${rl || tl} 줄과 ${tl} 소계·합계만 보여 줍니다.`);
+    // 매장별 표: 같은 유통사 묶음만
+    for (const id of ['store-table', 'gender-store-table']) {
+      const t = document.getElementById(id); if (!t) continue;
+      let ct = '', cr = '';
+      t.querySelectorAll('tbody tr').forEach((tr) => {
+        const head = (tr.textContent || '').split(' · ')[0].trim();
+        if (tr.classList.contains('fj-type')) { ct = head; cr = ''; hide(tr, ct !== tl); return; }
+        if (tr.classList.contains('fj-group')) { cr = head; hide(tr, !(ct === tl && cr === rl)); return; }
+        hide(tr, !(ct === tl && (rl ? cr === rl : true)));
+      });
+    }
+    note(document.getElementById('stores-section'), `선택한 매장이 속한 ${rl || tl} 매장만 보여 줍니다. 순위는 그 안 순위입니다.`);
+    // 베스트·워스트 카드: 그 유통사 카드만, 전체 점 그래프는 숨김
+    document.querySelectorAll('#retailer-cards > .fj-rcard').forEach((c) => { const h = ((c.querySelector('h3') || {}).textContent || '').trim(); hide(c, !(h === (rl || I.type) || h === tl)); });
+    hide(document.getElementById('retailer-strip'), true); const lg = document.querySelector('#retailers [data-draw="strip-legend"]'); hide(lg, true);
+    // 유통 형태별 매출(전체 매장 비교)은 숨김
+    const ty = document.getElementById('types'); hide(ty && ty.parentElement && ty.parentElement.classList.contains('fj-grid2') ? ty : ty, true);
   }
   function softKey(tr, I) {
     const k = tr.dataset.key || ''; if (!k || !I) return false;
@@ -83,6 +116,7 @@ tr.fj-focus td{background:color-mix(in srgb,var(--c1,#2f5fd0) 22%,var(--color-bg
 tr.fj-focus td:first-child{box-shadow:inset 4px 0 0 var(--c1,#2f5fd0)}
 tr.fj-focus-soft td{background:color-mix(in srgb,var(--c1,#2f5fd0) 9%,var(--color-bg))!important}
 li.fj-focus,button.fj-focus{background:color-mix(in srgb,var(--c1,#2f5fd0) 18%,transparent);border-radius:6px;font-weight:600}
+.fj-focus-note{margin:0;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--c1,#2f5fd0) 8%,transparent);font-size:13px;color:var(--color-fg-muted)}
 .fj-focus-none{margin:4px 0;padding:10px 14px;border-radius:8px;border:1px dashed var(--color-border-line);color:var(--color-fg-muted);font-size:14px}`;
     document.head.append(st);
     let raf = 0; const kick = () => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; apply(); }); };
