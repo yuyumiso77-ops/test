@@ -1337,18 +1337,18 @@ dash.calc('weekly', {
 });
 
 dash.calc('forecast_daily', {
-  inputs: ['store_daily'],
+  inputs: ['store_daily', 'ly_store_daily'],
   title: '월 마감 예상 (일별)',
   description: '선택한 유통 형태·매장의 이번 달 일별 실적과, 남은 날을 같은 요일 평균(범위: 최저·최고)으로 채운 누적 예상',
-  fn: (storeDaily) => {
-    const { type = '', store = '' } = dash.params();
-    const rows = storeDaily.filter((r) => (!type || r.type === type) && (!store || r.store_code === store));
+  fn: (storeDaily, lyD) => {
+    const { type = '', store = '' } = dash.params(), f = (r) => (!type || r.type === type) && (!store || r.store_code === store);
+    const rows = storeDaily.filter(f), ly = d3.rollup(lyD.filter(f), (v) => d3.sum(v, (r) => +r.net), (r) => r.date), L = (d) => ly.get(FJ.shiftDays(d, -364)) || 0;
     const last = d3.max(storeDaily, (r) => r.date), ym = last.slice(0, 7);
     const days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
     const byDate = d3.rollup(rows, (v) => d3.sum(v, (r) => +r.net), (r) => r.date);
     const seen = Array.from(new Set(storeDaily.map((r) => r.date))).filter((d) => d.startsWith(ym));
     const dowOf = (d) => new Date(d + 'T00:00:00Z').getUTCDay();
-    const byDow = d3.group(seen, dowOf);
+    const byDow = d3.group(seen, dowOf), k = d3.sum(seen, (d) => byDate.get(d) || 0) / (d3.sum(seen, L) || 1); // 이번 달에 없는 요일 = 작년 같은 요일 × 올해/작년 비율
     let cum = 0, lo = 0, hi = 0;
     const out = [];
     for (let i = 1; i <= days; i++) {
@@ -1359,7 +1359,7 @@ dash.calc('forecast_daily', {
         out.push({ date, kind: '실적', net, low: net, high: net, cum, cum_low: lo, cum_high: hi });
       } else {
         const vals = (byDow.get(dowOf(date)) || []).map((d) => byDate.get(d) || 0);
-        const est = vals.length ? d3.mean(vals) : 0, l = vals.length ? d3.min(vals) : 0, h = vals.length ? d3.max(vals) : 0;
+        const y = L(date) * k, est = vals.length ? d3.mean(vals) : y, l = vals.length ? d3.min(vals) : y, h = vals.length ? d3.max(vals) : y;
         cum += est; lo += l; hi += h;
         out.push({ date, kind: '예상', net: est, low: l, high: h, cum, cum_low: lo, cum_high: hi });
       }
