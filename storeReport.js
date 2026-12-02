@@ -97,7 +97,11 @@ function report(load, code, meta) {
   const ps = table(load, 'product_store.csv'), mineP = ps.filter((r) => r.store_code === code);
   const prodMap = new Map();
   for (const r of mineP) { const o = prodMap.get(r.product_code) || { name: r.product_name, item: r.item, cat: cat(r.line), qty: 0, net: 0 }; o.qty += +r.qty || 0; o.net += +r.net || 0; prodMap.set(r.product_code, o); }
-  const best = [...prodMap.values()].filter((p) => p.net > 0).sort((a, b) => b.net - a.net).slice(0, 10);
+  // 상품 사진 연결용 ITEM번호 (품번 하나에 색상 여러 개면 매출 가장 큰 색상)
+  const imRows = table(load, 'item_map.csv'), imBest = new Map();
+  for (const x of imRows) { const n = +x.net || 0, c = imBest.get(x.product_code); if (!c || n > c.n) imBest.set(x.product_code, { no: x.item_no, n }); }
+  const itemNoOf = (pc) => (imBest.get(pc) || {}).no || (/^\d{5}$/.test(pc) ? pc : '');
+  const best = [...prodMap.entries()].filter(([, p]) => p.net > 0).sort((a, b) => b[1].net - a[1].net).slice(0, 10).map(([pc, p]) => ({ ...p, itemNo: itemNoOf(pc) }));
   const catMap = new Map(); for (const p of prodMap.values()) catMap.set(p.cat, (catMap.get(p.cat) || 0) + p.net);
   const typeOf = new Map(list.map((x) => [x.store_code, x.type]));
   const co = new Map(); for (const r of ps) if (typeOf.get(r.store_code) === s.type) { const o = co.get(r.product_code) || { name: r.product_name, net: 0 }; o.net += +r.net || 0; co.set(r.product_code, o); }
@@ -223,6 +227,7 @@ tr.me td{font-weight:700}
 .qc input[name=message]{font:inherit;font-size:15px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}.qc button{align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:8px;padding:8px 16px;cursor:pointer}
 .vbtn{display:inline-block;font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;border:1px solid var(--accent);border-radius:999px;padding:5px 12px;cursor:pointer}
 #today-q{display:none}#today-q:target{display:block;scroll-margin-top:12px}
+.pcell{display:flex;align-items:center;gap:9px}.pth{width:40px;height:40px;object-fit:cover;border-radius:7px;border:1px solid var(--line);flex:0 0 auto;background:var(--bg)}
 .vf{display:flex;flex-direction:column;gap:10px}.vf label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted)}
 .vf select,.vf textarea,.vf input{font:inherit;font-size:15px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .vf button{align-self:flex-start;font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
@@ -424,7 +429,9 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   const bars = r.days.map((x) => { const w = [0, 6].includes(new Date(x.d + 'T00:00:00Z').getUTCDay()); return `<div class="bar${w ? ' we' : ''}" title="${esc(md(x.d))}(${dow(x.d)}) ${esc(won(x.net))}${x.ly != null ? ' · 작년 같은 요일 ' + esc(won(x.ly)) : ''}"><i style="height:${Math.max(0, x.net / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`; }).join('');
   const axis = r.days.map((x) => `<span>${+x.d.slice(8)}</span>`).join('');
   const dtab = r.days.slice().reverse().map((x) => { const g = x.ly > 0 ? x.net / x.ly - 1 : null; return `<tr><td>${esc(md(x.d))} (${dow(x.d)})</td><td class="n">${esc(won(x.net))}</td><td class="n">${x.ly == null ? '—' : esc(won(x.ly))}</td><td class="n ${tone(g)}">${signed(g)}</td></tr>`; }).join('');
-  const bt = r.best.map((p, i) => `<tr><td class="n">${i + 1}</td><td>${esc(p.name.replace(/^KR\s*/, ''))}</td><td>${esc(p.cat)}</td><td class="n">${p.qty}</td><td class="n">${esc(won(p.net))}</td></tr>`).join('');
+  const photoSet = new Set(r.photos || []);
+  const ph = (it) => (it && photoSet.has(it)) ? `<img src="/photos/${esc(it)}.jpg" alt="" loading="lazy" class="pth">` : '';
+  const bt = r.best.map((p, i) => `<tr><td class="n">${i + 1}</td><td><div class="pcell">${ph(p.itemNo)}<span>${esc(p.name.replace(/^KR\s*/, ''))}</span></div></td><td>${esc(p.cat)}</td><td class="n">${p.qty}</td><td class="n">${esc(won(p.net))}</td></tr>`).join('');
   const catT = r.net > 0 ? r.cats.map(([c, v]) => `${esc(c)} ${pct(v / r.net)}`).join(' · ') : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
@@ -440,7 +447,6 @@ ${r.ranks.length ? r.ranks[0].by.slice(0, 2).map((b) => `<div class="card"><span
 <div class="card"><span class="muted">반품률</span><span class="v">${pct(r.rr)}</span><span class="s">반품 ${esc(won(r.returns))}</span></div>
 <div class="card"><span class="muted">회원 매출 비중</span><span class="v">${pct(r.memberShare)}</span><span class="s">신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명</span></div>
 </div>
-${voice(fb)}
 ${rankSec(r)}
 <section><h2>일별 매출</h2><div class="bars">${bars}</div><div class="axis">${axis}</div>
 <div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년 같은 요일</span><span>옅은 막대 = 주말</span></div></section>
@@ -448,6 +454,7 @@ ${more(r)}
 <section><h2>상품 베스트 10</h2>${catT ? `<p class="muted" style="margin:0 0 8px">카테고리 비중: ${catT}</p>` : ''}<div class="wrap"><table><thead><tr><th class="n">순위</th><th>상품</th><th>카테고리</th><th class="n">수량</th><th class="n">순매출</th></tr></thead><tbody>${bt || '<tr><td colspan="5">판매 상품이 없습니다.</td></tr>'}</tbody></table></div></section>
 ${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" style="margin:0 0 8px">같은 유통 형태 매장들의 이번 달 베스트 15 중 우리 매장에서 아직 안 팔린 상품입니다. 재고와 진열을 확인해 주세요.</p><ul>${r.missing.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></section>` : ''}
 <section><h2>일별 실적표</h2><div class="wrap"><table><thead><tr><th>날짜</th><th class="n">순매출</th><th class="n">작년 같은 요일</th><th class="n">전년 대비</th></tr></thead><tbody>${dtab}</tbody></table></div></section>
+${voice(fb)}
 <p class="muted">순매출 = 판매금액 − 반품금액 (ERP 판매정보현황 기준). 이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
 </main></body></html>`;
 }

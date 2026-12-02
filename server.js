@@ -822,6 +822,7 @@ http.createServer((req, res) => {
     try {
       const r = SR.report(loadCsv, sm[1], readMeta());
       if (!r) return send(res, 200, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">이번 달 이 매장의 판매 자료가 아직 없습니다.</p>', h);
+      r.photos = listPhotos();
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
       const grp = (t) => (t === '가두점' ? '대리점' : t), typeOf = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, grp(x.type)])), myType = grp(r.type);
       const peers = qs.length ? all.filter((x) => x.store_code !== sm[1] && x.qdate === qs[0].qdate && typeOf.get(x.store_code) === myType) : [];
