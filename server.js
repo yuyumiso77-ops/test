@@ -856,6 +856,17 @@ http.createServer((req, res) => {
     const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
     return send(res, 200, SR.linksPage(rows, base, managers), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
+  // 경쟁 브랜드 자료에서 한 달치 지우기 (테스트 자료 정리용, 로그인 필요)
+  if (pathname === '/api/competitors/clear' && req.method === 'POST') {
+    const m = String(query.get('month') || ''), dest = path.join(dataDir, 'competitors.csv');
+    if (!/^\d{4}-\d{2}$/.test(m)) return json(res, 400, { ok: false, message: '월(YYYY-MM)을 지정해 주세요.' });
+    if (!fs.existsSync(dest)) return json(res, 200, { ok: true, month: m, removed: 0 });
+    const t = parseCsv(fs.readFileSync(dest, 'utf8')), rows = t.rows.filter((r) => (r[0] || '').slice(0, 7) !== m);
+    const removed = t.rows.length - rows.length, tmp = dest + '.tmp';
+    fs.writeFileSync(tmp, toCsv(COMP_HEAD, rows)); fs.renameSync(tmp, dest);
+    console.log(`경쟁 브랜드 ${m} 자료 ${removed}줄 삭제`);
+    return json(res, 200, { ok: true, month: m, removed });
+  }
   if (pathname === '/api/photos' && req.method === 'GET') return json(res, 200, { items: listPhotos() });
   // 매장 SKU 주간: ?stores=코드,코드 (여러 매장이면 합계) → 주 목록과 상품별 주간 [수량, 순매출, TAG]
   // 매장 상품 진단: ?store=코드&last=마지막 판매일 → 시즌별 주력 상품, 이동 추천(잘 파는 매장), 반품 후보, 입고 요청 후보
