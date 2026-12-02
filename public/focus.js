@@ -57,7 +57,7 @@
         if (hit && note) note.remove();
       });
       // 당월 매출 현황: 그 매장이 속한 유통사만 남김 (유통사별 표·매장별 표·베스트/워스트 카드), 전체 비교용 차트는 숨김
-      nowStore(I); monthStore(I);
+      nowStore(I); monthStore(I); yearStore(I);
       // 현장 점검 카드: 이 매장 담당자 카드만
       document.querySelectorAll('.fj-vgrid > .fj-card').forEach((c) => { const m = (c.querySelector('b') || {}).textContent; const mine = !I.mgr || m === I.mgr; if (!mine && !c.hidden) { c.hidden = true; c.dataset.fhide = '1'; } if (mine && c.dataset.fhide) { c.hidden = false; delete c.dataset.fhide; } });
       // 표 안에서 그 줄로 스크롤 (매장을 바꿨을 때·탭을 바꿨을 때 한 번)
@@ -77,8 +77,7 @@
   function nowStore(I) {
     const tl = TN[I.type] || I.type, rl = I.ret && (I.type === '백화점' || I.type === '아울렛') ? `${I.ret} ${I.type}` : '';
     // 유통사별 매출 현황: 그 유통사 줄 + 그 유통 형태 소계 + 합계
-    const rm = document.getElementById('retailer-mix-table');
-    if (rm) rm.querySelectorAll('tbody tr').forEach((tr) => { const [t, r] = (tr.dataset.key || '').split('|'); hide(tr, !(t === '합계' || (t === I.type && (r === I.ret || r === '소계' || r === I.type || (!I.ret && r === '기타'))))); });
+    retailRows(document.getElementById('retailer-mix-table'), I);
     hide(document.getElementById('retailer-mix-chart'), true);
     note(document.getElementById('retailer-mix'), `선택한 매장(${I.store})이 속한 ${rl || tl} 줄과 ${tl} 소계·합계만 보여 줍니다.`);
     // 매장별 표: 같은 유통사 묶음만
@@ -138,6 +137,19 @@
     });
     if (!rows.length) { const tr = $('tr'); const td = $('td', '', '이 달 판매가 없습니다.'); td.colSpan = 7; tr.append(td); tb.append(tr); }
     t.append($('thead'), tb); t.tHead.append(h); box.replaceChildren($('p', 'fj-focus-note', `${I.store}의 ${+mon.slice(5)}월 상품 순위입니다(전체 매장 베스트 20 대신).`), t);
+  }
+  // 유통사 표(줄 키 = 유통 형태|유통사): 그 유통사 줄 + 그 형태 소계 + 합계만
+  function retailRows(t, I) {
+    if (t) t.querySelectorAll('tbody tr').forEach((tr) => { const [ty, r] = (tr.dataset.key || '').split('|'); hide(tr, !(ty === '합계' || (ty === I.type && (r === I.ret || r === '소계' || r === I.type || (!I.ret && r === '기타'))))); });
+  }
+  // 연간 매출 실적: 유통사별 연간 누계와 매장별 연간 순위를 그 유통사로, 성장·하락 상위(전체 매장)는 숨김
+  function yearStore(I) {
+    const tl = TN[I.type] || I.type, rl = I.ret && (I.type === '백화점' || I.type === '아울렛') ? `${I.ret} ${I.type}` : '';
+    retailRows(document.getElementById('annual-retail-table'), I);
+    note(document.getElementById('annual-retail'), `선택한 매장(${I.store})이 속한 ${rl || tl} 줄과 ${tl} 소계·합계만 보여 줍니다.`);
+    groupRows(document.getElementById('annual-store-table'), tl, rl);
+    hide(document.querySelector('[data-draw="annual-store-movers"]'), true);
+    note(document.getElementById('annual-stores'), `선택한 매장이 속한 ${rl || tl} 매장만 보여 줍니다. 순위는 그 안 순위이고, 전체 매장 성장·하락 상위는 숨겼습니다.`);
   }
   function softKey(tr, I) {
     const k = tr.dataset.key || ''; if (!k || !I) return false;
