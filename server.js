@@ -457,17 +457,24 @@ function handleUpload(req, res, by, kind = 'sales') {
           const t = parseCsv(fs.readFileSync(p, 'utf8')), ix = (h) => t.head.indexOf(h);
           for (const r of t.rows) stores.set(r[ix('store_code')], { store_code: r[ix('store_code')], store: r[ix('store')], type: r[ix('type')] });
         }
-        const add = await parseCompetitors(tmp, [...stores.values()]);
-        // 새 파일에 든 (월, 유통사)는 바꾸고, 나머지 달은 그대로 둡니다
-        const keys = new Set(add.map((r) => r[0] + '|' + r[1]));
+        // 월(period): 롯데 기간별 매출 원본은 파일에 월이 없어 여기서 정합니다. 헤더로 지정 가능, 아니면 매장 자료의 최신 달.
+        let period = String(req.headers['x-period'] || '').trim();
+        if (!/^\d{4}-\d{2}$/.test(period)) {
+          const sp = currentFile('store_daily.csv'); let mx = '';
+          if (sp) for (const r of parseCsv(fs.readFileSync(sp, 'utf8')).rows) { if (r[0] > mx) mx = r[0]; }
+          period = mx ? mx.slice(0, 7) : new Date().toISOString().slice(0, 7);
+        }
+        const add = await parseCompetitors(tmp, [...stores.values()], { period });
+        // 새 파일에 든 (월, 유통사, 브랜드)만 바꾸고 나머지 브랜드·달은 그대로 (브랜드별 파일을 쌓아 올릴 수 있게)
+        const keys = new Set(add.map((r) => r[0] + '|' + r[1] + '|' + r[4]));
         const dest = path.join(dataDir, 'competitors.csv');
-        const old = fs.existsSync(dest) ? parseCsv(fs.readFileSync(dest, 'utf8')).rows.filter((r) => !keys.has(r[0] + '|' + r[1])) : [];
+        const old = fs.existsSync(dest) ? parseCsv(fs.readFileSync(dest, 'utf8')).rows.filter((r) => !keys.has(r[0] + '|' + r[1] + '|' + r[4])) : [];
         fs.mkdirSync(dataDir, { recursive: true });
         const t = path.join(dataDir, `.competitors-${Date.now()}.csv`);
         fs.writeFileSync(t, toCsv(COMP_HEAD, old.concat(add))); fs.renameSync(t, dest);
-        const months = [...new Set(add.map((r) => r[0]))].sort(), groups = [...new Set(add.map((r) => r[1]))];
-        console.log(`경쟁 브랜드 자료 갱신: ${groups.join('·')} ${months[0]}~${months[months.length - 1]}, ${add.length}줄 (${by})`);
-        return done(200, { ok: true, kind, rows: add.length, groups, months, matched: new Set(add.filter((r) => r[3]).map((r) => r[3])).size, persistent: !!volumeDir });
+        const months = [...new Set(add.map((r) => r[0]))].sort(), groups = [...new Set(add.map((r) => r[1]))], brands = [...new Set(add.map((r) => r[4]))];
+        console.log(`경쟁 브랜드 자료 갱신: ${groups.join('·')} ${months.join(',')} 브랜드 ${brands.length}개, ${add.length}줄 (${by})`);
+        return done(200, { ok: true, kind, rows: add.length, groups, months, brands, matched: new Set(add.filter((r) => r[3]).map((r) => r[3])).size, persistent: !!volumeDir });
       }
       const { files, meta } = await aggregate(tmp);
       fs.mkdirSync(dataDir, { recursive: true });
@@ -539,9 +546,9 @@ ol { margin: 0; padding-left: 1.3em; }
   <button id="msend" type="button" disabled>담당자 자료 올리기</button>
   <div class="box" id="mresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">경쟁 브랜드 파일</h1>
-  <p class="muted">백화점 <b>동업계 매출 현황 엑셀</b>(롯데 Data_lotte, 현대 Data_hyundai 시트)을 올리면 경쟁 브랜드 동향 탭이 채워집니다. 파일에 든 달·유통사만 바뀌고, 다른 달은 그대로 남습니다.</p>
+  <p class="muted">두 가지를 다 읽습니다. ① 합쳐 둔 <b>동업계 매출 현황 엑셀</b>(롯데 Data_lotte, 현대 Data_hyundai 시트). ② 롯데 파트너포털 <b>기간별 매출 원본</b>(브랜드 계정마다 받은 ExcelExport 파일) — 여러 개를 한꺼번에 골라 올리면 브랜드별로 쌓입니다. 올린 브랜드·달만 바뀌고 나머지는 그대로 남습니다. 월은 매장 자료의 이번 달로 자동 지정됩니다.</p>
   <div class="box"><span class="muted">지금 경쟁 브랜드 자료</span><span id="c-current">확인하는 중…</span></div>
-  <label class="drop" for="cfile"><b id="cdrop-title">동업계 매출 엑셀 고르기</b><span class="muted" id="cdrop-sub">.xlsx 파일 하나 (롯데·현대 따로면 하나씩 올리세요)</span><input id="cfile" type="file" accept=".xlsx" hidden></label>
+  <label class="drop" for="cfile"><b id="cdrop-title">동업계·기간별 매출 엑셀 고르기</b><span class="muted" id="cdrop-sub">.xlsx 여러 개 가능</span><input id="cfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
@@ -638,23 +645,31 @@ function showComp() {
   }).catch(() => { $('c-current').textContent = '확인하지 못했습니다.'; });
 }
 $('cfile').addEventListener('change', (e) => {
-  const f = e.target.files[0]; if (!f) return;
-  if (!/\\.xlsx$/i.test(f.name)) { $('cdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; return; }
-  cpicked = f; $('cdrop-title').textContent = f.name; $('cdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('csend').disabled = false;
+  cpicked = [...e.target.files].filter((f) => /\\.xlsx$/i.test(f.name));
+  if (!cpicked.length) { $('cdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; $('csend').disabled = true; return; }
+  $('cdrop-title').textContent = cpicked.length === 1 ? cpicked[0].name : cpicked.length + '개 파일'; $('cdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('csend').disabled = false;
 });
 $('csend').addEventListener('click', async () => {
-  if (!cpicked) return;
-  $('csend').disabled = true; $('csend').textContent = '처리하는 중…';
-  const box = $('cresult'); box.replaceChildren();
-  try {
-    const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'competitors', 'X-File-Name': encodeURIComponent(cpicked.name) }, body: cpicked });
-    const d = await r.json().catch(() => ({ ok: false, message: '서버 응답을 읽지 못했습니다.' }));
-    const head = document.createElement('span'); head.className = d.ok ? 'ok' : 'bad';
-    head.textContent = d.ok ? '경쟁 브랜드 자료를 올렸습니다. ' + d.groups.join('·') + ' ' + d.months[0] + ' ~ ' + d.months[d.months.length - 1] + ' · 우리 매장과 맞춘 점포 ' + d.matched + '곳' : (d.message || '올리지 못했습니다.');
-    box.appendChild(head);
-    if (d.ok && !d.persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
-  } catch (e) { box.textContent = '연결이 끊겼습니다. 다시 올려 주세요.'; }
-  box.hidden = false; $('csend').disabled = false; $('csend').textContent = '경쟁 브랜드 자료 올리기'; showComp();
+  if (!cpicked || !cpicked.length) return;
+  $('csend').disabled = true;
+  const box = $('cresult'); box.replaceChildren(); box.hidden = false;
+  let okN = 0; const fails = [], brandsAll = new Set(); let months = [], groups = new Set(), persistent = true;
+  for (let i = 0; i < cpicked.length; i++) {
+    const f = cpicked[i]; $('csend').textContent = '처리하는 중… ' + (i + 1) + ' / ' + cpicked.length;
+    try {
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'competitors', 'X-File-Name': encodeURIComponent(f.name) }, body: f });
+      const d = await r.json().catch(() => ({ ok: false }));
+      if (d.ok) { okN++; (d.brands || []).forEach((b) => brandsAll.add(b)); (d.groups || []).forEach((g) => groups.add(g)); months = d.months || months; persistent = d.persistent; }
+      else fails.push(f.name + (d.message ? ' (' + d.message + ')' : ''));
+    } catch (e) { fails.push(f.name + ' (연결 끊김)'); }
+  }
+  const head = document.createElement('span'); head.className = okN ? 'ok' : 'bad';
+  head.textContent = okN ? '경쟁 브랜드 자료 ' + okN + '개 파일 반영 · ' + [...groups].join('·') + ' ' + (months[0] || '') + ' · 브랜드 ' + brandsAll.size + '개' : '올리지 못했습니다.';
+  box.appendChild(head);
+  if (brandsAll.size) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '반영된 브랜드: ' + [...brandsAll].slice(0, 30).join(', ') + ([...brandsAll].length > 30 ? ' …' : ''); box.appendChild(w); }
+  if (fails.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '못 읽은 파일: ' + fails.slice(0, 10).join(' / '); box.appendChild(w); }
+  if (okN && !persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
+  $('csend').disabled = false; $('csend').textContent = '경쟁 브랜드 자료 올리기'; if (okN) cpicked = []; showComp();
 });
 showComp();
 // 제품 사진

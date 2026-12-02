@@ -48,7 +48,8 @@ function storeMatcher(stores) {
   };
 }
 
-async function parseCompetitors(file, stores) {
+async function parseCompetitors(file, stores, opts = {}) {
+  const period = opts.period || '';
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(file);
   const match = storeMatcher(stores);
@@ -73,6 +74,19 @@ async function parseCompetitors(file, stores) {
           const m = month(txt(g(cMon))), zone = txt(g(cStore + 1)), b = brand(txt(g(cBrand + 1)));
           add(m, '롯데', zone, b, '오프라인', num(g(cGross)), num(g(cLy)));
           add(m, '롯데', zone, b, '온라인', num(g(cGross + 1)) + num(g(cGross + 2)), num(g(cLy + 1)) + num(g(cLy + 2)));
+        }
+        done = true;
+      }
+      // 롯데 기간별 매출 원본(ExcelExport): 자점·브랜드·품번·정상/행사·총매출·대비실적, 구분(월) 없음 → 올릴 때 월(period) 사용
+      const rStore = find(a, /^자점$/), rBrand = find(a, /^브랜드$/), rProd = find(a, /^품번$/), rJung = find(a, /정상.*행사/), rGross = find(a, /^총매출$/), rLy = find(a, /^대비실적$/), rMon2 = find(a, /^구분$/);
+      if (!done && rStore > 0 && rBrand > 0 && rProd > 0 && rJung > 0 && rGross > 0 && rLy > 0 && rMon2 < 0) {
+        for (let r = i + 2; r <= ws.rowCount; r++) {
+          const row = ws.getRow(r), g = (n) => row.getCell(n);
+          const sc = txt(g(rStore)), bc = txt(g(rBrand)), pc = txt(g(rProd)), jh = txt(g(rJung));
+          if (!/^\d/.test(sc) || !bc || !pc || !(jh === '정상' || jh === '행사')) continue; // 소계·합계 줄 제외(자점코드가 숫자인 상세 줄만)
+          const zone = txt(g(rStore + 1)), b = brand(txt(g(rBrand + 1)));
+          add(period, '롯데', zone, b, '오프라인', num(g(rGross)), num(g(rLy)));
+          add(period, '롯데', zone, b, '온라인', num(g(rGross + 1)) + num(g(rGross + 2)), num(g(rLy + 1)) + num(g(rLy + 2)));
         }
         done = true;
       }
