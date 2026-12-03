@@ -388,7 +388,7 @@ function convTrend(fb) {
   return `<p class="muted" style="margin:12px 0 0">우리 매장 추정 구매율 (들어온 고객 중 산 고객): ${v.map((x) => `${+x.qdate.slice(5, 7)}/${+x.qdate.slice(8)} 약 ${CONVP[x.choice]}%`).join(' · ')}</p>`;
 }
 const CONVP = { '구매율 80% 이상': 85, '구매율 약 50%': 50, '구매율 약 33%': 33, '구매율 25% 이하': 20 };
-const PROMO_EVENTS = [['상품권 증정', '30만원당 3만원권'], ['사은품 증정', '20만원 이상 골프볼 증정'], ['고객초대 이벤트', 'VIP 초청 시타회'], ['카드 할인·프로모션', '롯데카드 5% 청구할인'], ['이월행사', '전시·이월상품 30% 할인'], ['기타 프로모션', '크리스마스 특별전']];
+const PROMO_EVENTS = [['상품권 증정', '30·60·90만원 구간별 10%'], ['사은품 증정', '100만원 이상 구매 시 토트백 증정'], ['고객초대 이벤트', '우수고객 초청 원포인트 레슨'], ['카드 할인·프로모션', '롯데카드 5% 청구할인'], ['이월행사', '전시·이월상품 30% 할인'], ['기타 프로모션', '임직원 할인 10%']];
 const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var p=(r.querySelector('.evp').value||'').trim();var d=(r.querySelector('.evd').value||'').trim();var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');});})();";
 // 행사·프로모션: 체크한 행사만 기간·내용 입력. 한 번 등록하면 유지되고, 바뀔 때만 변경(최근 30일)
 function promoBlock(fb, qdate) {
