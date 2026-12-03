@@ -415,10 +415,10 @@ function questionSec(fb) {
     const lead = `<b>Q${++qn}.</b> `;
     if (a) { const av = esc(a.text || a.message || a.choice || ''); return `<div class="qc done"><div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><div class="qa">✓ 답변함${av ? ': ' + av : ''}</div></div>`; }
     return `<form method="post" action="${esc(fb.action)}" class="qc"><input type="hidden" name="qkey" value="${esc(x.key)}"><input type="hidden" name="qdate" value="${esc(x.qdate)}"><input type="hidden" name="question" value="${esc(x.q)}"><input type="hidden" name="category" value="${esc(x.cat)}">
-<div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="매장명과 함께 1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
+<div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
   }).join('');
   const theme = (qs.find((x) => x.theme) || {}).theme || '';
-  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">매장명과 함께 질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}</section>`;
+  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}</section>`;
 }
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
