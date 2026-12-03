@@ -60,10 +60,49 @@
   });
   mkBtn('tab-product', '상품 분석', (document.querySelector('[data-tab="tab-now"]') || {}).nextSibling);
 
-  // ── 옛 해시(#tab-cat/#tab-sku)·새 탭 해시 처리 ──
+  // ── 여러 탭을 소분류(바로 가기)로 묶어 하나의 탭으로 합치기 ──
+  // groups: [소분류명, 설명, 원본 탭 id] — 원본 탭의 내용을 통째로 옮기고 옛 탭·버튼은 제거
+  function mergeTabs(newId, label, beforeBtn, groups) {
+    const sec = $('section', 'fj-tab'); sec.id = newId; sec.hidden = true;
+    const inner = $('div', 'fj'); sec.append(inner);
+    const snav = $('nav', 'fj-gnav'); snav.setAttribute('aria-label', label + ' 바로 가기'); inner.append(snav);
+    groups.forEach(([name, sub, srcId], gi) => {
+      const g = $('div', 'fj-ngroup'); g.id = newId + '-g' + (gi + 1);
+      const hd = $('div', 'fj-ngroup-h');
+      hd.append($('span', 'fj-ngroup-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
+      g.append(hd);
+      const src = document.getElementById(srcId);
+      if (src) { while (src.firstChild) g.append(src.firstChild); src.remove(); }
+      const ob = document.querySelector(`[data-tab="${srcId}"]`); if (ob) ob.remove();
+      inner.append(g);
+      const b = $('button', '', name); b.type = 'button';
+      b.onclick = () => g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      snav.append(b);
+    });
+    parent.append(sec);
+    mkBtn(newId, label, beforeBtn);
+  }
+
+  // ① 연간 + 월별 → '매출 추이'
+  mergeTabs('tab-trend', '매출 추이', document.querySelector('[data-tab="tab-now"]'), [
+    ['연간', '연간 매출 실적·분기·상품 구성', 'tab-year'],
+    ['월별', '월별 매출 추이', 'tab-month'],
+  ]);
+  // ② 담당자별 + 부진매장 → '매장 관리' (현장 점검을 먼저 둬 동선 유지)
+  mergeTabs('tab-store', '매장 관리', document.querySelector('[data-tab="tab-comp"]'), [
+    ['오늘 현장 점검', '오늘 가볼 매장, 부진 매장 목록, 점검 체크리스트', 'tab-weak'],
+    ['담당자 성과', '담당자별 매출 실적', 'tab-mgr'],
+  ]);
+
+  // ── 옛 해시 → 새 탭 매핑, 새 탭 해시 처리 ──
   const h = location.hash.slice(1);
-  if (h === 'tab-cat' || h === 'tab-sku' || h === 'tab-product') window.fjShowTab('tab-product');
-  else if (h === 'tab-reco') window.fjShowTab('tab-reco');
+  const MAP = {
+    'tab-cat': 'tab-product', 'tab-sku': 'tab-product', 'tab-product': 'tab-product',
+    'tab-reco': 'tab-reco',
+    'tab-year': 'tab-trend', 'tab-month': 'tab-trend', 'tab-trend': 'tab-trend',
+    'tab-mgr': 'tab-store', 'tab-weak': 'tab-store', 'tab-visit': 'tab-store', 'tab-store': 'tab-store',
+  };
+  if (MAP[h]) window.fjShowTab(MAP[h]);
 
   if (window.dash) window.dash.draw();
 })();
