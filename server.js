@@ -14,6 +14,18 @@ const ExcelJS = require('exceljs');
 const { parseCompetitors, HEAD: COMP_HEAD } = require('./competitors');
 const SR = require('./storeReport');
 const FB = require('./feedback');
+const WH = require('./warehouse');
+
+// 물류 재고: warehouse.csv를 메모리에 캐시(파일 수정 시각 기준)해 검색에 사용
+let whCache = { mtime: -1, rows: [], asof: '' };
+function loadWarehouse() {
+  const p = path.join(dataDir, 'warehouse.csv');
+  let st; try { st = fs.statSync(p); } catch { whCache = { mtime: -1, rows: [], asof: '' }; return whCache; }
+  if (whCache.mtime === st.mtimeMs) return whCache;
+  try { const { rows, asof } = WH.parseCsv(fs.readFileSync(p, 'utf8')); whCache = { mtime: st.mtimeMs, rows, asof }; } catch (e) { console.error('창고 재고 읽기 실패:', e.message); whCache = { mtime: st.mtimeMs, rows: [], asof: '' }; }
+  return whCache;
+}
+const hasWarehouse = () => { try { return fs.statSync(path.join(dataDir, 'warehouse.csv')).size > 0; } catch { return false; } };
 
 const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
@@ -476,6 +488,18 @@ function handleUpload(req, res, by, kind = 'sales') {
         console.log(`경쟁 브랜드 자료 갱신: ${groups.join('·')} ${months.join(',')} 브랜드 ${brands.length}개, ${add.length}줄 (${by})`);
         return done(200, { ok: true, kind, rows: add.length, groups, months, brands, matched: new Set(add.filter((r) => r[3]).map((r) => r[3])).size, persistent: !!volumeDir });
       }
+      if (kind === 'warehouse') {
+        const { rows, asof } = await WH.parseWarehouse(tmp);
+        if (!rows.length) throw new Error('가용재고(ATP) 또는 입고예정이 있는 품목이 없습니다. 파일을 확인해 주세요.');
+        fs.mkdirSync(dataDir, { recursive: true });
+        const dest = path.join(dataDir, 'warehouse.csv');
+        const t = path.join(dataDir, `.warehouse-${Date.now()}.csv`);
+        fs.writeFileSync(t, WH.toCsv(rows, asof)); fs.renameSync(t, dest);
+        whCache = { mtime: -1, rows: [], asof: '' }; // 다음 조회 때 새로 읽기
+        const brands = [...new Set(rows.map((r) => r.brand))].filter(Boolean);
+        console.log(`창고 재고 갱신: ${rows.length}품번 (기준 ${asof || '미상'}, ${brands.join('·')}) (${by})`);
+        return done(200, { ok: true, kind, items: rows.length, asof, brands, persistent: !!volumeDir });
+      }
       const { files, meta } = await aggregate(tmp);
       fs.mkdirSync(dataDir, { recursive: true });
       const stage = fs.mkdtempSync(path.join(dataDir, '.incoming-'));
@@ -552,6 +576,12 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="cfile"><b id="cdrop-title">동업계·기간별 매출 엑셀 고르기</b><span class="muted" id="cdrop-sub">.xlsx 여러 개 가능</span><input id="cfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="csend" type="button" disabled>경쟁 브랜드 자료 올리기</button>
   <div class="box" id="cresult" hidden></div>
+  <h1 style="font-size:19px;margin-top:14px">물류(창고) 재고 파일</h1>
+  <p class="muted">ERP <b>ATP(가용재고) 엑셀</b>을 올리면, 매장 공유 링크에서 매장이 <b>품명·품번으로 본사 창고 재고</b>를 조회할 수 있습니다. 가용(ATP) 또는 입고예정이 있는 품목만 남기고, 재고 수량만 추립니다. 매일 새 파일로 바꿔 올리면 됩니다.</p>
+  <div class="box"><span class="muted">지금 창고 재고 자료</span><span id="w-current">확인하는 중…</span></div>
+  <label class="drop" for="wfile"><b id="wdrop-title">창고 재고 엑셀 고르기</b><span class="muted" id="wdrop-sub">.xlsx 파일 하나</span><input id="wfile" type="file" accept=".xlsx" hidden></label>
+  <button id="wsend" type="button" disabled>창고 재고 올리기</button>
+  <div class="box" id="wresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
   <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_sw 사진, 없으면 _01처럼 가장 작은 번호)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
@@ -674,6 +704,33 @@ $('csend').addEventListener('click', async () => {
   $('csend').disabled = false; $('csend').textContent = '경쟁 브랜드 자료 올리기'; if (okN) cpicked = []; showComp();
 });
 showComp();
+// 물류(창고) 재고
+let wpicked = null;
+function showWh() {
+  fetch('/api/warehouse', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+    $('w-current').textContent = d && d.items ? d.items.toLocaleString('ko-KR') + '품번 · 기준 ' + (d.asof || '미상') + (d.uploaded_at ? ' · 올린 시각 ' + new Date(d.uploaded_at).toLocaleString('ko-KR') : '') : '아직 올린 창고 재고 자료가 없습니다.';
+  }).catch(() => { $('w-current').textContent = '확인하지 못했습니다.'; });
+}
+$('wfile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f || !/\\.xlsx$/i.test(f.name)) { $('wdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; $('wsend').disabled = true; return; }
+  wpicked = f; $('wdrop-title').textContent = f.name; $('wdrop-sub').textContent = (f.size / 1024 / 1024).toFixed(1) + 'MB · 다른 파일을 고르려면 다시 누르세요'; $('wsend').disabled = false;
+});
+$('wsend').addEventListener('click', async () => {
+  if (!wpicked) return;
+  $('wsend').disabled = true; $('wsend').textContent = '처리하는 중…';
+  const box = $('wresult'); box.replaceChildren(); box.hidden = false;
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'warehouse', 'X-File-Name': encodeURIComponent(wpicked.name) }, body: wpicked });
+    const d = await r.json().catch(() => ({ ok: false, message: '서버 응답을 읽지 못했습니다.' }));
+    const head = document.createElement('span'); head.className = d.ok ? 'ok' : 'bad';
+    head.textContent = d.ok ? '창고 재고를 올렸습니다. ' + d.items.toLocaleString('ko-KR') + '품번 · 기준 ' + (d.asof || '미상') + ' · ' + (d.brands || []).join('·') : (d.message || '올리지 못했습니다.');
+    box.appendChild(head);
+    if (d.ok && !d.persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
+  } catch (e) { box.textContent = '연결이 끊겼습니다. 다시 올려 주세요.'; }
+  $('wsend').disabled = false; $('wsend').textContent = '창고 재고 올리기'; if (wpicked) wpicked = null; showWh();
+});
+showWh();
 // 제품 사진
 let ppicked = [], known = null;
 // 파일 이름에서 ITEM번호 찾기: 이름 안의 다섯 자리 숫자(FJ_43232_01.png → 43232), 없으면 이름 첫 덩어리
@@ -791,7 +848,7 @@ http.createServer((req, res) => {
   }
   if (pathname === '/api/upload' && req.method === 'POST' && uploadKey && req.headers['x-upload-key']) {
     if (!same(req.headers['x-upload-key'], uploadKey)) return json(res, 401, { ok: false, message: '업로드 키가 맞지 않습니다.' });
-    return handleUpload(req, res, 'api', (['managers', 'competitors'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
   if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js)$/.test(pathname)) {
@@ -802,11 +859,18 @@ http.createServer((req, res) => {
     });
   }
   // 매장 공유 링크: /s/<매장코드>/<서명> — 비밀번호 없이 그 매장 자료만
-  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback)?$/);
+  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback|\/stock)?$/);
   if (sm) {
     const h = { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
     if (!SR.verify(SR.getSecret(dataDir), sm[1], sm[2])) return send(res, 404, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">링크가 맞지 않거나 만료되었습니다. 담당자에게 새 링크를 받아 주세요.</p>', h);
     const base = `/s/${sm[1]}/${sm[2]}`;
+    if (sm[3] === '/stock') {
+      const wh = loadWarehouse();
+      const q = (query.get('q') || '').slice(0, 60), l1 = (query.get('c') || '').slice(0, 20);
+      const st = WH.search(wh.rows, { q, l1, limit: 80 });
+      if (query.get('j')) return json(res, 200, { html: SR.stockResults(st), asof: wh.asof });
+      return send(res, 200, SR.stockPage(base, { st, q, l1, asof: wh.asof, hasData: wh.rows.length > 0 }), { ...h, 'Cache-Control': 'no-store' });
+    }
     if (sm[3]) {
       if (req.method !== 'POST') { res.writeHead(303, { Location: base }); return res.end(); }
       if (!FB.allowed(clientIp(req))) { res.writeHead(303, { Location: base + '?sent=err#today-q' }); return res.end(); }
@@ -826,7 +890,7 @@ http.createServer((req, res) => {
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
       const grp = (t) => (t === '가두점' ? '대리점' : t), typeOf = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, grp(x.type)])), myType = grp(r.type);
       const peers = qs.length ? all.filter((x) => x.store_code !== sm[1] && x.qdate === qs[0].qdate && typeOf.get(x.store_code) === myType) : [];
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장` };
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: hasWarehouse() ? base + '/stock' : '' };
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
   }
@@ -920,9 +984,14 @@ http.createServer((req, res) => {
     req.on('error', () => {});
     return;
   }
+  if (pathname === '/api/warehouse' && req.method === 'GET') {
+    const wh = loadWarehouse(); let uploaded_at = '';
+    try { uploaded_at = new Date(fs.statSync(path.join(dataDir, 'warehouse.csv')).mtime).toISOString(); } catch {}
+    return json(res, 200, { items: wh.rows.length, asof: wh.asof, uploaded_at });
+  }
   if (pathname === '/api/upload') {
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-    return handleUpload(req, res, 'web', (['managers', 'competitors'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'web', (['managers', 'competitors', 'warehouse'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 올린 자료가 있으면 그것을, 없으면 저장소에 든 기본 자료를 보여 줍니다
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {

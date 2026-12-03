@@ -244,7 +244,8 @@ tr.me td{font-weight:700;background:var(--accent-soft)}
 .ok{color:var(--up);font-weight:700;background:var(--up-soft);padding:9px 13px;border-radius:10px;margin:0 0 4px}.bad{color:var(--down);font-weight:700;background:var(--down-soft);padding:9px 13px;border-radius:10px;margin:0 0 4px}
 .vl{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:11px}.vi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel-2)}.vh{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:5px}.vm{margin-top:5px;white-space:pre-wrap;line-height:1.5}
 .vr{margin-top:8px;padding:9px 12px;background:var(--accent-soft);border-radius:9px;font-size:14px}.vs{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--line-soft);color:var(--muted)}.vs.done{color:var(--up);background:var(--up-soft)}.vs.new{color:var(--accent);background:var(--accent-soft)}.vs.seen{color:var(--muted);background:var(--line-soft)}
-.rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}`;
+.rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}
+.stock-btn{display:flex;flex-direction:column;gap:2px;margin:0 0 20px;padding:14px 18px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:15px;text-decoration:none;box-shadow:var(--shadow)}.stock-btn span{font-weight:500;font-size:12.5px;color:var(--muted)}.stock-btn:active{transform:scale(.995)}`;
 
 const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v, x.ly || 0)));
   return `<div class="bars">${rows.map((x) => `<div class="bar${x.we ? ' we' : ''}" title="${esc(x.t)}"><i style="height:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`).join('')}</div><div class="axis">${rows.map((x) => `<span>${esc(x.a)}</span>`).join('')}</div>`; };
@@ -452,6 +453,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
 <header class="hero"><h1>${esc(r.store)}</h1><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
+${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회</span></a>` : ''}
 ${questionSec(fb)}
 <div class="kpis">
 ${r.ranks.length ? r.ranks[0].by.slice(0, 2).map((b) => `<div class="card"><span class="muted">${esc(b.sn)} 순위</span><span class="v">${b.rank}위 <small style="font-size:14px;font-weight:500">/ ${b.n}개</small></span><span class="s">이번 달 순매출 기준</span></div>`).join('') : ''}
@@ -472,6 +474,53 @@ ${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" sty
 ${voiceSec(fb)}
 <p class="muted">순매출 = 판매금액 − 반품금액 (ERP 판매정보현황 기준). 이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
 </main></body></html>`;
+}
+
+// 물류(본사 창고) 재고 검색
+const L1_KO = [['신발', 'Footwear'], ['의류', 'Apparel'], ['골프공', 'Golf Balls'], ['장갑', 'Gloves'], ['클럽', 'Clubs'], ['액세서리', 'Accessories']];
+const mmdd = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : '');
+function stockResults(st) {
+  if (st.need) return `<p class="wh-hint">품명이나 품번을 입력해 검색하세요.<br><span class="muted">예: Stratos, HyperFlex, Pro V1, 45017</span></p>`;
+  if (!st.total) return `<p class="wh-hint">검색 결과가 없습니다.<br><span class="muted">영문 품명/색상 또는 품번으로 다시 찾아보세요.</span></p>`;
+  const sz = (s) => {
+    const inc = s.nq > 0 ? `<span class="inc">입고 ${s.nq}${s.nd ? ' ' + mmdd(s.nd) : ''}</span>` : '';
+    if (s.atp > 0) return `<span class="sz on"><b>${esc(s.size || '-')}</b><span>가용 ${s.atp}</span>${inc}</span>`;
+    return `<span class="sz off"><b>${esc(s.size || '-')}</b>${inc || '<span>재고 없음</span>'}</span>`;
+  };
+  const cards = st.groups.map((g) => `<div class="wh-item"><div class="wh-h"><b>${esc(g.name)}</b><span class="muted">${esc(g.brand)}${g.l2 ? ' · ' + esc(g.l2) : ''}</span></div><div class="wh-sz">${g.sizes.map(sz).join('')}</div><div class="wh-tot muted">전체 가용 <b>${g.atp.toLocaleString('ko-KR')}</b>${g.nq > 0 ? ` · 입고예정 ${g.nq.toLocaleString('ko-KR')}` : ''}</div></div>`).join('');
+  const more = st.total > st.groups.length ? `<p class="muted" style="margin:10px 2px 0">상품 ${st.total.toLocaleString('ko-KR')}개 중 상위 ${st.groups.length}개만 표시했습니다. 검색어를 더 좁혀 주세요.</p>` : '';
+  return `<p class="muted" style="margin:0 0 10px 2px">${st.matched.toLocaleString('ko-KR')}개 품번 · 상품 ${st.total.toLocaleString('ko-KR')}개</p>${cards}${more}`;
+}
+function stockPage(base, { st, q = '', l1 = '', asof = '', hasData = true }) {
+  const action = base + '/stock';
+  const chip = (ko, v) => `<a class="whc${l1 === v ? ' on' : ''}" href="${esc(action)}?q=${encodeURIComponent(q)}${v ? '&c=' + encodeURIComponent(v) : ''}">${esc(ko)}</a>`;
+  const chips = [chip('전체', '')].concat(L1_KO.map(([ko, v]) => chip(ko, v))).join('');
+  const body = hasData ? stockResults(st) : `<p class="wh-hint">아직 창고 재고 자료가 올라오지 않았습니다.<br><span class="muted">본사에서 ATP(가용재고) 파일을 올리면 조회할 수 있어요.</span></p>`;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>본사 창고 재고</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}
+.wh-top{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px}input.whq{flex:1;min-width:0;font:inherit;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg)}input.whq:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.whchips{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 16px}.whc{font-size:13px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);text-decoration:none}.whc.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.wh-item{border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px;background:var(--panel);box-shadow:var(--shadow)}.wh-h{display:flex;flex-direction:column;gap:2px;margin-bottom:9px}.wh-h b{font-size:15px}.wh-h .muted{font-size:12.5px}
+.wh-sz{display:flex;flex-wrap:wrap;gap:6px}.sz{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 9px;border-radius:9px;border:1px solid var(--line-soft)}.sz b{font-size:13px}.sz.on{background:var(--up-soft);border-color:transparent;color:var(--fg)}.sz.off{background:var(--panel-2);color:var(--muted)}.sz .inc{color:var(--accent);font-weight:600}
+.wh-tot{font-size:12px;margin-top:9px}.wh-hint{text-align:center;padding:40px 16px;line-height:1.7;color:var(--fg)}
+#whwrap.busy{opacity:.5}.hero .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;margin-bottom:8px}.hero .back:hover{color:var(--accent)}.wh-top button{font:inherit;font-size:15px;padding:0 18px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:12px;cursor:pointer}</style></head><body><main>
+<header class="hero"><a class="back" href="${esc(base)}">← 매장 리포트로</a><h1>본사 창고 재고</h1><div class="muted">가용재고(ATP) 조회${asof ? ' · 기준 ' + esc(asof) : ''} · 모든 매장 공통</div></header>
+<form class="wh-top" method="get" action="${esc(action)}" id="whform"><input type="hidden" name="c" id="whc" value="${esc(l1)}"><input class="whq" type="search" name="q" id="whq" value="${esc(q)}" placeholder="품명·색상·품번 검색 (예: Stratos, HyperFlex)" autocomplete="off" enterkeyhint="search"><button type="submit">검색</button></form>
+<div class="whchips">${chips}</div>
+<div id="whwrap">${body}</div>
+<p class="muted" style="margin:16px 2px 0;font-size:12px">가용재고(ATP)는 본사 창고 기준이며 실제 출고 시점에 달라질 수 있습니다. 이동·배정은 평소 절차대로 진행해 주세요.</p>
+<script>
+(function(){var q=document.getElementById('whq'),wrap=document.getElementById('whwrap'),hc=document.getElementById('whc'),chips=document.querySelectorAll('.whc');
+var action=${JSON.stringify(action)},t,seq=0;
+function cur(){var on=document.querySelector('.whc.on');return on?(new URL(on.href)).searchParams.get('c')||'':'';}
+function run(){var my=++seq;wrap.classList.add('busy');var u=action+'?j=1&q='+encodeURIComponent(q.value)+'&c='+encodeURIComponent(hc.value);
+fetch(u,{headers:{'Accept':'application/json'}}).then(function(r){return r.json();}).then(function(d){if(my!==seq)return;wrap.innerHTML=d.html;wrap.classList.remove('busy');}).catch(function(){wrap.classList.remove('busy');});}
+q.addEventListener('input',function(){clearTimeout(t);t=setTimeout(run,250);});
+document.getElementById('whform').addEventListener('submit',function(e){e.preventDefault();clearTimeout(t);run();});
+chips.forEach(function(c){c.addEventListener('click',function(e){e.preventDefault();chips.forEach(function(x){x.classList.remove('on');});c.classList.add('on');hc.value=(new URL(c.href)).searchParams.get('c')||'';run();});});
+hc.value=cur();
+})();
+</script></main></body></html>`;
 }
 
 function linksPage(rows, base, managers) {
@@ -499,4 +548,4 @@ document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table };
+module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults };
