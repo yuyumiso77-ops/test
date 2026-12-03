@@ -152,6 +152,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-body); }
 .fj-table th { position: sticky; top: 0; background: var(--color-bg); text-align: left; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding: 6px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; z-index: 1; }
 .fj-table td { padding: 8px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+.fj-th-note { font-size: 0.78em; font-weight: 400; opacity: 0.55; letter-spacing: 0; }
 .fj-table .n { text-align: right; }
 .fj-table .m { color: var(--color-fg-muted); }
 .fj-table tbody tr.pick { cursor: pointer; }
@@ -623,7 +624,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="cum">누계</th>
           <th class="n" data-field="wow">전주 대비</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동요일</small></th>
           <th class="n" data-field="mom">전월 대비</th>
           <th class="n" data-field="receipts">영수증</th>
           <th class="n" data-field="aov">객단가</th>
@@ -654,7 +655,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="wow">전주 대비</th>
           <th class="n" data-source="weekly_ly" data-field="ly_net">전년 같은 주</th>
-          <th class="n" data-source="weekly_ly" data-field="yoy">전년 대비</th>
+          <th class="n" data-source="weekly_ly" data-field="yoy">전년 대비 <small class="fj-th-note">동요일</small></th>
           <th class="n" data-field="per_day">하루 평균</th>
           <th class="n" data-field="receipts">영수증</th>
           <th class="n" data-field="aov">객단가</th>
