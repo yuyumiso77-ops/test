@@ -830,6 +830,14 @@ http.createServer((req, res) => {
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
   }
+  // 제품 사진은 매장 공유 링크(비번 없음)에서도 보여야 하므로 인증 게이트 앞에서 공개로 서빙 (GET만)
+  const phPub = pathname.match(/^\/photos\/([A-Za-z0-9-]{3,30})\.jpg$/);
+  if (phPub && req.method === 'GET') {
+    const f = path.join(photoDir(), phPub[1].toUpperCase() + '.jpg');
+    if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600' });
+    return fs.createReadStream(f).pipe(res);
+  }
   if (!loggedIn(req)) {
     if (pathname === '/' || pathname === '/upload' || pathname === '/links' || pathname.endsWith('.html')) { res.writeHead(303, { Location: '/login' }); return res.end(); }
     res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -911,13 +919,6 @@ http.createServer((req, res) => {
     });
     req.on('error', () => {});
     return;
-  }
-  const ph = pathname.match(/^\/photos\/([A-Za-z0-9-]{3,30})\.jpg$/);
-  if (ph) {
-    const f = path.join(photoDir(), ph[1].toUpperCase() + '.jpg');
-    if (!fs.existsSync(f)) { res.writeHead(404); return res.end(); }
-    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' });
-    return fs.createReadStream(f).pipe(res);
   }
   if (pathname === '/api/upload') {
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
