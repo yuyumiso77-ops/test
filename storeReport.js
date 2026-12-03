@@ -441,7 +441,11 @@ function voice(fb) {
 <div class="qt">${esc(x.tag || '')}</div>${st}${x.info ? `<div class="qi">${esc(x.info)}</div>` : ''}<div class="qq"><b>Q${i + 1}.</b> ${esc(x.short || x.q)}</div><div class="chips">${x.a.map((c) => `<label><input type="radio" name="choice" value="${esc(c.v || c)}"><span>${esc(c.l || c)}</span></label>`).join('')}</div>
 <input name="message" maxlength="500" placeholder="한 줄 덧붙이기 (선택)"><button type="submit">답하기</button></form>`;
   }).join('');
-  const qsec = qs.length ? `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400">· ${esc(md(qs[0].qdate))} 마감 기준</span></h2><p class="muted" style="margin:0 0 10px">${esc(md(qs[0].qdate))} 마감 판매 정보입니다. 어제 매출에 대한 매장 의견을 하나 골라 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">답변이 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">답을 하나 고른 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${convTrend(fb)}</section>` : '';
+  // 안내문은 요일(질문 종류)에 맞게: 월=주말, 목=어제+주말, 화·수=어제
+  const qlead = qs.length ? (qs[0].key === 'wkend' ? '지난 주말 매출에 대한 매장 의견을 하나 골라 주세요.'
+    : qs.some((x) => x.key === 'wkendBack') ? '어제와 지난 주말 매출에 대한 매장 의견을 하나 골라 주세요.'
+    : '어제 매출에 대한 매장 의견을 하나 골라 주세요.') : '';
+  const qsec = qs.length ? `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400">· ${esc(md(qs[0].qdate))} 마감 기준</span></h2><p class="muted" style="margin:0 0 10px">${esc(md(qs[0].qdate))} 마감 판매 정보입니다. ${esc(qlead)}</p>${fb.sent === 'ok' ? '<p class="ok">답변이 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">답을 하나 고른 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${convTrend(fb)}</section>` : '';
   return `${qsec}${items ? `<section id="voice"><h2>지난 답변과 본사 답변</h2><ul class="vl">${items}</ul></section>` : ''}`;
 }
 
