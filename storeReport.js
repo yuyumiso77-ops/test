@@ -460,7 +460,7 @@ ${voice(fb)}
 </main></body></html>`;
 }
 
-function linksPage(rows, base, managers) {
+function linksPage(rows, base, managers, recoUrl) {
   const order = ['백화점', '아울렛', '대리점', '기타'];
   const grpOf = (s) => (s.type === '가두점' ? '대리점' : order.includes(s.type) ? s.type : '기타');
   rows.sort((a, b) => order.indexOf(grpOf(a)) - order.indexOf(grpOf(b)) || retailer(a).localeCompare(retailer(b), 'ko') || b.net - a.net);
@@ -471,6 +471,7 @@ function linksPage(rows, base, managers) {
 td.u{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}td.u a{color:var(--accent)}button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:5px 10px;cursor:pointer}
 .bar2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}.danger{color:var(--down)}</style></head><body><main>
 <div><h1>매장 공유 링크</h1><p class="muted">매장마다 그 매장 실적만 보이는 링크입니다. 비밀번호 없이 열리고, 판매 자료를 올릴 때마다 내용이 바뀝니다. 다른 매장 이름과 담당자 이름은 보이지 않습니다.</p></div>
+${recoUrl ? `<section><h2>이달의 추천 · 밀 상품 (전 매장 공통)</h2><p class="muted" style="margin:0 0 8px">어패럴 복종·시즌별 "지금 밀 상품"을 비밀번호 없이 보여 주는 한 장짜리 시트입니다. 모든 매장에 같은 링크를 보내면 됩니다. (뒤에 <code>?n=12</code>처럼 붙이면 복종별 상품 개수를 바꿀 수 있어요)</p><div class="bar2"><a class="u" href="${esc(recoUrl)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(recoUrl)}</a><button type="button" id="rcopy" data-u="${esc(recoUrl)}">복사</button></div></section>` : ''}
 <div class="bar2"><label>담당자 <select id="m"><option value="">전체</option>${mgrs.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
 <button type="button" id="all">보이는 링크 모두 복사 (매장명 + 링크)</button><a href="/">대시보드로 돌아가기</a></div>
 <div class="wrap"><table><thead><tr><th>형태</th><th>매장</th><th>담당자</th><th>링크</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
@@ -479,9 +480,94 @@ td.u{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;f
 <script>
 const sel=document.getElementById('m');sel.onchange=()=>{document.querySelectorAll('tbody tr').forEach(t=>{t.hidden=!!sel.value&&t.dataset.m!==sel.value;});};
 const copy=(t,b)=>navigator.clipboard.writeText(t).then(()=>{const o=b.textContent;b.textContent='복사됨';setTimeout(()=>b.textContent=o,1200);});
-document.querySelectorAll('button[data-u]').forEach(b=>b.onclick=()=>copy(b.dataset.n+' '+b.dataset.u,b));
+document.querySelectorAll('button[data-u]').forEach(b=>b.onclick=()=>copy((b.dataset.n?b.dataset.n+' ':'')+b.dataset.u,b));
 document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('tbody tr:not([hidden]) button[data-u]')].map(b=>b.dataset.n+' '+b.dataset.u).join('\\n'),e.target);
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table };
+// ── 매장 공유용 "이달의 추천" 시트 (어패럴 복종·시즌별 밀 상품, 전사·성별 무관) ──
+const RECO_KO = { DOWN: '다운', COAT: '코트·스커트', KNIT: '니트', 'WIND BREAKER': '바람막이·자켓', 'T-SHIRTS L': '긴팔 티', 'T-SHIRTS S': '반팔 티', PANTS: '팬츠', 'RAIN WEAR': '우의', ACC: '액세서리', Socks: '양말', 'H(임시)': '기타' };
+const RECO_ITEMS = ['DOWN', 'KNIT', 'PANTS', 'WIND BREAKER', 'T-SHIRTS L', 'COAT', 'ACC', 'T-SHIRTS S', 'RAIN WEAR', 'Socks', 'H(임시)'];
+const seasonLab = (se) => (!se || se.length < 4) ? (se || '') : '20' + se.slice(0, 2) + ' ' + (se.slice(2) === 'FW' ? 'FW' : se.slice(2) === 'SS' ? 'SS' : 'ALL');
+
+function recoData(load) {
+  const rows = table(load, 'cat_product.csv').filter((r) => r.cat === '어패럴');
+  if (!rows.length) return null;
+  const imRows = table(load, 'item_map.csv'), imBest = new Map();
+  for (const x of imRows) { const n = +x.net || 0, c = imBest.get(x.product_code); if (!c || n > c.n) imBest.set(x.product_code, { no: x.item_no, n }); }
+  const itemNoOf = (pc) => (imBest.get(pc) || {}).no || (/^\d{5}$/.test(pc) ? pc : '');
+
+  const months = [...new Set(rows.map((r) => r.month))].sort();
+  const recent = months.slice(-3), recentSet = new Set(recent);
+  const lastM = months[months.length - 1], prevM = months[months.length - 2];
+
+  const now = new Date(), curMM = String(now.getMonth() + 1).padStart(2, '0');
+  const lyTargetM = (now.getFullYear() - 1) + '-' + curMM;
+  const seasonIdx = {}, byItem = {};
+  for (const r of table(load, 'ly_month_item.csv')) {
+    const it = r.item; if (!RECO_ITEMS.includes(it)) continue;
+    const o = byItem[it] || (byItem[it] = { m: {}, tot: 0 });
+    const net = +r.net || 0; o.m[r.month] = (o.m[r.month] || 0) + net; o.tot += net;
+  }
+  for (const [it, o] of Object.entries(byItem)) { const mm = Object.keys(o.m).length || 1, avg = o.tot / mm; seasonIdx[it] = avg > 0 ? (o.m[lyTargetM] || 0) / avg : null; }
+
+  const agg = {};
+  for (const r of rows) {
+    const it = r.item; if (!RECO_ITEMS.includes(it)) continue;
+    const net = +r.net || 0, qty = +r.qty || 0;
+    const o = agg[it] || (agg[it] = { recent: 0, last: 0, prev: 0, prod: new Map() });
+    if (recentSet.has(r.month)) {
+      o.recent += net;
+      const pm = o.prod.get(r.product_code) || { net: 0, qty: 0, name: r.product_name, season: r.season };
+      pm.net += net; pm.qty += qty; if (r.month === lastM) pm.season = r.season; o.prod.set(r.product_code, pm);
+    }
+    if (r.month === lastM) o.last += net;
+    if (r.month === prevM) o.prev += net;
+  }
+  let list = RECO_ITEMS.filter((it) => agg[it] && agg[it].recent > 0).map((it) => { const o = agg[it]; return { it, recent: o.recent, last: o.last, mom: o.prev > 0 ? o.last / o.prev - 1 : null, sidx: seasonIdx[it], prod: o.prod }; });
+  const volRank = new Map([...list].sort((a, b) => b.recent - a.recent).map((x, i) => [x.it, i]));
+  for (const x of list) {
+    const s = x.sidx, r = volRank.get(x.it);
+    if (s != null) x.status = (s >= 1.15 || (r < 3 && s >= 0.5)) ? 'push' : s <= 0.4 ? 'cut' : 'keep';
+    else x.status = x.mom != null && x.mom > 0.05 ? 'push' : x.mom != null && x.mom < -0.3 ? 'cut' : 'keep';
+  }
+  const sOrder = { push: 0, keep: 1, cut: 2 };
+  list.sort((a, b) => sOrder[a.status] - sOrder[b.status] || b.recent - a.recent);
+  list.forEach((x) => { x.top = [...x.prod.entries()].map(([pc, v]) => ({ pc, itemNo: itemNoOf(pc), ...v })).filter((v) => v.net > 0).sort((a, b) => b.net - a.net); });
+  return { list, recent, lastM, curMM: +curMM };
+}
+
+function recoSheet(load, photos, meta, nShow) {
+  const d = recoData(load);
+  const head = (title) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><title>${title}</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}
+.rbadge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:600}.rb-push{background:#1f7a3f;color:#fff}.rb-keep{background:var(--panel);border:1px solid var(--line)}.rb-cut{background:var(--panel);color:var(--muted);border:1px dashed var(--line)}
+.rcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.rcard{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--panel)}
+.rcard-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}.rcard-h b{font-size:16px}
+.rlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
+.rlist li{display:flex;align-items:center;gap:9px}.rrk{flex:0 0 auto;width:18px;text-align:right;color:var(--muted);font-size:12px}
+.rt{display:flex;flex-direction:column;min-width:0}.rt .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rt .sub{font-size:12px;color:var(--muted)}</style></head><body><main>`;
+  if (!d) return head('이달의 추천') + '<p style="padding:24px">아직 어패럴 판매 자료가 없습니다.</p></main></body></html>';
+
+  const N = Math.max(3, Math.min(20, +nShow || 8));
+  const photoSet = new Set((photos || []).map((x) => String(x).toUpperCase()));
+  const ph = (it) => (it && photoSet.has(String(it).toUpperCase())) ? `<img src="/photos/${esc(it)}.jpg" alt="" loading="lazy" class="pth">` : '<span class="pth pth-empty"></span>';
+  const push = d.list.filter((x) => x.status === 'push'), cut = d.list.filter((x) => x.status === 'cut');
+  const period = `${+d.recent[0].slice(5, 7)}월~${+d.lastM.slice(5, 7)}월`;
+  const badge = (s) => s === 'push' ? '<span class="rbadge rb-push">집중</span>' : s === 'cut' ? '<span class="rbadge rb-cut">축소</span>' : '<span class="rbadge rb-keep">유지</span>';
+
+  const tbl = d.list.map((x) => `<tr><td>${esc(RECO_KO[x.it] || x.it)}</td><td class="n">${won(x.recent)}</td><td>${badge(x.status)}</td></tr>`).join('');
+  const cards = push.map((x) => `<div class="rcard"><div class="rcard-h"><b>${esc(RECO_KO[x.it] || x.it)}</b><span class="muted">최근 3개월 ${won(x.recent)}</span></div><ul class="rlist">${x.top.slice(0, N).map((t, i) => `<li><span class="rrk">${i + 1}</span>${ph(t.itemNo)}<span class="rt"><span class="nm">${esc(t.name.replace(/^KR\s*/, ''))}</span><span class="sub">${esc(seasonLab(t.season))} · ${Math.round(t.qty).toLocaleString('ko-KR')}개</span></span></li>`).join('')}</ul></div>`).join('');
+  const upd = meta && meta.last ? ` · 자료 ${esc(meta.last)} 기준` : '';
+
+  return head('이달의 추천 · 밀 상품') +
+    `<div><h1>이달의 추천 · 밀 상품 (어패럴)</h1><p class="muted">최근 3개월(${period}) 실적과 ${d.curMM}월 시즌성으로 고른 "지금 밀 복종"입니다. 전사 기준이며 비밀번호 없이 열립니다${upd}.</p></div>
+<p class="muted" style="margin:0 0 6px">지금 집중할 복종: <b style="color:var(--fg)">${push.map((x) => esc(RECO_KO[x.it] || x.it)).join(' · ') || '—'}</b></p>
+<div class="wrap"><table><thead><tr><th>복종</th><th class="n">최근 3개월</th><th>추천</th></tr></thead><tbody>${tbl}</tbody></table></div>
+<section><h2>집중 복종 · 밀 상품 (사진)</h2><div class="rcards">${cards || '<p class="muted">집중 복종이 없습니다.</p>'}</div></section>
+${cut.length ? `<p class="muted">지금은 비수기라 매대 비중을 줄일 복종: ${cut.map((x) => esc(RECO_KO[x.it] || x.it)).join(' · ')}. 재고 소진 위주로 운영하세요.</p>` : ''}
+<p class="muted" style="margin-top:18px">신상(올해 FW)으로 마진, 이월(지난 시즌)로 물량을 함께 가져가세요. · 매달 판매 자료를 올리면 자동으로 바뀝니다.</p>
+</main></body></html>`;
+}
+
+module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, recoSheet };

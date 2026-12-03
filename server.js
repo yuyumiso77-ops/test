@@ -830,6 +830,15 @@ http.createServer((req, res) => {
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
   }
+  // 이달의 추천 공개 시트: /r/<서명> — 비밀번호 없이, 전사 어패럴 복종·시즌별 밀 상품
+  const rm = pathname.match(/^\/r\/([A-Za-z0-9_-]{10,40})$/);
+  if (rm) {
+    const h = { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
+    if (!SR.verify(SR.getSecret(dataDir), 'reco', rm[1])) return send(res, 404, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">링크가 맞지 않습니다. 담당자에게 새 링크를 받아 주세요.</p>', h);
+    try {
+      return send(res, 200, SR.recoSheet(loadCsv, listPhotos(), readMeta(), parseInt(query.get('n'), 10)), { ...h, 'Cache-Control': 'no-store' });
+    } catch (e) { console.error('추천 시트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
+  }
   // 제품 사진은 매장 공유 링크(비번 없음)에서도 보여야 하므로 인증 게이트 앞에서 공개로 서빙 (GET만)
   const phPub = pathname.match(/^\/photos\/([A-Za-z0-9-]{3,30})\.jpg$/);
   if (phPub && req.method === 'GET') {
@@ -865,7 +874,8 @@ http.createServer((req, res) => {
     const base = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
     const managers = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
     const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
-    return send(res, 200, SR.linksPage(rows, base, managers), { 'X-Robots-Tag': 'noindex, nofollow' });
+    const recoUrl = `${base}/r/${SR.sign(secret, 'reco')}`;
+    return send(res, 200, SR.linksPage(rows, base, managers, recoUrl), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
   // 경쟁 브랜드 자료에서 한 달치 지우기 (테스트 자료 정리용, 로그인 필요)
   if (pathname === '/api/competitors/clear' && req.method === 'POST') {
