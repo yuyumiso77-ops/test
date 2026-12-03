@@ -320,15 +320,48 @@ const itemName = (k) => k.replace('·', ' ');
 // 구매율 구간 (매장에 들어온 고객 대비 구매 고객)
 const CONV = [['구매율 80% 이상', 1.2], ['구매율 약 50%', 2], ['구매율 약 33%', 3], ['구매율 25% 이하', 4]];
 
+// 질문은 월·화·수·목에만. 월=주말 판매, 화·수=전일 현황, 목=전일+주말. 금·토·일은 질문 없음
 function questions(r, past = []) {
-  const d0 = r.days[r.days.length - 1], wd = new Date(shift(d0.d, 1) + 'T00:00:00Z').getUTCDay(); // 답하는 날 요일
-  return dailyQ(r, wd === 1);
+  const d0 = r.days[r.days.length - 1], wd = new Date(shift(d0.d, 1) + 'T00:00:00Z').getUTCDay(); // 답하는 날 요일(0일~6토)
+  if (wd === 1) return weekendQ(r); // 월: 주말 판매
+  if (wd === 2 || wd === 3) return dailyQ(r, false); // 화·수: 전일 현황
+  if (wd === 4) { const q = dailyQ(r, false), w = thuWeekend(r); if (w) q.push(w); return q.slice(0, 3); } // 목: 전일 + 주말
+  return []; // 금·토·일: 질문 없음
 }
 const rng = (a, b) => `${md(a)}(${dow(a)})~${md(b)}(${dow(b)})`;
 const vs = (cur, ly, pw) => [ly > 0 ? `작년 같은 요일 대비 ${signed(cur / ly - 1)}` : '', pw > 0 ? `전주 대비 ${signed(cur / pw - 1)}` : ''].filter(Boolean).join(', ');
 const upOf = (cur, ly, pw) => { const v = [ly > 0 ? cur / ly - 1 : null, pw > 0 ? cur / pw - 1 : null].filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length >= 0 : null; };
 
-// 화~목(·주말): 어제를 객수·객단가로 나눠 묻고, 방문 대비 구매, 상품·반품
+// 월: 지난 주말(토·일) 판매 현황을 묻는다
+function weekendQ(r) {
+  const sun = r.yday.d, sat = shift(sun, -1), ch = chOf(r.type), q = [];
+  const we = r.sumDays(sat, sun), weLy = r.sumLy(sat, sun), wePw = r.sumDays(shift(sat, -7), shift(sun, -7));
+  if (!(we > 0)) {
+    q.push({ key: 'wkend', tag: `지난 주말 · ${rng(sat, sun)}`, cat: '인력·운영', a: A.down,
+      q: `지난 주말 ${rng(sat, sun)} 매출 자료가 아직 없어요. 어떤 사정이 있었나요?`, short: '지난 주말 매출 자료가 없어요. 어떤 사정이 있었나요?',
+      stats: [['주말(토·일)', '—', weLy > 0 ? `작년 ${won(weLy)}` : '']] });
+    return q.map((x) => ({ ...x, qdate: sun }));
+  }
+  const up = upOf(we, weLy, wePw);
+  q.push({ key: 'wkend', tag: `주말 판매 · ${rng(sat, sun)}`, cat: '고객 반응', a: up === false ? ch.down : ch.up,
+    q: `지난 주말 ${rng(sat, sun)} 매출은 ${won(we)}${vs(we, weLy, wePw) ? `으로 ${vs(we, weLy, wePw)}예요` : '이에요'}. 매장에서 본 가장 큰 이유는?`,
+    short: up === false ? '지난 주말 매출이 줄어든 가장 큰 이유는?' : '지난 주말에 무엇이 잘됐나요?',
+    stats: [['주말(토·일)', won(we), weLy > 0 ? `작년 ${signed(we / weLy - 1)}` : ''], ['전주 주말', wePw > 0 ? won(wePw) : '—', wePw > 0 ? signed(we / wePw - 1) : '']] });
+  q.push({ key: 'focus', tag: '이번 주 집중', cat: '행사·판촉', a: A.focus, q: '이번 주 매출을 위해 가장 집중할 일 하나를 골라 주세요.', short: '이번 주 가장 집중할 일은?' });
+  return q.slice(0, 2).map((x) => ({ ...x, qdate: sun }));
+}
+// 목 추가: 지난 주말을 돌아보고 이번 주말 준비 (전일 질문 뒤에 붙음)
+function thuWeekend(r) {
+  const e = r.yday.d, sat = shift(e, -4), sun = shift(e, -3);
+  const we = r.sumDays(sat, sun), weLy = r.sumLy(sat, sun), wePw = r.sumDays(shift(sat, -7), shift(sun, -7));
+  if (!(we > 0)) return null;
+  return { key: 'wkendBack', tag: `지난 주말 · ${rng(sat, sun)}`, cat: '행사·판촉', a: A.plan,
+    q: `지난 주말 ${rng(sat, sun)} 매출은 ${won(we)}${vs(we, weLy, wePw) ? `으로 ${vs(we, weLy, wePw)}예요` : '이에요'}. 이번 주말을 위해 준비·보완할 점은?`,
+    short: '지난 주말을 돌아볼 때, 이번 주말 준비·보완할 점은?',
+    stats: [['지난 주말', won(we), weLy > 0 ? `작년 ${signed(we / weLy - 1)}` : ''], ['전주 주말', wePw > 0 ? won(wePw) : '—', wePw > 0 ? signed(we / wePw - 1) : '']],
+    qdate: e };
+}
+// 화~목: 어제를 객수·객단가로 나눠 묻고, 방문 대비 구매, 상품·반품
 function dailyQ(r, monday) {
   const y = r.yday, md2 = `${md(y.d)}(${dow(y.d)})`, q = [], ch = chOf(r.type);
   if (y.net <= 0) {
