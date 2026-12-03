@@ -23,7 +23,9 @@ const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000
 
 const QKEYS = ['day', 'visit', 'lost', 'wkend', 'wvisit', 'plan', 'hope', 'risk', 'conv', 'ret1', 'item', 'shoe', 'focus', 'focusChk', 'week', 'itemDown', 'itemUp', 'miss', 'ret', 'comp', 'any', 'theme', 'fu',
   // 서술형 개편(월·화·수·목)
-  'wkEffect', 'wkProduct', 'dayBest', 'dayLost', 'custReact', 'followUp', 'carryOver', 'wkPlan', 'promoGift', 'promoEtc'];
+  'wkEffect', 'wkProduct', 'dayBest', 'dayLost', 'custReact', 'followUp', 'carryOver', 'wkPlan', 'promoGift', 'promoEtc',
+  // 매출/현장 2문항 구조
+  'wkSales', 'daySales', 'compBrand'];
 function add(dir, { store_code, store, category, message, name, qkey, qdate, question, choice, ref }) {
   const text = clean(message, 1000), ch = clean(choice, 40);
   const isQ = QKEYS.includes(qkey) && /^\d{4}-\d{2}-\d{2}$/.test(qdate || '');
