@@ -21,6 +21,25 @@
     const sName = ss === 'FW' ? 'FW' : ss === 'SS' ? 'SS' : 'ALL';
     return '20' + yy + ' ' + sName;
   };
+  // 필터 상태(섹션 로컬)
+  let gSel = '전체', nSel = '전체';
+  const GEN_CP = { 남성: 'Man', 여성: 'Woman' }; // cat_product 성별 표기
+  const GEN_LY = { 남성: '남성', 여성: '여성' };   // ly_month_item 성별 표기
+  const curYY = new Date().getFullYear() % 100;
+  const isNew = (se) => { const y = parseInt((se || '').slice(0, 2), 10); return isFinite(y) && y >= curYY; };
+  function controls() {
+    const box = $('div', 'fj-controls');
+    const mk = (label, val, opts, on) => {
+      const l = $('label', 'fj-ctl'); l.append($('span', 'fj-label', label));
+      const s = $('select', 'dash-select');
+      for (const o of opts) { const op = document.createElement('option'); op.value = o; op.textContent = o; if (o === val) op.selected = true; s.append(op); }
+      s.addEventListener('change', () => { on(s.value); window.dash.draw(); });
+      l.append(s); return l;
+    };
+    box.append(mk('성별', gSel, ['전체', '남성', '여성'], (v) => (gSel = v)));
+    box.append(mk('상품 구분', nSel, ['전체', '신상 (올해)', '이월 (지난 시즌)'], (v) => (nSel = v)));
+    return box;
+  }
 
   function render(el) {
     const cpR = window.dash.data('cat_product');
@@ -30,8 +49,11 @@
     }
     const lmiR = window.dash.data('ly_month_item');
     const p = window.dash.params(), type = p.type || '';
-    const rows = cpR.data.filter((r) => r.cat === '어패럴' && (!type || r.type === type));
-    if (!rows.length) { el.replaceChildren($('p', 'fj-empty', '이 조건에 어패럴 자료가 없습니다.')); return; }
+    const newOnly = nSel.startsWith('신상'), carryOnly = nSel.startsWith('이월');
+    const rows = cpR.data.filter((r) => r.cat === '어패럴' && (!type || r.type === type)
+      && (gSel === '전체' || r.gender === GEN_CP[gSel])
+      && (!newOnly && !carryOnly || (newOnly ? isNew(r.season) : !isNew(r.season))));
+    if (!rows.length) { el.replaceChildren(controls(), $('p', 'fj-empty', '이 조건에 어패럴 자료가 없습니다. 필터를 바꿔 보세요.')); return; }
 
     const months = [...new Set(rows.map((r) => r.month))].sort();
     const recent = months.slice(-3);
@@ -47,6 +69,7 @@
       const byItem = {}; // item -> {months:{m:net}, tot, cnt}
       for (const r of lmiR.data) {
         if (type && r.type !== type) continue;
+        if (gSel !== '전체' && r.gender !== GEN_LY[gSel]) continue;
         const it = r.item; if (!APPAREL.includes(it)) continue;
         const net = +r.net || 0;
         const o = byItem[it] || (byItem[it] = { m: {}, tot: 0 });
@@ -105,12 +128,14 @@
 
     // ── 렌더 ──
     const frag = document.createDocumentFragment();
+    frag.append(controls());
 
     // 리드 문장
     const period = recent.length ? `${mName(recent[0])}~${mName(lastM)}` : mName(lastM);
     const pushNames = pushItems.map((x) => KO[x.it] || x.it);
     const lede = $('p', 'fj-lede');
-    lede.append(document.createTextNode(`최근 3개월(${period}) 어패럴 실적과 ${+curMM}월 시즌성(작년 같은 달 기준)으로 본 추천입니다. 지금 집중할 복종은 `));
+    const fdesc = (gSel !== '전체' ? gSel + ' ' : '') + (newOnly ? '신상 ' : carryOnly ? '이월 ' : '') + '어패럴';
+    lede.append(document.createTextNode(`최근 3개월(${period}) ${fdesc} 실적과 ${+curMM}월 시즌성(작년 같은 달 기준)으로 본 추천입니다. 지금 집중할 복종은 `));
     lede.append($('b', '', pushNames.length ? pushNames.join(' · ') : '—'));
     lede.append(document.createTextNode(`입니다. 신상(올해 FW)으로 마진, 이월(작년 FW)로 물량을 함께 가져가세요.`));
     frag.append(lede);
