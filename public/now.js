@@ -6,7 +6,7 @@
     ['요약', '어제 실적, 월 마감 예상, 목표, 유통사별 합계', ['retailer-mix', 'brief', 'forecast', 'targets']],
     ['매장·유통', '매장별 매출, 유통사별 베스트·워스트 매장, 유통·판매 형태', ['stores-section', 'retailers', '@types']],
     ['일별·주별 흐름', '일별 매출과 실적표, 주별 매출, 시간대', ['daily', 'daily-table-section', 'weekly', 'hours']],
-    ['상품', '카테고리·아이템, 상품 순위(사진), 상품 년도별', ['categories', 'products', 'product-ranks', 'year-items']],
+    ['상품', '이달의 추천, 카테고리·아이템, 상품 순위(사진), 상품 년도별', ['apparel-reco', 'categories', 'products', 'product-ranks', 'year-items']],
     ['고객', '회원·비회원, 남성·여성', ['members-section', 'gender-section']],
   ];
   const $ = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };

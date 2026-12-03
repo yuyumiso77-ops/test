@@ -47,6 +47,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
 <script src="photos.js" defer></script>
 <script src="cat.js" defer></script>
 <script src="now.js" defer></script>
+<script src="reco.js" defer></script>
 <script src="sku.js" defer></script>
 <script src="focus.js" defer></script>
 <script>
@@ -875,6 +876,14 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <div class="fj-chart short" id="saletype-chart" data-draw="saletypes" data-source="saletype"></div>
     </section>
   </div>
+
+  <section class="fj-section" id="apparel-reco">
+    <div class="fj-sec-title">
+      <h2>이달의 추천 · 복종·시즌별 밀 상품 (어패럴)</h2>
+      <span class="fj-label">최근 3개월 어패럴 실적과 이번 달 시즌성(작년 같은 달 기준)으로 "지금 밀 복종"을 고르고, 집중 복종의 인기 품번을 사진과 함께 보여 줍니다. 유통 형태 필터가 적용됩니다. 시즌성 지수 = 작년 같은 달 매출 ÷ 작년 월평균(1보다 크면 성수기).</span>
+    </div>
+    <div class="fj" data-draw="apparel-reco"></div>
+  </section>
 
   <section class="fj-section" id="categories">
     <div class="fj-sec-title">
