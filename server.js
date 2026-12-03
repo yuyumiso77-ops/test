@@ -15,6 +15,7 @@ const { parseCompetitors, HEAD: COMP_HEAD } = require('./competitors');
 const SR = require('./storeReport');
 const FB = require('./feedback');
 const WH = require('./warehouse');
+const MST = require('./master');
 
 // 물류 재고: warehouse.csv를 메모리에 캐시(파일 수정 시각 기준)해 검색에 사용
 let whCache = { mtime: -1, rows: [], asof: '', idx: new Map() };
@@ -26,6 +27,16 @@ function loadWarehouse() {
   return whCache;
 }
 const hasWarehouse = () => { try { return fs.statSync(path.join(dataDir, 'warehouse.csv')).size > 0; } catch { return false; } };
+
+// 상품 마스터(시즌 발주): master.csv를 캐시 — PLC/Style 인덱스로 창고 재고에 한글명·판매가를 붙임
+let mstCache = { mtime: -1, rows: [], idx: { byPlc: new Map(), byStyle: new Map() } };
+function loadMaster() {
+  const p = path.join(dataDir, 'master.csv');
+  let st; try { st = fs.statSync(p); } catch { mstCache = { mtime: -1, rows: [], idx: { byPlc: new Map(), byStyle: new Map() } }; return mstCache; }
+  if (mstCache.mtime === st.mtimeMs) return mstCache;
+  try { const rows = MST.parseCsv(fs.readFileSync(p, 'utf8')); mstCache = { mtime: st.mtimeMs, rows, idx: MST.index(rows) }; } catch (e) { console.error('상품 마스터 읽기 실패:', e.message); mstCache = { mtime: st.mtimeMs, rows: [], idx: { byPlc: new Map(), byStyle: new Map() } }; }
+  return mstCache;
+}
 
 const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
@@ -488,6 +499,21 @@ function handleUpload(req, res, by, kind = 'sales') {
         console.log(`경쟁 브랜드 자료 갱신: ${groups.join('·')} ${months.join(',')} 브랜드 ${brands.length}개, ${add.length}줄 (${by})`);
         return done(200, { ok: true, kind, rows: add.length, groups, months, brands, matched: new Set(add.filter((r) => r[3]).map((r) => r[3])).size, persistent: !!volumeDir });
       }
+      if (kind === 'master') {
+        const add = await MST.parseMaster(tmp);
+        if (!add.length) throw new Error('상품 마스터에서 PLC(품번)·판매가 열을 찾지 못했습니다. 발주·입고 엑셀이 맞는지 확인해 주세요.');
+        fs.mkdirSync(dataDir, { recursive: true });
+        const dest = path.join(dataDir, 'master.csv');
+        const byPlc = new Map();
+        if (fs.existsSync(dest)) for (const r of MST.parseCsv(fs.readFileSync(dest, 'utf8'))) byPlc.set(r.plc, r);
+        for (const r of add) byPlc.set(r.plc, r); // 같은 PLC는 새 파일로 갱신, 나머지는 유지
+        const t = path.join(dataDir, `.master-${Date.now()}.csv`);
+        fs.writeFileSync(t, MST.toCsv([...byPlc.values()])); fs.renameSync(t, dest);
+        mstCache = { mtime: -1, rows: [], idx: { byPlc: new Map(), byStyle: new Map() } };
+        const seasons = [...new Set(add.map((r) => r.season))].filter(Boolean);
+        console.log(`상품 마스터 갱신: 새 ${add.length}품번(${seasons.join('·')}), 전체 ${byPlc.size}품번 (${by})`);
+        return done(200, { ok: true, kind, added: add.length, total: byPlc.size, seasons, persistent: !!volumeDir });
+      }
       if (kind === 'warehouse') {
         const { rows, asof } = await WH.parseWarehouse(tmp);
         if (!rows.length) throw new Error('가용재고(ATP) 또는 입고예정이 있는 품목이 없습니다. 파일을 확인해 주세요.');
@@ -582,6 +608,12 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="wfile"><b id="wdrop-title">창고 재고 엑셀 고르기</b><span class="muted" id="wdrop-sub">.xlsx 파일 하나</span><input id="wfile" type="file" accept=".xlsx" hidden></label>
   <button id="wsend" type="button" disabled>창고 재고 올리기</button>
   <div class="box" id="wresult" hidden></div>
+  <h1 style="font-size:19px;margin-top:14px">상품 마스터 (시즌 발주·입고)</h1>
+  <p class="muted"><b>시즌 발주·입고 엑셀</b>(PLC·Style NO.·Description·판매가 열)을 올리면, 창고 재고 조회에 <b>한글 상품명·판매가·품번(PLC)</b>이 함께 표시됩니다. 26FW·26SS처럼 시즌별로 여러 개를 올리면 쌓이고, 같은 품번은 새 파일로 갱신됩니다.</p>
+  <div class="box"><span class="muted">지금 상품 마스터</span><span id="s-current">확인하는 중…</span></div>
+  <label class="drop" for="sfile"><b id="sdrop-title">시즌 발주 엑셀 고르기</b><span class="muted" id="sdrop-sub">.xlsx 여러 개 가능</span><input id="sfile" type="file" accept=".xlsx" multiple hidden></label>
+  <button id="ssend" type="button" disabled>상품 마스터 올리기</button>
+  <div class="box" id="sresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
   <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_sw 사진, 없으면 _01처럼 가장 작은 번호)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
@@ -731,6 +763,40 @@ $('wsend').addEventListener('click', async () => {
   $('wsend').disabled = false; $('wsend').textContent = '창고 재고 올리기'; if (wpicked) wpicked = null; showWh();
 });
 showWh();
+// 상품 마스터 (시즌 발주·입고)
+let spicked = [];
+function showMaster() {
+  fetch('/api/master', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+    $('s-current').textContent = d && d.items ? d.items.toLocaleString('ko-KR') + '품번 · ' + (d.seasons || []).join('·') + (d.uploaded_at ? ' · 올린 시각 ' + new Date(d.uploaded_at).toLocaleString('ko-KR') : '') : '아직 올린 상품 마스터가 없습니다.';
+  }).catch(() => { $('s-current').textContent = '확인하지 못했습니다.'; });
+}
+$('sfile').addEventListener('change', (e) => {
+  spicked = [...e.target.files].filter((f) => /\\.xlsx$/i.test(f.name));
+  if (!spicked.length) { $('sdrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; $('ssend').disabled = true; return; }
+  $('sdrop-title').textContent = spicked.length === 1 ? spicked[0].name : spicked.length + '개 파일'; $('sdrop-sub').textContent = '다른 파일을 고르려면 다시 누르세요'; $('ssend').disabled = false;
+});
+$('ssend').addEventListener('click', async () => {
+  if (!spicked.length) return;
+  $('ssend').disabled = true;
+  const box = $('sresult'); box.replaceChildren(); box.hidden = false;
+  let okN = 0, total = 0; const fails = [], seasonsAll = new Set(); let persistent = true;
+  for (let i = 0; i < spicked.length; i++) {
+    const f = spicked[i]; $('ssend').textContent = '처리하는 중… ' + (i + 1) + ' / ' + spicked.length;
+    try {
+      const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'master', 'X-File-Name': encodeURIComponent(f.name) }, body: f });
+      const d = await r.json().catch(() => ({ ok: false }));
+      if (d.ok) { okN++; total = d.total; (d.seasons || []).forEach((s) => seasonsAll.add(s)); persistent = d.persistent; }
+      else fails.push(f.name + (d.message ? ' (' + d.message + ')' : ''));
+    } catch (e) { fails.push(f.name + ' (연결 끊김)'); }
+  }
+  const head = document.createElement('span'); head.className = okN ? 'ok' : 'bad';
+  head.textContent = okN ? '상품 마스터 ' + okN + '개 파일 반영 · 전체 ' + total.toLocaleString('ko-KR') + '품번 · ' + [...seasonsAll].join('·') : '올리지 못했습니다.';
+  box.appendChild(head);
+  if (fails.length) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '못 읽은 파일: ' + fails.slice(0, 10).join(' / '); box.appendChild(w); }
+  if (okN && !persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
+  $('ssend').disabled = false; $('ssend').textContent = '상품 마스터 올리기'; if (okN) spicked = []; showMaster();
+});
+showMaster();
 // 제품 사진
 let ppicked = [], known = null;
 // 파일 이름에서 ITEM번호 찾기: 이름 안의 다섯 자리 숫자(FJ_43232_01.png → 43232), 없으면 이름 첫 덩어리
@@ -848,7 +914,7 @@ http.createServer((req, res) => {
   }
   if (pathname === '/api/upload' && req.method === 'POST' && uploadKey && req.headers['x-upload-key']) {
     if (!same(req.headers['x-upload-key'], uploadKey)) return json(res, 401, { ok: false, message: '업로드 키가 맞지 않습니다.' });
-    return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
   if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js)$/.test(pathname)) {
@@ -865,9 +931,9 @@ http.createServer((req, res) => {
     if (!SR.verify(SR.getSecret(dataDir), sm[1], sm[2])) return send(res, 404, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">링크가 맞지 않거나 만료되었습니다. 담당자에게 새 링크를 받아 주세요.</p>', h);
     const base = `/s/${sm[1]}/${sm[2]}`;
     if (sm[3] === '/stock') {
-      const wh = loadWarehouse();
+      const wh = loadWarehouse(), mst = loadMaster();
       const q = (query.get('q') || '').slice(0, 60), l1 = (query.get('c') || '').slice(0, 20);
-      const st = WH.search(wh.rows, { q, l1, limit: 80 });
+      const st = WH.search(wh.rows, { q, l1, limit: 80, master: mst.idx });
       if (query.get('j')) return json(res, 200, { html: SR.stockResults(st), asof: wh.asof });
       return send(res, 200, SR.stockPage(base, { st, q, l1, asof: wh.asof, hasData: wh.rows.length > 0 }), { ...h, 'Cache-Control': 'no-store' });
     }
@@ -991,9 +1057,15 @@ http.createServer((req, res) => {
     try { uploaded_at = new Date(fs.statSync(path.join(dataDir, 'warehouse.csv')).mtime).toISOString(); } catch {}
     return json(res, 200, { items: wh.rows.length, asof: wh.asof, uploaded_at });
   }
+  if (pathname === '/api/master' && req.method === 'GET') {
+    const mst = loadMaster(); let uploaded_at = '';
+    try { uploaded_at = new Date(fs.statSync(path.join(dataDir, 'master.csv')).mtime).toISOString(); } catch {}
+    const seasons = [...new Set(mst.rows.map((r) => r.season))].filter(Boolean);
+    return json(res, 200, { items: mst.rows.length, seasons, uploaded_at });
+  }
   if (pathname === '/api/upload') {
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-    return handleUpload(req, res, 'web', (['managers', 'competitors', 'warehouse'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'web', (['managers', 'competitors', 'warehouse', 'master'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 올린 자료가 있으면 그것을, 없으면 저장소에 든 기본 자료를 보여 줍니다
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {

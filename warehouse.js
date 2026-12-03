@@ -72,20 +72,23 @@ function parseCsv(text) {
 const L1_KO = [['신발', 'Footwear'], ['의류', 'Apparel'], ['골프공', 'Golf Balls'], ['장갑', 'Gloves'], ['클럽', 'Clubs'], ['액세서리', 'Accessories']];
 
 // 검색: 품명+품번에 토큰이 모두 포함. 품명으로 묶어 사이즈별로 보여줌.
-function search(rows, { q = '', l1 = '', limit = 80 } = {}) {
+function search(rows, { q = '', l1 = '', limit = 80, master = null } = {}) {
   const ql = String(q).trim().toLowerCase();
   const toks = ql ? ql.split(/\s+/).filter(Boolean) : [];
   if (!toks.length) return { groups: [], total: 0, matched: 0, need: true };
+  const mByPlc = master && master.byPlc, mByName = master && master.byName;
   const f = [];
   for (const r of rows) {
     if (l1 && r.l1 !== l1) continue;
-    const hay = (r.name + ' ' + r.item).toLowerCase();
-    if (toks.every((t) => hay.includes(t))) f.push(r);
+    const art = splitSize(r.item)[0];
+    const m = mByPlc && mByPlc.get(art);
+    const hay = (r.name + ' ' + r.item + (m ? ' ' + m.name : '')).toLowerCase();
+    if (toks.every((t) => hay.includes(t))) { r._art = art; f.push(r); }
   }
   const gm = new Map();
   for (const r of f) {
     let g = gm.get(r.name);
-    if (!g) { g = { name: r.name, brand: r.brand, l1: r.l1, l2: r.l2, sz: new Map(), atp: 0, nq: 0 }; gm.set(r.name, g); }
+    if (!g) { g = { name: r.name, brand: r.brand, l1: r.l1, l2: r.l2, plc: r._art || '', sz: new Map(), atp: 0, nq: 0 }; gm.set(r.name, g); }
     const key = r.size || '-';
     let s = g.sz.get(key);
     if (!s) { s = { size: r.size, atp: 0, nq: 0, nd: '' }; g.sz.set(key, s); }
@@ -93,7 +96,11 @@ function search(rows, { q = '', l1 = '', limit = 80 } = {}) {
     g.atp += r.atp; g.nq += r.nq;
   }
   const arr = [...gm.values()].sort((a, b) => b.atp - a.atp || b.nq - a.nq || a.name.localeCompare(b.name));
-  for (const g of arr) { g.sizes = [...g.sz.values()].sort((a, b) => a.size.localeCompare(b.size, undefined, { numeric: true })); delete g.sz; }
+  for (const g of arr) {
+    g.sizes = [...g.sz.values()].sort((a, b) => a.size.localeCompare(b.size, undefined, { numeric: true })); delete g.sz;
+    const m = mByPlc && mByPlc.get(g.plc);
+    if (m) { g.ko = m.name; g.price = m.price; g.season = m.season; }
+  }
   return { groups: arr.slice(0, limit), total: arr.length, matched: f.length, need: false };
 }
 
