@@ -97,4 +97,17 @@ function search(rows, { q = '', l1 = '', limit = 80 } = {}) {
   return { groups: arr.slice(0, limit), total: arr.length, matched: f.length, need: false };
 }
 
-module.exports = { HEAD, parseWarehouse, toCsv, parseCsv, search, splitSize, L1_KO };
+// 품번(앞자리 article)별 가용 합계 인덱스 — 매장 상품(ITEM번호)과 바로 연결하는 데 씀
+function articleIndex(rows) {
+  const m = new Map();
+  for (const r of rows) {
+    const [art] = splitSize(r.item);
+    if (!art) continue;
+    let g = m.get(art);
+    if (!g) { g = { atp: 0, nq: 0, name: r.name }; m.set(art, g); }
+    g.atp += r.atp; g.nq += r.nq;
+  }
+  return m;
+}
+
+module.exports = { HEAD, parseWarehouse, toCsv, parseCsv, search, splitSize, L1_KO, articleIndex };

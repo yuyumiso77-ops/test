@@ -17,12 +17,12 @@ const FB = require('./feedback');
 const WH = require('./warehouse');
 
 // 물류 재고: warehouse.csv를 메모리에 캐시(파일 수정 시각 기준)해 검색에 사용
-let whCache = { mtime: -1, rows: [], asof: '' };
+let whCache = { mtime: -1, rows: [], asof: '', idx: new Map() };
 function loadWarehouse() {
   const p = path.join(dataDir, 'warehouse.csv');
-  let st; try { st = fs.statSync(p); } catch { whCache = { mtime: -1, rows: [], asof: '' }; return whCache; }
+  let st; try { st = fs.statSync(p); } catch { whCache = { mtime: -1, rows: [], asof: '', idx: new Map() }; return whCache; }
   if (whCache.mtime === st.mtimeMs) return whCache;
-  try { const { rows, asof } = WH.parseCsv(fs.readFileSync(p, 'utf8')); whCache = { mtime: st.mtimeMs, rows, asof }; } catch (e) { console.error('창고 재고 읽기 실패:', e.message); whCache = { mtime: st.mtimeMs, rows: [], asof: '' }; }
+  try { const { rows, asof } = WH.parseCsv(fs.readFileSync(p, 'utf8')); whCache = { mtime: st.mtimeMs, rows, asof, idx: WH.articleIndex(rows) }; } catch (e) { console.error('창고 재고 읽기 실패:', e.message); whCache = { mtime: st.mtimeMs, rows: [], asof: '', idx: new Map() }; }
   return whCache;
 }
 const hasWarehouse = () => { try { return fs.statSync(path.join(dataDir, 'warehouse.csv')).size > 0; } catch { return false; } };
@@ -890,7 +890,9 @@ http.createServer((req, res) => {
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
       const grp = (t) => (t === '가두점' ? '대리점' : t), typeOf = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, grp(x.type)])), myType = grp(r.type);
       const peers = qs.length ? all.filter((x) => x.store_code !== sm[1] && x.qdate === qs[0].qdate && typeOf.get(x.store_code) === myType) : [];
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: hasWarehouse() ? base + '/stock' : '' };
+      const wh = loadWarehouse(), whStock = {};
+      if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock };
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
   }
