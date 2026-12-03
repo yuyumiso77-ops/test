@@ -30,7 +30,7 @@ function add(dir, { store_code, store, category, message, name, qkey, qdate, que
   const text = clean(message, 1000), ch = clean(choice, 40);
   const isQ = QKEYS.includes(qkey) && /^\d{4}-\d{2}-\d{2}$/.test(qdate || '');
   if (!text && !(isQ && ch)) throw new Error('내용을 적어 주세요.');
-  if (isQ && readAll(dir).some((x) => x.store_code === store_code && x.qkey === qkey && x.qdate === qdate)) return null; // 같은 질문은 하루 한 번
+  if (isQ && qkey !== 'promo' && readAll(dir).some((x) => x.store_code === store_code && x.qkey === qkey && x.qdate === qdate)) return null; // 같은 질문은 하루 한 번 (별도 공유는 갱신 허용)
   const msg = isQ ? [ch, text].filter(Boolean).join(' · ') : text;
   const item = { id: crypto.randomBytes(6).toString('hex'), at: new Date().toISOString(), store_code, store, category: CATS.includes(category) ? category : '기타', message: msg, name: clean(name, 30), status: 'new', reply: '', reply_at: '',
     ...(isQ ? { qkey, qdate, question: clean(question, 300), choice: ch, text, ...(qkey === 'fu' && /^[a-f0-9]{12}$/.test(ref || '') ? { ref } : {}) } : {}) };
