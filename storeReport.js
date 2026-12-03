@@ -390,18 +390,18 @@ function convTrend(fb) {
 const CONVP = { '구매율 80% 이상': 85, '구매율 약 50%': 50, '구매율 약 33%': 33, '구매율 25% 이하': 20 };
 const PROMO_EVENTS = ['상품권 사은행사', '사은품 증정', '고객초대 이벤트', '카드 할인·프로모션', '기타 프로모션'];
 const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var p=(r.querySelector('.evp').value||'').trim();var d=(r.querySelector('.evd').value||'').trim();var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');});})();";
-// 별도 공유: 체크한 행사만 기간·내용 입력. 한 번 등록하면 유지되고, 바뀔 때만 변경(최근 30일)
+// 행사·프로모션: 체크한 행사만 기간·내용 입력. 한 번 등록하면 유지되고, 바뀔 때만 변경(최근 30일)
 function promoBlock(fb, qdate) {
   const last = (fb.list || []).filter((x) => x.qkey === 'promo' && x.qdate).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
   const recent = last && (new Date(qdate) - new Date(last.qdate)) / 864e5 <= 30; // 최근 30일 내 공유면 유지
   const rows = PROMO_EVENTS.map((l) => `<div class="evrow"><label class="evhead"><input type="checkbox" class="evck" data-l="${esc(l)}"><span>${esc(l)}</span></label><div class="evfields"><input class="evp" maxlength="40" placeholder="기간 (예: 12/1~12/14)"><input class="evd" maxlength="140" placeholder="내용 (예: 30만원당 3만원권)"></div></div>`).join('');
-  const form = `<form id="promoForm" method="post" action="${esc(fb.action)}" class="qc promo"><input type="hidden" name="qkey" value="promo"><input type="hidden" name="qdate" value="${esc(qdate)}"><input type="hidden" name="category" value="행사·판촉"><input type="hidden" name="question" value="별도 공유 · 사은행사/프로모션"><input type="hidden" name="message" value="">
-<div class="qq" style="font-weight:500">진행 중인 행사·프로모션이 있으면 <b>체크</b>하고 기간·내용을 적어 주세요.</div>${rows}<p class="evwarn">체크한 항목이 없어요. 하나 이상 체크해 주세요.</p><button type="submit">${recent ? '변경 내용 등록' : '별도 공유 등록'}</button></form><script>${PROMO_JS}</script>`;
+  const form = `<form id="promoForm" method="post" action="${esc(fb.action)}" class="qc promo"><input type="hidden" name="qkey" value="promo"><input type="hidden" name="qdate" value="${esc(qdate)}"><input type="hidden" name="category" value="행사·판촉"><input type="hidden" name="question" value="행사·프로모션 · 사은행사/프로모션"><input type="hidden" name="message" value="">
+<div class="qq" style="font-weight:500">진행 중인 행사·프로모션이 있으면 <b>체크</b>하고 기간·내용을 적어 주세요.</div>${rows}<p class="evwarn">체크한 항목이 없어요. 하나 이상 체크해 주세요.</p><button type="submit">${recent ? '변경 내용 등록' : '행사 등록'}</button></form><script>${PROMO_JS}</script>`;
   if (recent) {
     const when = new Date(last.at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
-    return `<div class="qdiv">별도 공유 · 사은행사 / 프로모션</div><div class="qc done"><div class="qt">현재 공유 중 · ${esc(when)} 등록</div><div class="qa">${esc(last.message || '')}</div></div><details class="promo-upd"><summary>행사가 바뀌었거나 끝났으면 변경하기</summary><p class="muted" style="margin:8px 0 2px">아래에서 다시 체크해 등록하면 최신 내용으로 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
+    return `<div class="qdiv">행사·프로모션</div><div class="qc done"><div class="qt">진행 중 · ${esc(when)} 등록</div><div class="qa">${esc(last.message || '')}</div></div><details class="promo-upd"><summary>행사가 바뀌었거나 끝났으면 변경하기</summary><p class="muted" style="margin:8px 0 2px">아래에서 다시 체크해 등록하면 최신 내용으로 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
   }
-  return `<div class="qdiv">별도 공유 · 사은행사 / 프로모션 (해당 시에만)</div>${form}`;
+  return `<div class="qdiv">행사·프로모션 (해당 시에만)</div>${form}`;
 }
 function questionSec(fb) {
   const qs = fb.questions || [];
