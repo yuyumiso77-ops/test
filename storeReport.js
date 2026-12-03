@@ -230,6 +230,7 @@ tr.me td{font-weight:700;background:var(--accent-soft)}
 .qs{display:flex;flex-wrap:wrap;gap:7px}.qs span{display:flex;flex-direction:column;gap:1px;min-width:92px;padding:8px 11px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line)}.qs small{font-size:11px;color:var(--muted)}.qs b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}.qs em{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);align-self:flex-start;padding:1px 6px;border-radius:999px;background:var(--line-soft)}.qs em.up{color:var(--up);background:var(--up-soft)}.qs em.down{color:var(--down);background:var(--down-soft)}
 .qi{font-size:13px;color:var(--muted)}.qp{font-size:13px;color:var(--muted);padding:7px 11px;background:var(--panel-2);border-radius:9px}.qc{border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:11px;display:flex;flex-direction:column;gap:9px;background:var(--panel);transition:border-color .15s,box-shadow .15s}.qc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.qc.done{background:var(--up-soft);border-color:transparent}.qc.done .qq{opacity:.8}.qq{font-weight:600;line-height:1.55}.qq b{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;margin-right:6px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}.qa{color:var(--up);font-size:14px;font-weight:500;white-space:pre-wrap}
 .qtheme{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:2px 0 6px;padding:11px 15px;border-radius:12px;background:linear-gradient(100deg,var(--accent-soft),transparent 85%);border:1px solid var(--accent-soft)}.qdiv{margin:20px 0 2px;padding-top:14px;border-top:1px dashed var(--line);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
+.evrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel-2);transition:border-color .15s,box-shadow .15s}.evhead{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:15px}.evhead input{width:19px;height:19px;accent-color:var(--accent);flex:0 0 auto;cursor:pointer}.evfields{display:none;gap:7px;margin-top:9px}.evrow.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evrow.on .evfields{display:flex;flex-wrap:wrap}.evfields input{flex:1;min-width:150px;font:inherit;font-size:14px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px}.evfields input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evwarn{display:none;color:var(--down);font-size:13px;font-weight:600;margin:2px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:7px}.chips input{position:absolute;opacity:0;pointer-events:none}.chips span{display:inline-block;padding:7px 13px;border:1px solid var(--line);border-radius:999px;font-size:14px;cursor:pointer;background:var(--panel-2);transition:all .12s}.chips span:hover{border-color:var(--accent)}.chips input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff}.chips input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
 .qc input[name=message],.qc textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}.qc input[name=message]:focus,.qc textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--panel)}.qc textarea{resize:vertical;min-height:68px;line-height:1.5}.qc button{align-self:flex-start;font:inherit;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:9px 20px;cursor:pointer;box-shadow:var(--shadow);transition:filter .12s,transform .06s}.qc button:hover{filter:brightness(1.08)}.qc button:active{transform:translateY(1px)}
 .vbtn{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:700;color:#fff;background:var(--accent);text-decoration:none;border-radius:999px;padding:9px 18px;box-shadow:var(--shadow-md);transition:filter .12s}.vbtn:hover{filter:brightness(1.08)}
@@ -354,13 +355,7 @@ function questions(r, past = []) {
     else qs.push({ key: 'wkPlan', tag: '주말 계획', cat: '행사·판촉',
       q: '이번 주말 집중 판매할 상품 1~2개와 상품별 실행 계획을 알려주세요. 전면 진열·코디/세트 제안·고객 재안내 중 무엇을 할지 적고, 금요일까지 필요한 본사 지원이 있으면 가장 시급한 한 가지를 남겨주세요.' });
   }
-  qs.push(
-    { key: 'promoGift', promo: true, tag: '별도 공유 · 백화점 사은행사', cat: '행사·판촉',
-      q: '백화점 상품권 사은행사 — 행사 기간, 구매금액 구간별 상품권 금액, 지정 카드, FJ 참여 여부를 공유해 주세요. 진행 중인 행사라면 상품권 기준 금액을 맞추려고 추가 구매한 사례가 있었는지도 알려주세요.' },
-    { key: 'promoEtc', promo: true, tag: '별도 공유 · 기타 프로모션', cat: '행사·판촉',
-      q: '기타 프로모션 — 카드 즉시할인·추가 할인·FJ 사은품·마일리지 등의 적용 기간·구매 조건·혜택·상품권 행사와의 중복 여부를 공유해 주세요. 조건 변경이나 소진·조기 종료가 확인되면 함께 남겨주세요.' },
-  );
-  return qs.map((x) => ({ ...x, qdate: y.d }));
+  return qs.map((x) => ({ ...x, qdate: y.d })); // 별도 공유(사은행사·프로모션)는 체크형으로 questionSec에서 별도 렌더
 }
 // 지난 주말(토·일) 매출 요약
 function weekendStats(r) {
@@ -392,26 +387,32 @@ function convTrend(fb) {
   return `<p class="muted" style="margin:12px 0 0">우리 매장 추정 구매율 (들어온 고객 중 산 고객): ${v.map((x) => `${+x.qdate.slice(5, 7)}/${+x.qdate.slice(8)} 약 ${CONVP[x.choice]}%`).join(' · ')}</p>`;
 }
 const CONVP = { '구매율 80% 이상': 85, '구매율 약 50%': 50, '구매율 약 33%': 33, '구매율 25% 이하': 20 };
+const PROMO_EVENTS = ['상품권 사은행사', '사은품 증정', '고객초대 이벤트', '카드 할인·프로모션', '기타 프로모션'];
+const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var p=(r.querySelector('.evp').value||'').trim();var d=(r.querySelector('.evd').value||'').trim();var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');});})();";
+// 별도 공유: 체크한 행사만 기간·내용 입력 (하루 한 번)
+function promoBlock(fb, qdate) {
+  const a = (fb.list || []).find((x) => x.qkey === 'promo' && x.qdate === qdate);
+  if (a) return `<div class="qdiv">별도 공유 · 사은행사 / 프로모션</div><div class="qc done"><div class="qt">별도 공유</div><div class="qa">✓ 공유함:\n${esc(a.message || '')}</div></div>`;
+  const rows = PROMO_EVENTS.map((l) => `<div class="evrow"><label class="evhead"><input type="checkbox" class="evck" data-l="${esc(l)}"><span>${esc(l)}</span></label><div class="evfields"><input class="evp" maxlength="40" placeholder="기간 (예: 12/1~12/14)"><input class="evd" maxlength="140" placeholder="내용 (예: 30만원당 3만원권)"></div></div>`).join('');
+  return `<div class="qdiv">별도 공유 · 사은행사 / 프로모션 (해당 시에만)</div><form id="promoForm" method="post" action="${esc(fb.action)}" class="qc promo"><input type="hidden" name="qkey" value="promo"><input type="hidden" name="qdate" value="${esc(qdate)}"><input type="hidden" name="category" value="행사·판촉"><input type="hidden" name="question" value="별도 공유 · 사은행사/프로모션"><input type="hidden" name="message" value="">
+<div class="qq" style="font-weight:500">진행 중인 행사·프로모션이 있으면 <b>체크</b>하고 기간·내용을 적어 주세요.</div>${rows}<p class="evwarn">체크한 항목이 없어요. 하나 이상 체크해 주세요.</p><button type="submit">별도 공유 등록</button></form><script>${PROMO_JS}</script>`;
+}
 function questionSec(fb) {
   const qs = fb.questions || [];
   if (!qs.length) return '';
   const done = new Map(fb.list.filter((x) => x.qkey).map((x) => [`${x.qdate}|${x.qkey}`, x]));
-  let qn = 0, pdiv = false;
-  const total = qs.filter((x) => !x.promo).length, ansN = qs.filter((x) => !x.promo && done.get(`${x.qdate}|${x.key}`)).length;
+  let qn = 0;
+  const total = qs.length, ansN = qs.filter((x) => done.get(`${x.qdate}|${x.key}`)).length;
   const qcards = qs.map((x) => {
     const a = done.get(`${x.qdate}|${x.key}`);
     const st = x.stats ? `<div class="qs">${x.stats.map(([k, v, dd]) => `<span><small>${esc(k)}</small><b>${esc(v)}</b>${dd ? `<em class="${/\+\d/.test(dd) ? 'up' : /-\d/.test(dd) ? 'down' : ''}">${esc(dd)}</em>` : ''}</span>`).join('')}</div>` : '';
-    const lead = x.promo ? '' : `<b>Q${++qn}.</b> `;
-    const div = (x.promo && !pdiv) ? (pdiv = true, '<div class="qdiv">별도 공유 · 사은행사 / 프로모션 (해당 시에만)</div>') : '';
-    if (a) { const av = esc(a.text || a.message || a.choice || ''); return `${div}<div class="qc done"><div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><div class="qa">✓ 답변함${av ? ': ' + av : ''}</div>${x.a ? peerLine(fb, x) : ''}</div>`; }
-    const field = x.a
-      ? `<div class="chips">${x.a.map((c) => `<label><input type="radio" name="choice" value="${esc(c.v || c)}"><span>${esc(c.l || c)}</span></label>`).join('')}</div><input name="message" maxlength="500" placeholder="한 줄 덧붙이기 (선택)">`
-      : `<textarea name="message" rows="3" maxlength="1000" placeholder="${x.promo ? '해당 사항이 있을 때 적어 주세요 (선택)' : '매장명과 함께 1~2줄로 적어 주세요'}"></textarea>`;
-    return `${div}<form method="post" action="${esc(fb.action)}" class="qc"><input type="hidden" name="qkey" value="${esc(x.key)}"><input type="hidden" name="qdate" value="${esc(x.qdate)}"><input type="hidden" name="question" value="${esc(x.q)}"><input type="hidden" name="category" value="${esc(x.cat)}">
-<div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div>${field}<button type="submit">등록</button></form>`;
+    const lead = `<b>Q${++qn}.</b> `;
+    if (a) { const av = esc(a.text || a.message || a.choice || ''); return `<div class="qc done"><div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><div class="qa">✓ 답변함${av ? ': ' + av : ''}</div></div>`; }
+    return `<form method="post" action="${esc(fb.action)}" class="qc"><input type="hidden" name="qkey" value="${esc(x.key)}"><input type="hidden" name="qdate" value="${esc(x.qdate)}"><input type="hidden" name="question" value="${esc(x.q)}"><input type="hidden" name="category" value="${esc(x.cat)}">
+<div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="매장명과 함께 1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
   }).join('');
   const theme = (qs.find((x) => x.theme) || {}).theme || '';
-  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">매장명과 함께 질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·기타 프로모션은 별도 항목에 남겨 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 답변이 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${convTrend(fb)}</section>`;
+  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">매장명과 함께 질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}</section>`;
 }
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
