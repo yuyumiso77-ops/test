@@ -251,7 +251,8 @@ tr.me td{font-weight:700;background:var(--accent-soft)}
 .vr{margin-top:8px;padding:9px 12px;background:var(--accent-soft);border-radius:9px;font-size:14px}.vs{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--line-soft);color:var(--muted)}.vs.done{color:var(--up);background:var(--up-soft)}.vs.new{color:var(--accent);background:var(--accent-soft)}.vs.seen{color:var(--muted);background:var(--line-soft)}
 .rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}
 .stock-btn{display:flex;flex-direction:column;gap:2px;margin:0 0 20px;padding:14px 18px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:15px;text-decoration:none;box-shadow:var(--shadow)}.stock-btn span{font-weight:500;font-size:12.5px;color:var(--muted)}.stock-btn:active{transform:scale(.995)}
-.whtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:1.6}.whtag.on{background:var(--up-soft);color:var(--up)}.whtag.inc{background:var(--accent-soft);color:var(--accent)}`;
+.whtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:1.6}.whtag.on{background:var(--up-soft);color:var(--up)}.whtag.inc{background:var(--accent-soft);color:var(--accent)}
+.qwarn{display:none;margin:7px 0 0;padding:8px 11px;background:var(--down-soft);color:var(--down);border-radius:9px;font-size:12.5px;font-weight:600;line-height:1.5}`;
 
 const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v, x.ly || 0)));
   return `<div class="bars">${rows.map((x) => `<div class="bar${x.we ? ' we' : ''}" title="${esc(x.t)}"><i style="height:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`).join('')}</div><div class="axis">${rows.map((x) => `<span>${esc(x.a)}</span>`).join('')}</div>`; };
@@ -410,6 +411,8 @@ function promoBlock(fb, qdate) {
   }
   return `<div class="qdiv">행사·프로모션 (해당 시에만)</div>${form}`;
 }
+// 대충 입력 soft 경고: 너무 짧음(10자 미만)·"없음/특이사항없음/동일" 류·다른 질문과 같은 답이면 한 번 경고(제출은 다시 누르면 허용)
+const QGUARD_JS = "(function(){var fil=/^(없음|특이사항없음|동일|없어요|없습니다|무|해당없음|na|n\\/a|x|\\.|-|·)+$/i;var fs=[].slice.call(document.querySelectorAll('form.qc:not(.promo)'));fs.forEach(function(f){var ta=f.querySelector('textarea[name=message]');if(!ta)return;f.addEventListener('submit',function(e){var v=(ta.value||'').trim();if(f.dataset.warned==='1'){return;}var others=fs.filter(function(x){return x!==f;}).map(function(x){var t=x.querySelector('textarea[name=message]');return t?(t.value||'').trim():'';});var dup=v.length>0&&others.indexOf(v)>=0;var comp=v.replace(/\\s/g,'');var thin=comp.length>0&&comp.length<10;var fill=comp.length>0&&fil.test(comp);if(!(thin||fill||dup)){return;}e.preventDefault();f.dataset.warned='1';var w=f.querySelector('.qwarn');if(!w){w=document.createElement('div');w.className='qwarn';ta.parentNode.insertBefore(w,ta.nextSibling);}w.textContent=dup?'다른 질문과 같은 답이에요. 질문에 맞게 구체적으로 적어 주시면 큰 도움이 됩니다. (그래도 등록하려면 다시 눌러 주세요)':'조금만 더 구체적으로 적어 주시면 큰 도움이 됩니다 — 상품명·고객 반응·사유 등. (그래도 등록하려면 다시 눌러 주세요)';w.style.display='block';});ta.addEventListener('input',function(){var w=f.querySelector('.qwarn');if(w)w.style.display='none';});});})();";
 function questionSec(fb) {
   const qs = fb.questions || [];
   if (!qs.length) return '';
@@ -425,7 +428,7 @@ function questionSec(fb) {
 <div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
   }).join('');
   const theme = (qs.find((x) => x.theme) || {}).theme || '';
-  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}</section>`;
+  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
 }
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
