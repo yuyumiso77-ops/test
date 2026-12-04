@@ -541,21 +541,35 @@ hc.value=cur();
 </script></main></body></html>`;
 }
 
-function linksPage(rows, base, managers) {
+function linksPage(rows, base, managers, visits = {}) {
   const order = ['백화점', '아울렛', '대리점', '기타'];
   const grpOf = (s) => (s.type === '가두점' ? '대리점' : order.includes(s.type) ? s.type : '기타');
   rows.sort((a, b) => order.indexOf(grpOf(a)) - order.indexOf(grpOf(b)) || retailer(a).localeCompare(retailer(b), 'ko') || b.net - a.net);
   const mgrs = [...new Set(rows.map((r) => managers.get(r.store_code)).filter(Boolean))].sort();
-  const tr = rows.map((r) => { const mgr = managers.get(r.store_code) || ''; return `<tr data-m="${esc(mgr)}"><td class="t" data-h="형태">${esc(grpOf(r))}</td><td class="st" data-h="매장">${esc(r.store)}</td><td class="mg" data-h="담당자">${esc(mgr)}</td><td class="u" data-h="링크"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></td><td class="c"><button type="button" data-u="${esc(r.url)}" data-n="${esc(r.store)}">복사</button></td></tr>`; }).join('');
+  const today = todayKST(), kstDate = (iso) => new Date(Date.parse(iso) + 9 * 3600e3).toISOString().slice(0, 10);
+  const vstat = (code) => {
+    const v = visits[code]; if (!v || !v.last) return { seen: false, r7: 0 };
+    const ld = kstDate(v.last), dOld = daysOld(ld);
+    const label = dOld <= 0 ? '오늘' : dOld === 1 ? '어제' : `${dOld}일 전`;
+    let r7 = 0; for (const [d, c] of Object.entries(v.days || {})) if (d > shift(today, -7)) r7 += c;
+    return { seen: true, label, r7, dOld };
+  };
+  const seen7 = rows.filter((r) => vstat(r.store_code).r7 > 0).length;
+  const never = rows.filter((r) => !vstat(r.store_code).seen).length;
+  const vzCell = (code) => { const s = vstat(code); if (!s.seen) return '<span class="novz">아직 안 봄</span>'; const stale = s.dOld >= 7; return `<span class="${stale ? 'novz' : ''}">${esc(s.label)}${s.r7 ? ` · 7일 ${s.r7}회` : ''}</span>`; };
+  const tr = rows.map((r) => { const mgr = managers.get(r.store_code) || ''; return `<tr data-m="${esc(mgr)}"><td class="t" data-h="형태">${esc(grpOf(r))}</td><td class="st" data-h="매장">${esc(r.store)}</td><td class="mg" data-h="담당자">${esc(mgr)}</td><td class="vz" data-h="열람">${vzCell(r.store_code)}</td><td class="u" data-h="링크"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a></td><td class="c"><button type="button" data-u="${esc(r.url)}" data-n="${esc(r.store)}">복사</button></td></tr>`; }).join('');
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>매장 공유 링크</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}
-td.u{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}td.u a{color:var(--accent)}button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:5px 10px;cursor:pointer}
-@media(max-width:600px){.links thead{display:none}.links,.links tbody{display:block}.links td{display:block;border:none;padding:0}.links tr{display:flex;flex-wrap:wrap;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--panel)}.links td.st{order:1;width:100%;font-weight:600;font-size:16px;margin-bottom:4px}.links td.t{order:2;color:var(--muted);font-size:13px}.links td.mg{order:3;color:var(--muted);font-size:13px}.links td.mg:empty{display:none}.links td.mg::before{content:'·';margin:0 7px;color:var(--line)}.links td.u{order:4;width:100%;max-width:100%;font-size:12px;margin:8px 0 10px}.links td.c{order:5;width:100%}.links td.c button{width:100%;padding:10px}}
+td.u{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}td.u a{color:var(--accent)}button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:8px;padding:5px 10px;cursor:pointer}
+td.vz{font-size:12.5px;white-space:nowrap}td.vz .novz{color:var(--down)}
+.vz-sum{margin:0 0 12px;font-size:13px;color:var(--fg)}.vz-sum b{color:var(--accent)}
+@media(max-width:600px){.links thead{display:none}.links,.links tbody{display:block}.links td{display:block;border:none;padding:0}.links tr{display:flex;flex-wrap:wrap;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--panel)}.links td.st{order:1;width:100%;font-weight:600;font-size:16px;margin-bottom:4px}.links td.t{order:2;color:var(--muted);font-size:13px}.links td.mg{order:3;color:var(--muted);font-size:13px}.links td.mg:empty{display:none}.links td.mg::before{content:'·';margin:0 7px;color:var(--line)}.links td.vz{order:4;width:100%;margin:5px 0 0}.links td.vz::before{content:'열람 ';color:var(--muted)}.links td.u{order:5;width:100%;max-width:100%;font-size:12px;margin:8px 0 10px}.links td.c{order:6;width:100%}.links td.c button{width:100%;padding:10px}}
 .bar2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}.danger{color:var(--down)}</style></head><body><main>
 <div><h1>매장 공유 링크</h1><p class="muted">매장마다 그 매장 실적만 보이는 링크입니다. 비밀번호 없이 열리고, 판매 자료를 올릴 때마다 내용이 바뀝니다. 다른 매장 이름과 담당자 이름은 보이지 않습니다.</p></div>
 <div class="bar2"><label>담당자 <select id="m"><option value="">전체</option>${mgrs.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
 <button type="button" id="all">보이는 링크 모두 복사 (매장명 + 링크)</button><a href="/">대시보드로 돌아가기</a></div>
-<div class="wrap"><table class="links"><thead><tr><th>형태</th><th>매장</th><th>담당자</th><th>링크</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
+<p class="vz-sum">📈 매장 열람 현황 · 최근 7일 열람 <b>${seen7}</b> / 전체 ${rows.length}개 매장${never ? ` · 한 번도 안 연 매장 <b style="color:var(--down)">${never}곳</b>` : ''}</p>
+<div class="wrap"><table class="links"><thead><tr><th>형태</th><th>매장</th><th>담당자</th><th>열람</th><th>링크</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
 <section><h2>링크가 새어 나갔을 때</h2><p class="muted" style="margin:0 0 10px">아래 버튼을 누르면 지금까지 보낸 링크가 모두 막히고 새 링크가 만들어집니다. 새 링크를 다시 보내야 합니다.</p>
 <form method="post" action="/links/rotate" onsubmit="return confirm('지금까지 보낸 매장 링크가 모두 막힙니다. 계속할까요?')"><button type="submit" class="danger">모든 링크 새로 만들기</button></form></section>
 <script>

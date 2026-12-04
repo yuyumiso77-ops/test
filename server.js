@@ -18,6 +18,25 @@ const WH = require('./warehouse');
 const MST = require('./master');
 const EV = require('./evals');
 
+// 매장 링크 접속(열람) 현황: /s/<매장코드> 열람 때마다 기록. dataDir/visits.json에 매장별 {last, days:{YYYY-MM-DD:n}} (최근 21일)
+let visits = null; // 지연 로딩: dataDir가 아래에서 정의되므로 모듈 로드 시 읽지 않음
+let visitsDirty = false, visitsTimer = null;
+function ensureVisits() { if (!visits) { try { visits = JSON.parse(fs.readFileSync(path.join(dataDir, 'visits.json'), 'utf8')) || {}; } catch { visits = {}; } } return visits; }
+const kstDay = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+function recordVisit(code) {
+  const V = ensureVisits();
+  const d = kstDay(), v = V[code] || (V[code] = { last: '', days: {} });
+  v.last = new Date().toISOString(); v.days[d] = (v.days[d] || 0) + 1;
+  const cut = new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10);
+  for (const k of Object.keys(v.days)) if (k < cut) delete v.days[k];
+  visitsDirty = true; if (!visitsTimer) visitsTimer = setTimeout(flushVisits, 5000);
+}
+function flushVisits() {
+  visitsTimer = null; if (!visitsDirty) return; visitsDirty = false;
+  try { fs.mkdirSync(dataDir, { recursive: true }); const t = path.join(dataDir, '.visits-' + Date.now() + '.json'); fs.writeFileSync(t, JSON.stringify(visits)); fs.renameSync(t, path.join(dataDir, 'visits.json')); } catch (e) { console.error('접속 기록 저장 실패:', e.message); }
+}
+process.on('SIGTERM', flushVisits); process.on('SIGINT', () => { flushVisits(); process.exit(0); });
+
 // 상품 평가(매장 조사): evals.json을 캐시 — 품번별 요약을 /api/evals로 내려 대시보드 사진 hover에 씀
 let evCache = { mtime: -1, map: {}, asof: '' };
 function loadEvals() {
@@ -1014,6 +1033,7 @@ http.createServer((req, res) => {
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
       const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '' };
+      recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
   }
@@ -1052,7 +1072,7 @@ http.createServer((req, res) => {
     const base = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
     const managers = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
     const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
-    return send(res, 200, SR.linksPage(rows, base, managers), { 'X-Robots-Tag': 'noindex, nofollow' });
+    return send(res, 200, SR.linksPage(rows, base, managers, ensureVisits()), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
   // 경쟁 브랜드 자료에서 한 달치 지우기 (테스트 자료 정리용, 로그인 필요)
   if (pathname === '/api/competitors/clear' && req.method === 'POST') {
