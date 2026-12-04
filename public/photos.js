@@ -30,7 +30,7 @@
   st.textContent = `.fj-ph{display:inline-block;flex:none;line-height:0}.fj-ph img{object-fit:contain;background:#fff;border-radius:6px;border:1px solid var(--color-border-line)}
 .fj-ph-none{border-radius:6px;border:1px dashed var(--color-border-line);display:inline-block;flex:none}
 .fj-ph[data-pc].fjev-has{cursor:help}
-#fjev-tip{position:fixed;z-index:9999;max-width:320px;background:var(--color-bg-elevated,#fff);color:var(--color-fg,#141821);border:1px solid var(--color-border-line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:11px 13px;font-size:12.5px;line-height:1.5;pointer-events:none;opacity:0;transition:opacity .1s;display:none}
+#fjev-tip{position:fixed;z-index:9999;max-width:320px;background:var(--cds-surface-popover,var(--color-panel,#fff));color:var(--color-fg,#17191c);border:1px solid var(--color-border-line,#e3e6ea);border-radius:12px;box-shadow:var(--cds-shadow-popover,0 8px 28px rgba(0,0,0,.18));padding:11px 13px;font-size:12.5px;line-height:1.5;pointer-events:none;opacity:0;transition:opacity .1s;display:none}
 #fjev-tip.on{opacity:1;display:block}
 #fjev-tip .nm{font-weight:700;font-size:13.5px;margin-bottom:2px}#fjev-tip .pc{font-weight:500;color:var(--color-fg-muted);font-size:11.5px;margin-left:4px}
 #fjev-tip .score{font-weight:800;font-size:15px}#fjev-tip .s-good{color:var(--color-ok,#138a52)}#fjev-tip .s-bad{color:var(--color-bad,#c8372d)}#fjev-tip .s-mid{color:var(--c2,#e0782b)}
