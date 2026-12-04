@@ -320,10 +320,10 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th data-field="period">기간</th>
           <th class="n" data-field="net">실적</th>
           <th class="n" data-field="ly_same">작년 같은 기간</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="forecast">예상 (마감)</th>
           <th class="n" data-field="ly_full">작년 전체</th>
-          <th class="n" data-field="fc_yoy">예상 전년 대비</th>
+          <th class="n" data-field="fc_yoy">예상 전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="share">연간 비중</th>
         </tr></thead>
         <tbody data-draw="quarter-rows"></tbody>
@@ -345,7 +345,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">올해 누계</th>
           <th class="n" data-field="share">비중</th>
           <th class="n" data-field="ly_net">작년 같은 기간</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="per_store">매장당</th>
         </tr></thead>
         <tbody data-draw="annual-retail-rows"></tbody>
@@ -368,7 +368,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">올해 누계</th>
           <th class="n" data-field="share">비중</th>
           <th class="n" data-field="ly_net">작년 같은 기간</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
         </tr></thead>
         <tbody data-draw="annual-store-rows"></tbody>
       </table>
@@ -440,7 +440,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <section class="fj-section"><div class="fj-sec-title"><h2>매장별 매출</h2><span class="fj-label">유통사별로 묶고, 유통사 안에서 매출 순위</span></div>
         <div class="fj-tablewrap tall">
           <table class="fj-table" id="mdet-store-table" data-source="mdet_stores" data-row-key="store_code">
-            <thead><tr><th class="n" data-field="rank">순위</th><th data-field="store">매장</th><th class="n" data-field="net">순매출</th><th class="n" data-field="mom">전월 대비</th><th class="n" data-field="yoy">전년 대비</th></tr></thead>
+            <thead><tr><th class="n" data-field="rank">순위</th><th data-field="store">매장</th><th class="n" data-field="net">순매출</th><th class="n" data-field="mom">전월 대비</th><th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th></tr></thead>
             <tbody data-draw="mdet-store-rows"></tbody>
           </table>
         </div></section>
@@ -466,7 +466,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="mom">전월 대비</th>
           <th class="n" data-field="ly_net">작년 같은 달</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="per_day">하루 평균</th>
           <th class="n" data-field="receipts">영수증</th>
           <th class="n" data-field="aov">객단가</th>
@@ -573,7 +573,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="per_store">매장당 평균</th>
           <th class="n" data-field="per_day">하루 평균</th>
           <th class="n" data-field="ly_net">전년 동기</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="wow">최근 7일 전주 대비</th>
         </tr></thead>
         <tbody data-draw="retailer-mix-rows"></tbody>
@@ -781,7 +781,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="man_wow">남성 전주 대비</th>
           <th class="n" data-field="woman_wow">여성 전주 대비</th>
           <th class="n" data-field="woman_ratio_change">여성 비율 변화</th>
-          <th class="n" data-source="gender_ly" data-field="yoy">아이템 전년 대비</th>
+          <th class="n" data-source="gender_ly" data-field="yoy">아이템 전년 대비 <small class="fj-th-note">동기간</small></th>
         </tr></thead>
         <tbody data-draw="gender-item-rows"></tbody>
       </table>
@@ -834,7 +834,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th data-field="type">형태</th>
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="wow">최근 주 전주 대비</th>
-          <th class="n" data-source="stores_ly" data-field="yoy">전년 대비</th>
+          <th class="n" data-source="stores_ly" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="confirmed">확정금액</th>
           <th class="n" data-field="qty">수량</th>
           <th class="n" data-field="aov">객단가</th>
@@ -969,7 +969,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="stores">매장 수</th>
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="share">비중</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="wow">최근 주 전주 대비</th>
           <th class="n" data-field="projected">마감 예상</th>
           <th class="n" data-field="aov">객단가</th>
@@ -986,7 +986,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th data-field="store">매장</th>
           <th class="n" data-field="net">순매출</th>
           <th class="n" data-field="share_in_mgr">담당 내 비중</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="wow">최근 주 전주 대비</th>
           <th class="n" data-field="projected">마감 예상</th>
           <th class="n" data-field="aov">객단가</th>
@@ -1017,7 +1017,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th class="n" data-field="net">올해 누계</th>
           <th class="n" data-field="share">비중</th>
           <th class="n" data-field="ly_net">작년 같은 기간</th>
-          <th class="n" data-field="yoy">전년 대비</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="per_store">매장당</th>
         </tr></thead>
         <tbody data-draw="mgr-year-rows"></tbody>
@@ -1071,7 +1071,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
         <thead><tr>
           <th data-field="tier">구분</th><th data-field="manager">담당자</th><th data-field="store">매장</th>
           <th data-field="fix">개선 방법</th><th data-field="cause">원인</th>
-          <th class="n" data-field="yoy">전년 대비</th><th class="n" data-field="w_yoy">마지막 7일 전년 대비</th><th class="n" data-field="gap">차이</th><th class="n" data-field="net">순매출</th>
+          <th class="n" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th><th class="n" data-field="w_yoy">마지막 7일 전년 대비</th><th class="n" data-field="gap">차이</th><th class="n" data-field="net">순매출</th>
         </tr></thead>
         <tbody data-draw="weak-rows"></tbody>
       </table>
@@ -1126,7 +1126,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
     <div class="fj-sec-title"><h2>브랜드 순위</h2><span class="fj-label">고른 달 매출 상위 20개 브랜드와 풋조이. 1위 점포 = 그 브랜드가 매출 1위인 점포 수.</span></div>
     <div class="fj-tablewrap tall">
       <table class="fj-table" id="comp-brand-table" data-source="comp_brand" data-row-key="brand">
-        <thead><tr><th class="n">순위</th><th>브랜드</th><th class="n">매출</th><th class="n">점유율</th><th class="n">점유율 변화</th><th class="n">전년 대비</th><th class="n">1위 점포</th></tr></thead>
+        <thead><tr><th class="n">순위</th><th>브랜드</th><th class="n">매출</th><th class="n">점유율</th><th class="n">점유율 변화</th><th class="n">전년 대비 <small class="fj-th-note">동기간</small></th><th class="n">1위 점포</th></tr></thead>
         <tbody data-draw="comp-brand-rows"></tbody>
       </table>
     </div>
