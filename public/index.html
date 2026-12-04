@@ -3586,7 +3586,7 @@ dash.draw('mdet-product-rows', (tb) => {
   const stByProduct = d3.group(ms.status === 'ok' ? ms.data : [], (r) => r.product_code);
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.product_code;
-    const n = document.createElement('td'); const a = document.createElement('div'); a.textContent = r.product_name; const b = document.createElement('div'); b.className = 'fj-cd'; b.textContent = r.product_code; n.append(a, b);
+    const n = document.createElement('td'); const w = document.createElement('div'); w.className = 'fj-tdph'; if (window.FJPhoto) w.append(window.FJPhoto.img(r.product_code, 40)); const tx = document.createElement('div'); const a = document.createElement('div'); a.textContent = r.product_name; const b = document.createElement('div'); b.className = 'fj-cd'; b.textContent = r.product_code; tx.append(a, b); w.append(tx); n.append(w);
     const st = document.createElement('td'); st.className = 'fj-topstores';
     const ol = document.createElement('ol');
     (stByProduct.get(r.product_code) || []).forEach((x) => {
