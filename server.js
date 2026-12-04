@@ -16,6 +16,17 @@ const SR = require('./storeReport');
 const FB = require('./feedback');
 const WH = require('./warehouse');
 const MST = require('./master');
+const EV = require('./evals');
+
+// 상품 평가(매장 조사): evals.json을 캐시 — 품번별 요약을 /api/evals로 내려 대시보드 사진 hover에 씀
+let evCache = { mtime: -1, map: {}, asof: '' };
+function loadEvals() {
+  const p = path.join(dataDir, 'evals.json');
+  let st; try { st = fs.statSync(p); } catch { evCache = { mtime: -1, map: {}, asof: '' }; return evCache; }
+  if (evCache.mtime === st.mtimeMs) return evCache;
+  try { const j = JSON.parse(fs.readFileSync(p, 'utf8')); evCache = { mtime: st.mtimeMs, map: j.map || {}, asof: j.asof || '' }; } catch (e) { console.error('상품 평가 읽기 실패:', e.message); evCache = { mtime: st.mtimeMs, map: {}, asof: '' }; }
+  return evCache;
+}
 
 // 물류 재고: warehouse.csv를 메모리에 캐시(파일 수정 시각 기준)해 검색에 사용
 let whCache = { mtime: -1, rows: [], asof: '', idx: new Map() };
@@ -499,6 +510,17 @@ function handleUpload(req, res, by, kind = 'sales') {
         console.log(`경쟁 브랜드 자료 갱신: ${groups.join('·')} ${months.join(',')} 브랜드 ${brands.length}개, ${add.length}줄 (${by})`);
         return done(200, { ok: true, kind, rows: add.length, groups, months, brands, matched: new Set(add.filter((r) => r[3]).map((r) => r[3])).size, persistent: !!volumeDir });
       }
+      if (kind === 'evals') {
+        const { map, asof, count } = await EV.parseEvals(tmp);
+        if (!count) throw new Error('평가 파일에서 품번별 데이터를 찾지 못했습니다.');
+        fs.mkdirSync(dataDir, { recursive: true });
+        const dest = path.join(dataDir, 'evals.json');
+        const t = path.join(dataDir, `.evals-${Date.now()}.json`);
+        fs.writeFileSync(t, JSON.stringify({ map, asof, uploaded_at: new Date().toISOString() })); fs.renameSync(t, dest);
+        evCache = { mtime: -1, map: {}, asof: '' };
+        console.log(`상품 평가 갱신: ${count}품번 (기준 ${asof || '미상'}) (${by})`);
+        return done(200, { ok: true, kind, items: count, asof, persistent: !!volumeDir });
+      }
       if (kind === 'master') {
         const add = await MST.parseMaster(tmp);
         if (!add.length) throw new Error('상품 마스터에서 PLC(품번)·판매가 열을 찾지 못했습니다. 발주·입고 엑셀이 맞는지 확인해 주세요.');
@@ -614,6 +636,12 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="sfile"><b id="sdrop-title">시즌 발주 엑셀 고르기</b><span class="muted" id="sdrop-sub">.xlsx 여러 개 가능</span><input id="sfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="ssend" type="button" disabled>상품 마스터 올리기</button>
   <div class="box" id="sresult" hidden></div>
+  <h1 style="font-size:19px;margin-top:14px">상품 평가 (매장 조사)</h1>
+  <p class="muted">매장 조사 앱에서 내려받은 <b>상품 평가 원본 엑셀</b>(품번·고객반응·판매반응·장단점·메모 열)을 올리면, 대시보드에서 <b>상품 사진에 마우스를 올릴 때</b> 그 상품의 평가 요약이 뜹니다. 품번별로 평균 반응·판매반응·주요 사유·대표 메모를 집계합니다.</p>
+  <div class="box"><span class="muted">지금 상품 평가</span><span id="e-current">확인하는 중…</span></div>
+  <label class="drop" for="efile"><b id="edrop-title">평가 엑셀 고르기</b><span class="muted" id="edrop-sub">.xlsx 파일 하나</span><input id="efile" type="file" accept=".xlsx" hidden></label>
+  <button id="esend" type="button" disabled>상품 평가 올리기</button>
+  <div class="box" id="eresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">제품 사진</h1>
   <p class="muted">파일 이름 안에 <b>ITEM번호 다섯 자리</b>가 있으면 됩니다(예: <b>FJ_43232_01.png</b>, <b>56968.jpg</b>). 사진 폴더를 통째로 올리면, 어패럴·골프화 분석 탭 품번 옆에 사진이 붙습니다. ITEM번호마다 대표 사진 한 장(_sw 사진, 없으면 _01처럼 가장 작은 번호)만 올리고, 품번 하나에 색상(ITEM번호)이 여러 개면 매출이 가장 큰 색상 사진을 씁니다. 사진은 올리면서 작게 줄이고, 같은 이름은 새 사진으로 바뀝니다.</p>
   <div class="box"><span class="muted">지금 올라 있는 사진</span><span id="p-current">확인하는 중…</span></div>
@@ -797,6 +825,33 @@ $('ssend').addEventListener('click', async () => {
   $('ssend').disabled = false; $('ssend').textContent = '상품 마스터 올리기'; if (okN) spicked = []; showMaster();
 });
 showMaster();
+// 상품 평가 (매장 조사)
+let epicked = null;
+function showEval() {
+  fetch('/api/evals', { cache: 'no-store' }).then((r) => r.json()).then((d) => {
+    $('e-current').textContent = d && d.items ? d.items.toLocaleString('ko-KR') + '품번 · 기준 ' + (d.asof || '미상') : '아직 올린 상품 평가가 없습니다.';
+  }).catch(() => { $('e-current').textContent = '확인하지 못했습니다.'; });
+}
+$('efile').addEventListener('change', (e) => {
+  const f = e.target.files[0];
+  if (!f || !/\\.xlsx$/i.test(f.name)) { $('edrop-sub').textContent = '.xlsx 파일만 올릴 수 있습니다.'; $('esend').disabled = true; return; }
+  epicked = f; $('edrop-title').textContent = f.name; $('edrop-sub').textContent = (f.size / 1024 / 1024).toFixed(1) + 'MB · 다른 파일을 고르려면 다시 누르세요'; $('esend').disabled = false;
+});
+$('esend').addEventListener('click', async () => {
+  if (!epicked) return;
+  $('esend').disabled = true; $('esend').textContent = '처리하는 중…';
+  const box = $('eresult'); box.replaceChildren(); box.hidden = false;
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'evals', 'X-File-Name': encodeURIComponent(epicked.name) }, body: epicked });
+    const d = await r.json().catch(() => ({ ok: false, message: '서버 응답을 읽지 못했습니다.' }));
+    const head = document.createElement('span'); head.className = d.ok ? 'ok' : 'bad';
+    head.textContent = d.ok ? '상품 평가를 올렸습니다. ' + d.items.toLocaleString('ko-KR') + '품번 · 기준 ' + (d.asof || '미상') : (d.message || '올리지 못했습니다.');
+    box.appendChild(head);
+    if (d.ok && !d.persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
+  } catch (e) { box.textContent = '연결이 끊겼습니다. 다시 올려 주세요.'; }
+  $('esend').disabled = false; $('esend').textContent = '상품 평가 올리기'; if (epicked) epicked = null; showEval();
+});
+showEval();
 // 제품 사진
 let ppicked = [], known = null;
 // 파일 이름에서 ITEM번호 찾기: 이름 안의 다섯 자리 숫자(FJ_43232_01.png → 43232), 없으면 이름 첫 덩어리
@@ -914,7 +969,7 @@ http.createServer((req, res) => {
   }
   if (pathname === '/api/upload' && req.method === 'POST' && uploadKey && req.headers['x-upload-key']) {
     if (!same(req.headers['x-upload-key'], uploadKey)) return json(res, 401, { ok: false, message: '업로드 키가 맞지 않습니다.' });
-    return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master', 'evals'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
   if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js)$/.test(pathname)) {
@@ -1057,6 +1112,10 @@ http.createServer((req, res) => {
     try { uploaded_at = new Date(fs.statSync(path.join(dataDir, 'warehouse.csv')).mtime).toISOString(); } catch {}
     return json(res, 200, { items: wh.rows.length, asof: wh.asof, uploaded_at });
   }
+  if (pathname === '/api/evals' && req.method === 'GET') {
+    const ev = loadEvals();
+    return json(res, 200, { map: ev.map, asof: ev.asof, items: Object.keys(ev.map).length });
+  }
   if (pathname === '/api/master' && req.method === 'GET') {
     const mst = loadMaster(); let uploaded_at = '';
     try { uploaded_at = new Date(fs.statSync(path.join(dataDir, 'master.csv')).mtime).toISOString(); } catch {}
@@ -1065,7 +1124,7 @@ http.createServer((req, res) => {
   }
   if (pathname === '/api/upload') {
     if (req.method !== 'POST') { res.writeHead(405); return res.end(); }
-    return handleUpload(req, res, 'web', (['managers', 'competitors', 'warehouse', 'master'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+    return handleUpload(req, res, 'web', (['managers', 'competitors', 'warehouse', 'master', 'evals'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 올린 자료가 있으면 그것을, 없으면 저장소에 든 기본 자료를 보여 줍니다
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {

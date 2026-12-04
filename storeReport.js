@@ -15,6 +15,11 @@ const DOW = '일월화수목금토';
 const dow = (d) => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
 const md = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// 자료 신선도: 한국 시각 오늘과 기준일(asof) 차이(일). 2일 이상이면 '오래됨'으로 봄(매일 아침 올리면 보통 1일 전).
+const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const daysOld = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? Math.round((Date.parse(todayKST() + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5) : null);
+const STALE_DAYS = 2;
+const isStale = (d) => { const n = daysOld(d); return n != null && n >= STALE_DAYS; };
 const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const cat = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : line === 'J line' || line === 'Socks' ? '어패럴' : '기타');
 const retailer = (s) => {
@@ -450,14 +455,14 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   const ph = (it) => (it && photoSet.has(it)) ? `<img src="/photos/${esc(it)}.jpg" alt="" loading="lazy" class="pth">` : '<span class="pth pth-empty"></span>';
   const whTag = (it) => { const g = fb.whStock && fb.whStock[it]; if (!g) return ''; if (g.atp > 0) return `<span class="whtag on" title="본사 창고 가용재고">창고 ${g.atp.toLocaleString('ko-KR')}</span>`; if (g.nq > 0) return `<span class="whtag inc" title="본사 창고 입고예정">입고 ${g.nq.toLocaleString('ko-KR')}</span>`; return ''; };
   const hasWh = fb.whStock && Object.keys(fb.whStock).length;
-  const whNote = (hasWh && fb.whAsof) ? ` <span class="whtag on" style="font-weight:700">창고</span> 표시는 본사 창고 가용재고입니다 (재고 기준 ${esc(md(fb.whAsof))}).` : (hasWh ? ' <b>창고</b> 표시는 본사 창고 가용재고입니다.' : '');
+  const whNote = (hasWh && fb.whAsof) ? ` <span class="whtag on" style="font-weight:700">창고</span> 표시는 본사 창고 가용재고(ATP) <b>참고값</b>이에요 (재고 기준 ${esc(md(fb.whAsof))}${isStale(fb.whAsof) ? ` · <b style="color:var(--down)">${daysOld(fb.whAsof)}일 전·오래됨</b>` : ''}). 확정은 물류 확인.` : (hasWh ? ' <b>창고</b> 표시는 본사 창고 가용재고 참고값이에요. 확정은 물류 확인.' : '');
   const bt = r.best.map((p, i) => `<tr><td class="n">${i + 1}</td><td><div class="pcell">${ph(p.itemNo)}<span>${esc(p.name.replace(/^KR\s*/, ''))}</span>${whTag(p.itemNo)}</div></td><td>${esc(p.cat)}</td><td class="n">${p.qty}</td><td class="n">${esc(won(p.net))}</td></tr>`).join('');
   const catT = r.net > 0 ? r.cats.map(([c, v]) => `${esc(c)} ${pct(v / r.net)}`).join(' · ') : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
 <header class="hero"><h1>${esc(r.store)}</h1><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
-${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회${fb.whAsof ? ` · 재고 기준 ${esc(md(fb.whAsof))}` : ''}</span></a>` : ''}
+${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}
 ${questionSec(fb)}
 <div class="kpis">
 ${r.ranks.length ? r.ranks[0].by.slice(0, 2).map((b) => `<div class="card"><span class="muted">${esc(b.sn)} 순위</span><span class="v">${b.rank}위 <small style="font-size:14px;font-weight:500">/ ${b.n}개</small></span><span class="s">이번 달 순매출 기준</span></div>`).join('') : ''}
@@ -507,12 +512,18 @@ function stockPage(base, { st, q = '', l1 = '', asof = '', hasData = true }) {
 .wh-item{border:1px solid var(--line);border-radius:14px;padding:13px 15px;margin-bottom:10px;background:var(--panel);box-shadow:var(--shadow)}.wh-h{display:flex;flex-direction:column;gap:2px;margin-bottom:9px}.wh-h b{font-size:15px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.wh-h .wh-price{font-size:13px;font-weight:700;color:var(--accent)}.wh-h .muted{font-size:12.5px}
 .wh-sz{display:flex;flex-wrap:wrap;gap:6px}.sz{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 9px;border-radius:9px;border:1px solid var(--line-soft)}.sz b{font-size:13px}.sz.on{background:var(--up-soft);border-color:transparent;color:var(--fg)}.sz.off{background:var(--panel-2);color:var(--muted)}.sz .inc{color:var(--accent);font-weight:600}.sz .q{color:var(--up)}.sz .q em{font-style:normal;font-weight:800;font-size:15px;color:var(--up);margin-left:1px}.wh-tot .tot-q{color:var(--up);font-weight:800;font-size:13px}
 .wh-tot{font-size:12px;margin-top:9px}.wh-hint{text-align:center;padding:40px 16px;line-height:1.7;color:var(--fg)}
-#whwrap.busy{opacity:.5}.hero .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;margin-bottom:8px}.hero .back:hover{color:var(--accent)}.wh-top button{font:inherit;font-size:15px;padding:0 18px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:12px;cursor:pointer}</style></head><body><main>
-<header class="hero"><a class="back" href="${esc(base)}">← 매장 리포트로</a><h1>본사 창고 재고</h1><div class="muted">가용재고(ATP) 조회${asof ? ' · 기준 ' + esc(asof) : ''} · 모든 매장 공통</div></header>
+#whwrap.busy{opacity:.5}.hero .back{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;margin-bottom:8px}
+.ref-chip{font-size:12px;font-weight:700;vertical-align:middle;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 10px;margin-left:6px}
+.wh-caution{display:flex;gap:4px;flex-wrap:wrap;align-items:baseline;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);border-radius:12px;padding:10px 13px;font-size:12.5px;line-height:1.55;margin:0 0 14px}.wh-caution b{font-weight:700}
+.stale{color:var(--down);font-weight:700;white-space:nowrap}
+.wh-stale{background:var(--down-soft);border:1px solid var(--down);color:var(--down);border-radius:12px;padding:10px 13px;font-size:13px;line-height:1.55;margin:0 0 10px;font-weight:500}.wh-stale b{font-weight:800}.hero .back:hover{color:var(--accent)}.wh-top button{font:inherit;font-size:15px;padding:0 18px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:12px;cursor:pointer}</style></head><body><main>
+<header class="hero"><a class="back" href="${esc(base)}">← 매장 리포트로</a><h1>본사 창고 재고 <span class="ref-chip">참고용</span></h1><div class="muted">가용재고(ATP) 조회${asof ? ' · 기준 ' + esc(asof) : ''}${isStale(asof) ? ` <span class="stale">⚠ ${daysOld(asof)}일 전 · 오래됨</span>` : ''} · 모든 매장 공통</div></header>
+${isStale(asof) ? `<div class="wh-stale">⚠️ 이 재고는 <b>${daysOld(asof)}일 전(${esc(asof)}) 자료</b>예요. 최신 ATP가 아직 안 올라왔으니 <b>지금 수량은 더 믿지 말고</b> 반드시 물류에 확인하세요.</div>` : ''}
+<div class="wh-caution">⚠️ 가용수량은 <b>조회 시점 본사 창고 기준 참고값</b>입니다. 고객 약속·판매 확정 전 <b>반드시 물류에 재고를 확인</b>해 주세요. (스냅샷이라 실시간과 다를 수 있어요)</div>
 <form class="wh-top" method="get" action="${esc(action)}" id="whform"><input type="hidden" name="c" id="whc" value="${esc(l1)}"><input class="whq" type="search" name="q" id="whq" value="${esc(q)}" placeholder="품명·색상·품번 검색 (예: Stratos, HyperFlex)" autocomplete="off" enterkeyhint="search"><button type="submit">검색</button></form>
 <div class="whchips">${chips}</div>
 <div id="whwrap">${body}</div>
-<p class="muted" style="margin:16px 2px 0;font-size:12px">가용재고(ATP)는 본사 창고 기준이며 실제 출고 시점에 달라질 수 있습니다. 이동·배정은 평소 절차대로 진행해 주세요.</p>
+<p class="muted" style="margin:16px 2px 0;font-size:12px">가용재고(ATP)는 본사 창고 기준 <b>참고값</b>이며 조회·출고 시점에 달라질 수 있습니다. 이동·배정은 반드시 평소 물류 확인 절차대로 진행해 주세요.</p>
 <script>
 (function(){var q=document.getElementById('whq'),wrap=document.getElementById('whwrap'),hc=document.getElementById('whc'),chips=document.querySelectorAll('.whc');
 var action=${JSON.stringify(action)},t,seq=0;
