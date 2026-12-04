@@ -75,6 +75,18 @@
     box.ins.replaceChildren(...ins.map(([h, t]) => { const li = $('li'); li.append($('b', '', h + ': '), document.createTextNode(t)); return li; }));
     box.ins.hidden = !ins.length;
 
+    // 미응답 매장 → 단톡방 붙여넣기용 문구 복사
+    if (box.copyRow) {
+      if (answered && wait.length) {
+        box.copyRow.hidden = false;
+        box.copyBtn.textContent = `📋 미응답 매장 ${wait.length}곳 복사`;
+        box.copyBtn.onclick = () => {
+          const msg = `[오늘의 질문] 아직 안 하신 매장 안내 📋 (${md} 마감)\n· ${wait.map(nm).join(' · ')}\n매장 링크 상단에서 질문별 1~2줄씩 부탁드립니다 🙏 (월~목)`;
+          navigator.clipboard.writeText(msg).then(() => { box.copyMsg.textContent = '복사됨 · 단톡방에 붙여넣기 하세요'; setTimeout(() => { box.copyMsg.textContent = ''; }, 3000); }).catch(() => { box.copyMsg.textContent = '복사 실패 — 길게 눌러 복사해 주세요'; });
+        };
+      } else { box.copyRow.hidden = true; }
+    }
+
     // 질문별 답변 수
     const cols = [keys[0], keys[1], 'promo'].filter(Boolean);
     box.dist.replaceChildren(...cols.map((k) => {
@@ -150,14 +162,19 @@
     th.append(hr); const tb = $('tbody'); table.append(th, tb); wrap.append(table);
     const more = $('details', 'fd-more'); more.append($('summary', '', '매장별 답변 보기 · 필요할 때만 답변 남기기'));
     const list = $('ul', 'fv-list'); more.append(list);
-    sec.append(title, sum, insl, dist, wrap, more);
+    const copyRow = $('div', 'fd-copyrow'); copyRow.hidden = true;
+    const copyBtn = $('button', 'fd-copywait'); copyBtn.type = 'button'; copyBtn.textContent = '📋 미응답 매장 복사';
+    const copyMsg = $('span', 'fd-copymsg');
+    copyRow.append(copyBtn, copyMsg);
+    sec.append(title, sum, insl, copyRow, dist, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyRow, copyBtn, copyMsg };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
 .fd-card{border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
+.fd-copyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.fd-copywait{font:inherit;font-size:13px;padding:7px 14px;border-radius:9px;border:1px solid var(--c1,#2f5fd0);background:var(--c1,#2f5fd0);color:#fff;cursor:pointer}.fd-copymsg{font-size:12.5px;color:var(--color-ok,#138a52);font-weight:600}
 tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;max-width:300px;white-space:normal;word-break:break-word}
 .fd-more summary{cursor:pointer;font-size:14px;color:var(--color-fg-muted)}
 .fv-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
