@@ -68,7 +68,7 @@ function storeList(load) {
   return [...by.values()].filter((s) => !/사용중지/.test(s.store));
 }
 
-function report(load, code, meta) {
+function report(load, code, meta, targets) {
   const cur = table(load, 'store_daily.csv');
   const mine = cur.filter((r) => r.store_code === code);
   if (!mine.length) return null;
@@ -199,12 +199,39 @@ function report(load, code, meta) {
   const yday = { d: last, topItems, app: catDay(last, '어패럴', 'net'), appQ: catDay(last, '어패럴', 'qty'), shoe: catDay(last, '골프화', 'net'), shoeQ: catDay(last, '골프화', 'qty'), shoeAvg: shoeMonthQty / Math.max(1, allDays.length - 1),
     net: daily.get(last) || 0, rc: dsum(mine, 'receipts', last), sales: dsum(mine, 'sales', last), ret: dsum(mine, 'returns', last), retQ: dsum(mine, 'return_qty', last),
     lyRc: dsum(ly, 'receipts', lyd), lySales: dsum(ly, 'sales', lyd), lyNet: lyDaily.get(lyd) || 0, top: top && top.n >= 3 && top.n >= 2 * top.avg ? top : null };
-  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp,
+  // ── 2027 목표 대비 진척 (목표 자료가 있을 때만) ──
+  let target = null;
+  if (targets && targets.m && targets.m[m - 1] > 0) {
+    const tMonth = targets.m[m - 1], dayNo = +last.slice(8), restDays = Math.max(0, dim - dayNo);
+    const remain = Math.max(0, tMonth - net), dailyNeed = restDays > 0 ? remain / restDays : 0;
+    const tYtd = targets.m.slice(0, m).reduce((a, b) => a + b, 0); // 1~당월 목표 누적
+    target = { month: tMonth, net, rate: tMonth ? net / tMonth : null, remain, projected,
+      paceRate: tMonth ? projected / tMonth : null, restDays, dayNo, dailyNeed,
+      annual: targets.annual, ytd, ytdTarget: tYtd, annualRate: targets.annual ? ytd / targets.annual : null, mNo: m };
+  }
+  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp, target,
     aov: receipts ? sales / receipts : null, rr: sales ? returns / sales : null, memberShare: ms + ns ? ms / (ms + ns) : null, newMembers,
     days: allDays.map((d) => ({ d, net: daily.get(d) || 0, ly: lyDaily.get(shift(d, -364)) })), best, cats: [...catMap].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), missing, updated: meta && meta.uploaded_at };
 }
 
 const CSS = `:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--fg:#141821;--muted:#5b6473;--line:#e4e8ee;--line-soft:#eef1f5;--accent:#2f5fd0;--accent-2:#4f82f0;--accent-soft:#e9f0fe;--ly:#c0c7d2;--up:#0f8a52;--up-soft:#e4f5ec;--down:#c8372d;--down-soft:#fcebe9;--shadow:0 1px 2px rgba(17,24,39,.04),0 2px 6px rgba(17,24,39,.05);--shadow-md:0 6px 20px rgba(17,24,39,.09);--r:16px;color-scheme:light}
+.goal{margin:16px 0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow-md)}
+.goal .gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
+.goal h2{margin:0;font-size:18px}
+.goal .gm-row{display:flex;align-items:baseline;justify-content:space-between}
+.goal .gm-lab{font-size:13px;color:var(--muted)}
+.goal .gm-val{font-size:22px;font-weight:800}
+.gbar{position:relative;height:14px;background:var(--line-soft);border-radius:999px;overflow:hidden;margin:7px 0 12px}
+.gbar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--accent);min-width:3px}
+.gbar.ahead i{background:var(--up)}
+.gstat{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:11px}
+.gstat>div{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.gstat span{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.gstat b{font-size:16px}
+.gpace{padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.55}
+.gpace.good{background:var(--up-soft);color:#0b5f39}
+.gpace.warn{background:#fff3e6;color:#b45309}
+.gyear{margin-top:10px;font-size:12px}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1116;--panel:#181b21;--panel-2:#1f232b;--fg:#edeff3;--muted:#99a1ad;--line:#2a2f37;--line-soft:#232830;--accent:#6f97ff;--accent-2:#5f8bff;--accent-soft:#1a2334;--ly:#464d58;--up:#3fc483;--up-soft:#14271e;--down:#ff6f62;--down-soft:#2c1917;--shadow:0 1px 2px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.35);--shadow-md:0 8px 26px rgba(0,0,0,.5);color-scheme:dark}}
 *{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--fg);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 ::selection{background:var(--accent-soft)}
@@ -449,6 +476,24 @@ function rankSec(r) {
 ${tr ? `<p class="muted" style="margin:12px 0 6px">월별 ${esc(n.sn)} 안 순위 (순매출)</p><div class="rks">${tr}</div>` : ''}</section>`;
 }
 
+function targetSec(r) {
+  const t = r.target; if (!t) return '';
+  const behind = t.paceRate != null && t.paceRate < 0.98;
+  const barPct = Math.min(100, Math.max(2, (t.rate || 0) * 100));
+  const stale = isStale(r.last);
+  const nudge = t.restDays > 0
+    ? (behind ? `남은 <b>${t.restDays}일</b>, 하루 <b>${esc(won(t.dailyNeed))}</b>씩 팔면 목표 달성`
+              : `이 속도면 목표 달성 순항 — 지금 페이스 유지`)
+    : (t.rate >= 1 ? '🎉 이번 달 목표 달성!' : '이번 달 마감 기준');
+  return `<section class="goal" id="goal">
+<div class="gh"><h2>🎯 이번 달 목표</h2><span class="muted">${t.mNo}월 · 기준 ${esc(md(r.last))}${stale ? ` <b style="color:var(--down)">⚠ ${daysOld(r.last)}일 전·오래됨</b>` : ''}</span></div>
+<div class="gm-row"><span class="gm-lab">${t.mNo}월 목표</span><span class="gm-val">${esc(won(t.month))}</span></div>
+<div class="gbar ${behind ? 'behind' : 'ahead'}"><i style="width:${barPct.toFixed(1)}%"></i></div>
+<div class="gstat"><div><span>당월 실적</span><b>${esc(won(t.net))}</b></div><div><span>달성률</span><b class="${behind ? 'down' : 'up'}">${pct(t.rate)}</b></div><div><span>남은 목표</span><b>${esc(won(t.remain))}</b></div></div>
+<div class="gpace ${behind ? 'warn' : 'good'}">${behind ? '🟠' : '🟢'} 현재 추세 → 월말 예상 <b>${esc(won(t.projected))}</b> (목표의 <b>${pct(t.paceRate)}</b>) · ${nudge}</div>
+<div class="gyear muted">연 목표 <b>${esc(won(t.annual))}</b> · 올해 누적 <b>${esc(won(t.ytd))}</b> (<b>${pct(t.annualRate)}</b> 달성)</div>
+</section>`;
+}
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
   const yoy = r.lyNet > 0 ? r.net / r.lyNet - 1 : null, w7 = r.p7 > 0 ? r.s7 / r.p7 - 1 : null, l7 = r.l7 > 0 ? r.s7 / r.l7 - 1 : null;
   const mx = Math.max(1, ...r.days.map((x) => Math.max(x.net, x.ly || 0)));
@@ -466,6 +511,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
 <header class="hero"><h1>${esc(r.store)}</h1><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
+${targetSec(r)}
 ${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}
 ${questionSec(fb)}
 <div class="kpis">

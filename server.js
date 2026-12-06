@@ -220,6 +220,24 @@ function loadCsv(name) {
   const p = name === 'managers.csv' ? path.join(dataDir, name) : currentFile(name);
   return p && fs.existsSync(p) ? parseCsv(fs.readFileSync(p, 'utf8')) : null;
 }
+// 매장별 2027 월 목표 (고정 자료). dataDir 우선, 없으면 저장소 기본. mtime 캐시.
+let tgtCache = { mtime: -1, map: null };
+function loadTargets(code) {
+  const p = currentFile('store_month_target.csv');
+  if (!p) return null;
+  let st; try { st = fs.statSync(p); } catch { return null; }
+  if (st.mtimeMs !== tgtCache.mtime || !tgtCache.map) {
+    const map = new Map();
+    try {
+      const t = parseCsv(fs.readFileSync(p, 'utf8')), ix = (h) => t.head.indexOf(h);
+      const mi = []; for (let i = 1; i <= 12; i++) mi.push(ix('m' + String(i).padStart(2, '0')));
+      const ai = ix('annual');
+      for (const r of t.rows) { if (!r[0]) continue; map.set(r[0], { m: mi.map((i) => +r[i] || 0), annual: +r[ai] || 0 }); }
+    } catch (e) { console.error('매장 목표 읽기 실패:', e.message); }
+    tgtCache = { mtime: st.mtimeMs, map };
+  }
+  return code ? (tgtCache.map.get(code) || null) : tgtCache.map;
+}
 // 지금 쓰는 자료 파일 (올린 것이 있으면 그것, 없으면 저장소 기본 자료)
 function currentFile(name) {
   const up = path.join(dataDir, name);
@@ -1024,7 +1042,7 @@ http.createServer((req, res) => {
       }).catch(() => { res.writeHead(303, { Location: base + '?sent=err#today-q' }); res.end(); });
     }
     try {
-      const r = SR.report(loadCsv, sm[1], readMeta());
+      const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets(sm[1]));
       if (!r) return send(res, 200, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">이번 달 이 매장의 판매 자료가 아직 없습니다.</p>', h);
       r.photos = listPhotos();
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
