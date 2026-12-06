@@ -68,7 +68,8 @@ function storeList(load) {
   return [...by.values()].filter((s) => !/사용중지/.test(s.store));
 }
 
-function report(load, code, meta, targets) {
+function report(load, code, meta, targetMap) {
+  const myT = targetMap && targetMap.get ? targetMap.get(code) : null;
   const cur = table(load, 'store_daily.csv');
   const mine = cur.filter((r) => r.store_code === code);
   if (!mine.length) return null;
@@ -201,15 +202,40 @@ function report(load, code, meta, targets) {
     lyRc: dsum(ly, 'receipts', lyd), lySales: dsum(ly, 'sales', lyd), lyNet: lyDaily.get(lyd) || 0, top: top && top.n >= 3 && top.n >= 2 * top.avg ? top : null };
   // ── 2027 목표 대비 진척 (목표 자료가 있을 때만) ──
   let target = null;
-  if (targets && targets.m && targets.m[m - 1] > 0) {
-    const tMonth = targets.m[m - 1], dayNo = +last.slice(8), restDays = Math.max(0, dim - dayNo);
+  if (myT && myT.m && myT.m[m - 1] > 0) {
+    const tMonth = myT.m[m - 1], dayNo = +last.slice(8), restDays = Math.max(0, dim - dayNo);
     const remain = Math.max(0, tMonth - net), dailyNeed = restDays > 0 ? remain / restDays : 0;
-    const tYtd = targets.m.slice(0, m).reduce((a, b) => a + b, 0); // 1~당월 목표 누적
+    const tYtd = myT.m.slice(0, m).reduce((a, b) => a + b, 0); // 1~당월 목표 누적
     target = { month: tMonth, net, rate: tMonth ? net / tMonth : null, remain, projected,
       paceRate: tMonth ? projected / tMonth : null, restDays, dayNo, dailyNeed,
-      annual: targets.annual, ytd, ytdTarget: tYtd, annualRate: targets.annual ? ytd / targets.annual : null, mNo: m };
+      annual: myT.annual, ytd, ytdTarget: tYtd, annualRate: myT.annual ? ytd / myT.annual : null, mNo: m };
   }
-  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp, target,
+  // ── 익명 벤치마크 + 채널 질 지표 (2단계) ──
+  let bench = null;
+  if (target) {
+    const tgF = (x) => (x.type === '가두점' ? '대리점' : x.type);
+    const chanOf = new Map(list.map((x) => [x.store_code, tgF(x)])), myChan = tgF(s);
+    const netByStore = by(cur, (r) => r.store_code, (r) => +r.net || 0);
+    const rates = [], yoys = [];
+    for (const [sc, ch] of chanOf) {
+      if (ch !== myChan) continue;
+      const tt = targetMap.get(sc); const nx = netByStore.get(sc) || 0;
+      if (tt && tt.m[m - 1] > 0 && nx > 0) rates.push(nx / tt.m[m - 1]);
+      const l = lyBy.get(sc) || 0; if (l >= 1e6) yoys.push(nx / l - 1);
+    }
+    const stAll = table(load, 'saletype_store.csv'), nrm = new Map(), tt2 = new Map();
+    for (const x of stAll) { const sc = x.store_code, v = +x.net || 0; tt2.set(sc, (tt2.get(sc) || 0) + v); if (x.sale_type === '정상') nrm.set(sc, (nrm.get(sc) || 0) + v); }
+    const normShares = [];
+    for (const [sc, ch] of chanOf) { if (ch !== myChan) continue; const t = tt2.get(sc) || 0; if (t > 0) normShares.push((nrm.get(sc) || 0) / t); }
+    const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
+    const myNormal = (tt2.get(code) || 0) > 0 ? (nrm.get(code) || 0) / tt2.get(code) : null;
+    const qtarget = myChan === '백화점' ? 0.88 : myChan === '대리점' ? 0.65 : null;
+    bench = { chan: myChan,
+      rate: { me: target.rate, avg: mean(rates), n: rates.length },
+      yoy: { me: lyNet > 0 ? net / lyNet - 1 : null, avg: mean(yoys), n: yoys.length },
+      normal: { me: myNormal, avg: mean(normShares), target: qtarget, n: normShares.length } };
+  }
+  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp, target, bench,
     aov: receipts ? sales / receipts : null, rr: sales ? returns / sales : null, memberShare: ms + ns ? ms / (ms + ns) : null, newMembers,
     days: allDays.map((d) => ({ d, net: daily.get(d) || 0, ly: lyDaily.get(shift(d, -364)) })), best, cats: [...catMap].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), missing, updated: meta && meta.uploaded_at };
 }
@@ -232,6 +258,17 @@ const CSS = `:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--fg:#141821;--mu
 .gpace.good{background:var(--up-soft);color:#0b5f39}
 .gpace.warn{background:#fff3e6;color:#b45309}
 .gyear{margin-top:10px;font-size:12px}
+.bm{margin:12px 0;padding:14px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow)}
+.bm h2{margin:0;font-size:17px}
+.bm-row{display:grid;grid-template-columns:1.5fr .9fr 1.4fr auto;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line-soft);font-size:13px}
+.bm-row:first-of-type{border-top:0}
+.bm-lab{color:var(--muted)}
+.bm-me{font-size:16px;font-weight:800;text-align:right}
+.bm-vs{color:var(--muted);text-align:right}
+.bm-gap{font-weight:700;text-align:right;min-width:50px}
+.bm-t{display:inline-block;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);margin-left:3px}
+.bm-t.gray{background:var(--line-soft);color:var(--muted)}
+@media(max-width:520px){.bm-row{grid-template-columns:1fr auto;row-gap:1px}.bm-lab{grid-column:1;grid-row:1}.bm-me{grid-column:2;grid-row:1}.bm-vs{grid-column:1;grid-row:2;text-align:left;font-size:12px}.bm-gap{grid-column:2;grid-row:2}}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1116;--panel:#181b21;--panel-2:#1f232b;--fg:#edeff3;--muted:#99a1ad;--line:#2a2f37;--line-soft:#232830;--accent:#6f97ff;--accent-2:#5f8bff;--accent-soft:#1a2334;--ly:#464d58;--up:#3fc483;--up-soft:#14271e;--down:#ff6f62;--down-soft:#2c1917;--shadow:0 1px 2px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.35);--shadow-md:0 8px 26px rgba(0,0,0,.5);color-scheme:dark}}
 *{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--fg);font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;font-size:15px;line-height:1.55;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 ::selection{background:var(--accent-soft)}
@@ -494,6 +531,24 @@ function targetSec(r) {
 <div class="gyear muted">연 목표 <b>${esc(won(t.annual))}</b> · 올해 누적 <b>${esc(won(t.ytd))}</b> (<b>${pct(t.annualRate)}</b> 달성)</div>
 </section>`;
 }
+function benchSec(r) {
+  const b = r.bench; if (!b) return '';
+  const chanN = b.chan;
+  const pp = (me, avg) => (me == null || avg == null) ? null : (me - avg) * 100;
+  const ppStr = (v) => v == null ? '—' : (v >= 0 ? '+' : '') + v.toFixed(1) + 'p';
+  const ppTone = (v) => v == null ? '' : v >= 0 ? 'up' : 'down';
+  const rowP = (lab, me, avg, extra = '') => { const g = pp(me, avg); return `<div class="bm-row"><span class="bm-lab">${lab}${extra}</span><span class="bm-me">${pct(me)}</span><span class="bm-vs">${esc(chanN)} 평균 ${pct(avg)}</span><span class="bm-gap ${ppTone(g)}">${ppStr(g)}</span></div>`; };
+  const rowG = (lab, me, avg) => { const g = pp(me, avg); return `<div class="bm-row"><span class="bm-lab">${lab}</span><span class="bm-me ${tone(me)}">${signed(me)}</span><span class="bm-vs">${esc(chanN)} 평균 ${signed(avg)}</span><span class="bm-gap ${ppTone(g)}">${ppStr(g)}</span></div>`; };
+  let normRow, note = '';
+  if (b.normal.target != null) {
+    const meet = b.normal.me != null && b.normal.me >= b.normal.target, g = pp(b.normal.me, b.normal.avg);
+    normRow = `<div class="bm-row"><span class="bm-lab">정상가 비중 <span class="bm-t">목표 ${Math.round(b.normal.target * 100)}%+</span></span><span class="bm-me ${meet ? 'up' : 'down'}">${pct(b.normal.me)}</span><span class="bm-vs">${esc(chanN)} 평균 ${pct(b.normal.avg)}</span><span class="bm-gap ${ppTone(g)}">${ppStr(g)}</span></div>`;
+  } else {
+    normRow = `<div class="bm-row"><span class="bm-lab">정상가 비중 <span class="bm-t gray">세일 채널</span></span><span class="bm-me">${pct(b.normal.me)}</span><span class="bm-vs">${esc(chanN)} 평균 ${pct(b.normal.avg)}</span><span class="bm-gap muted">참고</span></div>`;
+    note = '<p class="muted" style="font-size:11.5px;margin:9px 2px 0">아울렛은 세일 채널이라 정상가 비중은 참고용입니다. 이월 소진율 지표는 본사 재고(ATP) 연동 후 제공 예정.</p>';
+  }
+  return `<section class="bm" id="bench"><div class="gh"><h2>📊 채널 비교 <span class="muted" style="font-size:12px;font-weight:400">· 익명 · ${esc(chanN)} ${b.rate.n}개 매장</span></h2></div>${rowP('목표 달성률', b.rate.me, b.rate.avg)}${rowG('전년 대비 성장', b.yoy.me, b.yoy.avg)}${normRow}${note}</section>`;
+}
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
   const yoy = r.lyNet > 0 ? r.net / r.lyNet - 1 : null, w7 = r.p7 > 0 ? r.s7 / r.p7 - 1 : null, l7 = r.l7 > 0 ? r.s7 / r.l7 - 1 : null;
   const mx = Math.max(1, ...r.days.map((x) => Math.max(x.net, x.ly || 0)));
@@ -512,6 +567,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
 <header class="hero"><h1>${esc(r.store)}</h1><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
 ${targetSec(r)}
+${benchSec(r)}
 ${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}
 ${questionSec(fb)}
 <div class="kpis">

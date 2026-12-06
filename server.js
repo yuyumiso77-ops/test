@@ -1042,7 +1042,7 @@ http.createServer((req, res) => {
       }).catch(() => { res.writeHead(303, { Location: base + '?sent=err#today-q' }); res.end(); });
     }
     try {
-      const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets(sm[1]));
+      const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets());
       if (!r) return send(res, 200, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">이번 달 이 매장의 판매 자료가 아직 없습니다.</p>', h);
       r.photos = listPhotos();
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
