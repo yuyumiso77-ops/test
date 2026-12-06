@@ -113,9 +113,10 @@
     rows.forEach((r) => {
       const tr = $('tr'); const y = r.ly > 0 ? r.net / r.ly - 1 : null;
       const td = (t, c) => $('td', c || '', t);
-      const cell = (k) => { const s = k ? txt(r.a, k) : ''; const d = td(clip(s, 70), 'fd-memo'); if (s) d.title = s; return d; };
+      const memoCell = (s, n) => { const d = td('', 'fd-memo'); if (s) { d.appendChild($('div', 'fd-memo-in', clip(s, n))); d.title = s; } return d; };
+      const cell = (k) => memoCell(k ? txt(r.a, k) : '', 70);
       const pr = r.a.promo ? (r.a.promo.message || r.a.promo.text || '') : '';
-      const pcell = td(clip(pr, 40), 'fd-memo'); if (pr) pcell.title = pr;
+      const pcell = memoCell(pr, 40);
       tr.append(td(r.m || ''), td(short(r.name)), td(won(r.net), 'n'), td(signed(y), 'n ' + (y == null ? '' : y >= 0 ? 'fj-up' : 'fj-down')), cell(keys[0]), cell(keys[1]), pcell);
       if (!done(r.code)) tr.className = 'fd-wait';
       tb.append(tr);
@@ -184,7 +185,7 @@
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
 .fd-copywrap{display:flex;flex-direction:column;gap:7px}.fd-copylabel{font-size:13px;font-weight:600;color:var(--color-fg-muted)}
 .fd-copyrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fd-copywait{font:inherit;font-size:13px;padding:7px 14px;border-radius:9px;border:1px solid var(--c1,#2f5fd0);background:var(--c1,#2f5fd0);color:#fff;cursor:pointer}.fd-copymsg{font-size:12.5px;color:var(--color-ok,#138a52);font-weight:600;min-height:1em}
-tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;max-width:300px;white-space:normal;word-break:break-word}
+tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;vertical-align:top}.fd-memo-in{max-width:280px;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
 .fd-more summary{cursor:pointer;font-size:14px;color:var(--color-fg-muted)}
 .fv-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .fv-item{border:1px solid var(--color-border-line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
