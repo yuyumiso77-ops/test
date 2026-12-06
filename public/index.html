@@ -176,7 +176,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-legend { display: flex; flex-wrap: wrap; gap: 4px var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
 .fj-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .fj-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-.fj-axis text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+.fj-axis text, text.fj-axis { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
 .fj-grid line { stroke: var(--cds-chart-grid); }
 .fj-base { stroke: var(--cds-chart-axis); }
 .fj-line-actual { fill: none; stroke-width: 2.5; }
