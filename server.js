@@ -231,8 +231,8 @@ function loadTargets(code) {
     try {
       const t = parseCsv(fs.readFileSync(p, 'utf8')), ix = (h) => t.head.indexOf(h);
       const mi = []; for (let i = 1; i <= 12; i++) mi.push(ix('m' + String(i).padStart(2, '0')));
-      const ai = ix('annual');
-      for (const r of t.rows) { if (!r[0]) continue; map.set(r[0], { m: mi.map((i) => +r[i] || 0), annual: +r[ai] || 0 }); }
+      const ai = ix('annual'), sci = ix('store_code') < 0 ? 0 : ix('store_code'), yi = ix('year');
+      for (const r of t.rows) { const c = r[sci]; if (!c) continue; map.set(c, { m: mi.map((i) => +r[i] || 0), annual: +r[ai] || 0 }); if (yi >= 0 && !map.year) map.year = +r[yi] || null; }
     } catch (e) { console.error('매장 목표 읽기 실패:', e.message); }
     tgtCache = { mtime: st.mtimeMs, map };
   }

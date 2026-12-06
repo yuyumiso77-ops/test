@@ -200,9 +200,10 @@ function report(load, code, meta, targetMap) {
   const yday = { d: last, topItems, app: catDay(last, '어패럴', 'net'), appQ: catDay(last, '어패럴', 'qty'), shoe: catDay(last, '골프화', 'net'), shoeQ: catDay(last, '골프화', 'qty'), shoeAvg: shoeMonthQty / Math.max(1, allDays.length - 1),
     net: daily.get(last) || 0, rc: dsum(mine, 'receipts', last), sales: dsum(mine, 'sales', last), ret: dsum(mine, 'returns', last), retQ: dsum(mine, 'return_qty', last),
     lyRc: dsum(ly, 'receipts', lyd), lySales: dsum(ly, 'sales', lyd), lyNet: lyDaily.get(lyd) || 0, top: top && top.n >= 3 && top.n >= 2 * top.avg ? top : null };
-  // ── 2027 목표 대비 진척 (목표 자료가 있을 때만) ──
+  // ── 목표 대비 진척 (목표 연도와 데이터 연도가 같을 때만) ──
+  const tYear = targetMap && targetMap.year;
   let target = null;
-  if (myT && myT.m && myT.m[m - 1] > 0) {
+  if (myT && myT.m && myT.m[m - 1] > 0 && (!tYear || y === tYear)) {
     const tMonth = myT.m[m - 1], dayNo = +last.slice(8), restDays = Math.max(0, dim - dayNo);
     const remain = Math.max(0, tMonth - net), dailyNeed = restDays > 0 ? remain / restDays : 0;
     const tYtd = myT.m.slice(0, m).reduce((a, b) => a + b, 0); // 1~당월 목표 누적
