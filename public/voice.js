@@ -14,6 +14,28 @@
   const THEME = { 1: '주말 매출과 현장 현황', 2: '화요일 매출과 현장 현황', 3: '수요일 매출과 현장 현황', 4: '목요일 매출과 주말 계획' };
   const QLABEL = { wkSales: '① 매출(주말)', daySales: '① 매출', wkProduct: '② 상품 반응', dayLost: '② 재고·결품', compBrand: '② 경쟁사', wkPlan: '② 주말 계획', promo: '행사·프로모션' };
   const txt = (a, k) => { const x = a[k]; return x ? (x.text || x.message || '') : ''; };
+  // 테마별 자동 요약 키워드 (규칙 기반)
+  const THEMES = [
+    ['🔴 재고·결품', /결품|품절|사이즈\s*없|재고\s*없|물량\s*부족|없어서|없음|부족/],
+    ['🟠 경쟁사', /경쟁|타브랜드|타사|비교|옆\s*매장|타이틀|나이키|아디다스|말본|파리게이츠/],
+    ['🏷️ 할인·프로모션', /할인|세일|프로모|사은|쿠폰|행사|증정|상품권/],
+    ['💻 온라인', /온라인|인터넷|이커머스|온채널|무신사|쓱|ssg|쿠팡|택배/i],
+    ['👥 고객·방문', /고객|방문|내점|입점|객수|손님|문의|상담/],
+    ['🌤️ 날씨', /날씨|추위|추워|더위|더워|한파|기온|한랭|눈|미세먼지/],
+    ['⭐ 신상·좋은 반응', /신상|신제품|반응\s*좋|잘\s*나가|잘나가|인기|완판|호응|문의\s*많/],
+  ];
+  // 표의 매장 행을 검색어로 필터 (담당자·유통형태 필터는 상단에서 이미 적용)
+  function applySearch() {
+    if (!box || !box.search) return;
+    const q = box.search.value.trim().toLowerCase();
+    let shown = 0, total = 0;
+    box.tb.querySelectorAll('tr').forEach((tr) => {
+      total++; const nm = (tr.dataset.name || '').toLowerCase();
+      const hit = !q || nm.includes(q);
+      tr.style.display = hit ? '' : 'none'; if (hit) shown++;
+    });
+    box.searchInfo.textContent = q ? `검색 결과 ${shown}곳` : '';
+  }
 
   function load() {
     return Promise.all([
@@ -75,6 +97,22 @@
     box.ins.replaceChildren(...ins.map(([h, t]) => { const li = $('li'); li.append($('b', '', h + ': '), document.createTextNode(t)); return li; }));
     box.ins.hidden = !ins.length;
 
+    // 테마별 자동 요약: 키워드별 언급 매장 + 대표 문구
+    const themeOut = THEMES.map(([label, re]) => {
+      const recs = ans.filter((x) => re.test(x.text || x.message || ''));
+      const stores = uniq(recs.map((x) => x.store_code));
+      if (!stores.length) return null;
+      const sample = clip(recs.map((x) => x.text || x.message || '').sort((a, b) => b.length - a.length)[0] || '', 60);
+      return { label, n: stores.length, names: stores.slice(0, 8).map(nm), more: stores.length > 8, sample };
+    }).filter(Boolean).sort((a, b) => b.n - a.n);
+    box.theme.replaceChildren(...themeOut.map((t) => {
+      const card = $('div', 'fd-theme');
+      card.append($('div', 'fd-theme-h', `${t.label} · ${t.n}곳`), $('div', 'fd-theme-st', t.names.join(', ') + (t.more ? ' 등' : '')));
+      if (t.sample) card.append($('div', 'fd-theme-q', `"${t.sample}"`));
+      return card;
+    }));
+    box.themeWrap.hidden = !themeOut.length;
+
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
       box.copyRow.replaceChildren(); box.copyMsg.textContent = '';
@@ -111,7 +149,7 @@
       .sort((a, b) => (done(b.code) ? 1 : 0) - (done(a.code) ? 1 : 0) || (a.m || '').localeCompare(b.m || '') || b.net - a.net);
     const tb = box.tb; tb.replaceChildren();
     rows.forEach((r) => {
-      const tr = $('tr'); const y = r.ly > 0 ? r.net / r.ly - 1 : null;
+      const tr = $('tr'); tr.dataset.name = r.name || ''; const y = r.ly > 0 ? r.net / r.ly - 1 : null;
       const td = (t, c) => $('td', c || '', t);
       const memoCell = (s, n) => { const d = td('', 'fd-memo'); if (s) { d.appendChild($('div', 'fd-memo-in', clip(s, n))); d.title = s; } return d; };
       const cell = (k) => memoCell(k ? txt(r.a, k) : '', 70);
@@ -121,6 +159,7 @@
       if (!done(r.code)) tr.className = 'fd-wait';
       tb.append(tr);
     });
+    applySearch();
 
     // 답변 남기기 (선택): 최근 답변 30건
     const recent = items.filter((x) => names.has(x.store_code)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
@@ -167,6 +206,16 @@
     const title = $('div', 'fj-sec-title');
     title.append($('h2', '', '매장 현황 (오늘의 질문)'), $('span', 'fj-label', '매장 공유 링크의 오늘의 질문에 매장이 남긴 답변입니다. 매장은 마감 매출을 보고 ① 매출 요인과 ② 현장 현황(상품 반응·재고·경쟁사·주말 계획)을 요일에 맞춰 서술형으로 적고, 진행 중인 행사·프로모션이 있으면 함께 남깁니다. 하나하나 처리하지 않아도 되고, 맨 위 담당자 필터가 적용됩니다.'));
     const sum = $('p', 'fd-sum'), insl = $('ul', 'fd-ins'), dist = $('div', 'fd-grid');
+    // 테마별 자동 요약
+    const themeWrap = $('div', 'fd-themewrap'); themeWrap.hidden = true;
+    const themeLabel = $('div', 'fd-themelabel', '🗂️ 오늘 피드백 요약 (테마별)'); const theme = $('div', 'fd-themes');
+    themeWrap.append(themeLabel, theme);
+    // 매장 검색
+    const searchRow = $('div', 'fd-searchrow');
+    const search = $('input', 'fd-search'); search.type = 'search'; search.placeholder = '매장명으로 검색… (예: 롯데, 무역점)';
+    const searchInfo = $('span', 'fd-searchinfo', '');
+    searchRow.append(search, searchInfo);
+    search.addEventListener('input', applySearch);
     const wrap = $('div', 'fj-tablewrap tall'), table = $('table', 'fj-table'), th = $('thead'), hr = $('tr');
     th.append(hr); const tb = $('tbody'); table.append(th, tb); wrap.append(table);
     const more = $('details', 'fd-more'); more.append($('summary', '', '매장별 답변 보기 · 필요할 때만 답변 남기기'));
@@ -175,12 +224,22 @@
     copyWrap.append($('span', 'fd-copylabel', '단톡방 리마인드 (미응답 매장 복사):'));
     const copyRow = $('div', 'fd-copyrow'); const copyMsg = $('div', 'fd-copymsg');
     copyWrap.append(copyRow, copyMsg);
-    sec.append(title, sum, insl, copyWrap, dist, wrap, more);
+    sec.append(title, sum, insl, themeWrap, copyWrap, dist, searchRow, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, themeWrap, theme, search, searchInfo };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.fd-themewrap{display:flex;flex-direction:column;gap:8px}
+.fd-themelabel{font-size:13px;font-weight:600;color:var(--color-fg-muted)}
+.fd-themes{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.fd-theme{border:1px solid var(--color-border-line);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:3px}
+.fd-theme-h{font-weight:600;font-size:13.5px}
+.fd-theme-st{font-size:12.5px;color:var(--color-fg-muted);word-break:break-word}
+.fd-theme-q{font-size:12px;color:var(--color-fg-muted);font-style:italic;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fd-searchrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0}
+.fd-search{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--color-border-line);border-radius:9px;background:transparent;color:inherit;width:100%;max-width:320px;box-sizing:border-box}
+.fd-searchinfo{font-size:12.5px;color:var(--color-fg-muted)}
 .fd-card{border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
 .fd-copywrap{display:flex;flex-direction:column;gap:7px}.fd-copylabel{font-size:13px;font-weight:600;color:var(--color-fg-muted)}
