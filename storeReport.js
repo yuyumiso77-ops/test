@@ -431,10 +431,10 @@ const itemName = (k) => k.replace('·', ' ');
 // 구매율 구간 (매장에 들어온 고객 대비 구매 고객)
 const CONV = [['구매율 80% 이상', 1.2], ['구매율 약 50%', 2], ['구매율 약 33%', 3], ['구매율 25% 이하', 4]];
 
-// 질문은 월·화·수·목에만. Q1=매출(전주 동요일 대비 방향)·Q2=현장 현황 + 별도 공유. FJ 매장 단톡방용.
+// 질문은 월·목에만(화·수·금·토·일 패스). 월=주말 매출+상품 반응, 목=매출+주말 계획. FJ 매장 단톡방용.
 function questions(r, past = []) {
   const d0 = r.days[r.days.length - 1], wd = new Date(shift(d0.d, 1) + 'T00:00:00Z').getUTCDay(); // 답하는 날 요일(0일~6토)
-  if (![1, 2, 3, 4].includes(wd)) return []; // 금·토·일: 질문 없음
+  if (![1, 4].includes(wd)) return []; // 월·목만 질문 (화·수·금·토·일: 질문 없음)
   const y = r.yday, yn = `${dow(y.d)}요일`, qs = [];
   // 전주 동요일(또는 전주 주말) 대비 방향을 문장으로
   const dir = (cur, base) => { if (!(base > 0)) return null; const d = cur / base - 1; return Math.abs(d) < 0.03 ? { near: true } : { w: `${pct(Math.abs(d))} ${d > 0 ? '늘었어요' : '줄었어요'}` }; };
@@ -445,17 +445,13 @@ function questions(r, past = []) {
     qs.push({ key: 'wkSales', theme: '주말 매출과 현장 현황', tag: '매출', cat: '고객 반응', stats: weekendStats(r), q: q1 });
     qs.push({ key: 'wkProduct', tag: '상품 반응', cat: '상품·재고',
       q: '골프화·어패럴에서 구매가 늘어난 상품과, 문의는 많았지만 판매가 부진했던 상품은 무엇인가요? 상품명과 구매·미구매 이유를 각각 알려주세요.' });
-  } else { // 화·수·목: Q1 전일 매출 / Q2 현장
+  } else { // 목: Q1 전일(수) 매출 / Q2 주말 계획
     const dt = dir(y.net, r.pwNet);
     const q1 = y.net <= 0 ? `어제(${yn}) 순매출이 없었어요. 어떤 사정이 있었는지 알려주세요.`
       : dt ? `어제(${yn}) 순매출은 ${won(y.net)}으로 ${dt.near ? `전주 ${yn}(${won(r.pwNet)})와 비슷해요` : `전주 ${yn}(${won(r.pwNet)})보다 ${dt.w}`}. 매장에서 느낀 가장 큰 이유는 무엇인가요?`
       : `어제(${yn}) 순매출은 ${won(y.net)}입니다. 매장에서 느낀 가장 큰 이유(잘된 점·아쉬운 점)는 무엇인가요?`;
-    qs.push({ key: 'daySales', theme: wd === 4 ? `${yn} 매출과 주말 계획` : `${yn} 매출과 현장 현황`, tag: '매출', cat: '고객 반응', stats: dayStats(r), q: q1 });
-    if (wd === 2) qs.push({ key: 'dayLost', tag: '재고·결품', cat: '상품·재고',
-      q: `${yn}에 결품·가격 부담·핏·착화감 등으로 놓친 판매가 있었나요? 가장 아쉬웠던 사례 한 건과 판매로 연결하기 위해 필요한 조치를 알려주세요. 결품은 품번·컬러·사이즈·필요 수량까지 부탁드립니다.` });
-    else if (wd === 3) qs.push({ key: 'compBrand', tag: '경쟁사', cat: '경쟁 브랜드',
-      q: `어제(${yn}) 고객이 FJ와 비교한 브랜드나 상품이 있었나요? 어떤 점(가격·핏·디자인·기능 등)을 비교했는지 고객 반응을 중심으로 알려주세요.` });
-    else qs.push({ key: 'wkPlan', tag: '주말 계획', cat: '행사·판촉',
+    qs.push({ key: 'daySales', theme: `${yn} 매출과 주말 계획`, tag: '매출', cat: '고객 반응', stats: dayStats(r), q: q1 });
+    qs.push({ key: 'wkPlan', tag: '주말 계획', cat: '행사·판촉',
       q: '이번 주말 집중 판매할 상품 1~2개와 상품별 실행 계획을 알려주세요. 전면 진열·코디/세트 제안·고객 재안내 중 무엇을 할지 적고, 금요일까지 필요한 본사 지원이 있으면 가장 시급한 한 가지를 남겨주세요.' });
   }
   return qs.map((x) => ({ ...x, qdate: y.d })); // 별도 공유(사은행사·프로모션)는 체크형으로 questionSec에서 별도 렌더
