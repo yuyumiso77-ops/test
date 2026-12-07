@@ -2,9 +2,9 @@
 // '부진 매장 · 현장 점검' 탭에, 마지막 질문일 기준으로 매장이 남긴 서술형 답변(Q1 매출·Q2 현장 + 행사·프로모션)을 모아 보여 줍니다.
 // 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
 (() => {
-  let items = [], mgr = new Map(), box, tbObs;
+  let items = [], mgr = new Map(), box, tbObs, selectedDate = '';
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
-  const short = (n) => n.replace(/백화점|프리미엄|아울렛|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const short = (n) => (n || '').replace(/백화점|프리미엄|아울렛|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
   const won = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만');
   const signed = (v) => (v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(0) + '%');
   const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -81,7 +81,14 @@
     // 보여줄 질문일(qdate): 답변이 있으면 그 최신 마감일, 없으면 마지막 데이터일
     const lastData = sd.data.reduce((a, r) => (r.date > a ? r.date : a), '');
     const myItems = items.filter((x) => names.has(x.store_code) && x.qdate);
-    const qd = myItems.length ? myItems.reduce((a, x) => (x.qdate > a ? x.qdate : a), '') : lastData;
+    const dates = [...new Set(myItems.map((x) => x.qdate))].sort().reverse(); // 답변 있는 날짜(최신순)
+    const latest = dates.length ? dates[0] : lastData;
+    const qd = (selectedDate && dates.includes(selectedDate)) ? selectedDate : latest;
+    // 날짜 드롭다운 채우기 (지난 날짜 조회)
+    if (box.dateSel) {
+      box.dateSel.replaceChildren(...dates.map((d) => { const o = document.createElement('option'); o.value = d; o.textContent = `${+d.slice(5, 7)}/${+d.slice(8)} 마감`; if (d === qd) o.selected = true; return o; }));
+      box.dateSel.hidden = dates.length <= 1;
+    }
     const wd = new Date(shift(qd, 1) + 'T00:00:00Z').getUTCDay();
     const keys = SET[wd] || ['daySales', null];
     const theme = THEME[wd] || '매장 현황';
@@ -133,6 +140,7 @@
       return card;
     }));
     box.themeWrap.hidden = !themeOut.length;
+    if (box.themeLabel) box.themeLabel.textContent = `🗂️ ${qd === latest ? '오늘' : md} 피드백 요약 (테마별)`;
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
@@ -234,9 +242,11 @@
     // 매장 검색
     const searchRow = $('div', 'fd-searchrow');
     const search = $('input', 'fd-search'); search.type = 'search'; search.placeholder = '매장명으로 검색… (예: 롯데, 무역점)';
+    const dateSel = $('select', 'fd-datesel'); dateSel.hidden = true; dateSel.title = '날짜 선택 (지난 피드백 조회)';
     const searchInfo = $('span', 'fd-searchinfo', '');
-    searchRow.append(search, searchInfo);
+    searchRow.append(search, dateSel, searchInfo);
     search.addEventListener('input', applySearch);
+    dateSel.addEventListener('change', () => { selectedDate = dateSel.value; render(); applySearch(); });
     const wrap = $('div', 'fj-tablewrap tall'), table = $('table', 'fj-table'), th = $('thead'), hr = $('tr');
     th.append(hr); const tb = $('tbody'); table.append(th, tb); wrap.append(table);
     const more = $('details', 'fd-more'); more.append($('summary', '', '매장별 답변 보기 · 필요할 때만 답변 남기기'));
@@ -247,7 +257,7 @@
     copyWrap.append(copyRow, copyMsg);
     sec.append(title, sum, insl, themeWrap, copyWrap, dist, searchRow, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, themeWrap, theme, search, searchInfo };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, themeWrap, themeLabel, theme, search, searchInfo, dateSel };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
@@ -260,6 +270,7 @@
 .fd-theme-q{font-size:12px;color:var(--color-fg-muted);font-style:italic;margin-top:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .fd-searchrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0}
 .fd-search{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--color-border-line);border-radius:9px;background:transparent;color:inherit;width:100%;max-width:320px;box-sizing:border-box}
+.fd-datesel{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--color-border-line);border-radius:9px;background:var(--color-panel);color:inherit;cursor:pointer}
 .fd-searchinfo{font-size:12.5px;color:var(--color-fg-muted)}
 .fd-card{border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
