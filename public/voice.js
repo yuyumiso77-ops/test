@@ -2,7 +2,17 @@
 // '부진 매장 · 현장 점검' 탭에, 마지막 질문일 기준으로 매장이 남긴 서술형 답변(Q1 매출·Q2 현장 + 행사·프로모션)을 모아 보여 줍니다.
 // 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
 (() => {
-  let items = [], mgr = new Map(), box, tbObs, selectedDate = '';
+  let items = [], mgr = new Map(), box, tbObs, selectedDate = '', mailData = null;
+  // 팀원 공유 메일(요약) 작성
+  function buildEmail() {
+    const d = mailData; if (!d) return { subject: '', body: '' };
+    const subject = `[FJ 현장 점검] ${d.md} 마감 요약 (응답 ${d.answered}/${d.total})`;
+    const L = [`FJ 현장 점검 · ${d.md} 마감 · ${d.theme}`, `응답: ${d.answered}/${d.total}개 매장`, ''];
+    if (d.ins.length) { L.push('[요약]'); d.ins.forEach(([h, t]) => L.push(`· ${h}: ${t}`)); L.push(''); }
+    if (d.themeOut.length) { L.push('[테마별]'); d.themeOut.forEach((t) => L.push(`· ${t.label} ${t.n}곳 — ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); L.push(''); }
+    L.push('— FJ 매출 대시보드 · 현장 목소리');
+    return { subject, body: L.join('\n') };
+  }
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const short = (n) => (n || '').replace(/백화점|프리미엄|아울렛|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
   const won = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만');
@@ -141,6 +151,9 @@
     }));
     box.themeWrap.hidden = !themeOut.length;
     if (box.themeLabel) box.themeLabel.textContent = `🗂️ ${qd === latest ? '오늘' : md} 피드백 요약 (테마별)`;
+    // 팀원 메일 공유용 요약 데이터
+    mailData = { md, theme, answered, total: names.size, ins: ins.slice(), themeOut: themeOut.map((t) => ({ label: t.label, n: t.n, names: t.names, more: t.more })) };
+    if (box.mailWrap) box.mailWrap.hidden = !names.size;
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
@@ -255,9 +268,22 @@
     copyWrap.append($('span', 'fd-copylabel', '단톡방 리마인드 (미응답 매장 복사):'));
     const copyRow = $('div', 'fd-copyrow'); const copyMsg = $('div', 'fd-copymsg');
     copyWrap.append(copyRow, copyMsg);
-    sec.append(title, sum, insl, themeWrap, copyWrap, dist, searchRow, wrap, more);
+    // 팀원 메일 공유
+    const mailWrap = $('div', 'fd-mailwrap'); mailWrap.hidden = true;
+    mailWrap.append($('span', 'fd-copylabel', '📧 팀원 메일 공유 (요약):'));
+    const mailRow = $('div', 'fd-copyrow');
+    const mailTo = $('input', 'fd-mailto'); mailTo.type = 'text'; mailTo.placeholder = '받는 사람 메일 (쉼표로 여러 명)';
+    const bOpen = $('button', 'fd-mailbtn', '✉️ 메일 앱 열기'); bOpen.type = 'button';
+    const bCopy = $('button', 'fd-mailbtn ghost', '📋 본문 복사'); bCopy.type = 'button';
+    const bSend = $('button', 'fd-mailbtn ghost', '📤 자동 발송'); bSend.type = 'button';
+    const mailMsg = $('div', 'fd-copymsg');
+    mailRow.append(mailTo, bOpen, bCopy, bSend); mailWrap.append(mailRow, mailMsg);
+    bOpen.onclick = () => { const e = buildEmail(); if (!e.subject) return; location.href = `mailto:${encodeURIComponent(mailTo.value.trim())}?subject=${encodeURIComponent(e.subject)}&body=${encodeURIComponent(e.body)}`; };
+    bCopy.onclick = () => { const e = buildEmail(); navigator.clipboard.writeText(e.subject + '\n\n' + e.body).then(() => { mailMsg.textContent = '✓ 제목+본문 복사됨 — 메일에 붙여넣기'; setTimeout(() => { mailMsg.textContent = ''; }, 3500); }).catch(() => { mailMsg.textContent = '복사 실패 — 길게 눌러 복사'; }); };
+    bSend.onclick = () => { const to = mailTo.value.trim(); if (!to) { mailMsg.textContent = '받는 사람 메일을 입력하세요'; return; } const e = buildEmail(); bSend.disabled = true; mailMsg.textContent = '전송 중…'; fetch('/api/send-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, subject: e.subject, body: e.body }) }).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => { mailMsg.textContent = ok && j.ok ? `✓ 발송 완료 (${j.to || to})` : (j.error || '발송 실패 — 서버 메일 설정이 필요합니다'); }).catch(() => { mailMsg.textContent = '발송 실패'; }).finally(() => { bSend.disabled = false; }); };
+    sec.append(title, sum, insl, themeWrap, copyWrap, mailWrap, dist, searchRow, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, themeWrap, themeLabel, theme, search, searchInfo, dateSel };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, mailWrap, themeWrap, themeLabel, theme, search, searchInfo, dateSel };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
@@ -271,6 +297,11 @@
 .fd-searchrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0}
 .fd-search{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--color-border-line);border-radius:9px;background:transparent;color:inherit;width:100%;max-width:320px;box-sizing:border-box}
 .fd-datesel{font:inherit;font-size:14px;padding:7px 12px;border:1px solid var(--color-border-line);border-radius:9px;background:var(--color-panel);color:inherit;cursor:pointer}
+.fd-mailwrap{display:flex;flex-direction:column;gap:7px;margin-top:2px}
+.fd-mailto{font:inherit;font-size:13px;padding:7px 11px;border:1px solid var(--color-border-line);border-radius:9px;background:transparent;color:inherit;min-width:200px;flex:1;max-width:360px;box-sizing:border-box}
+.fd-mailbtn{font:inherit;font-size:13px;padding:7px 13px;border-radius:9px;border:1px solid var(--c1,#2f5fd0);background:var(--c1,#2f5fd0);color:#fff;cursor:pointer;white-space:nowrap}
+.fd-mailbtn.ghost{background:transparent;color:var(--c1,#6f97ff)}
+.fd-mailbtn:disabled{opacity:.5;cursor:default}
 .fd-searchinfo{font-size:12.5px;color:var(--color-fg-muted)}
 .fd-card{border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}

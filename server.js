@@ -1084,6 +1084,23 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="fj_feedback_${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}.csv"` });
     return res.end(csv);
   }
+  // 팀원 공유 메일 발송 (이메일 서비스 설정 시) — Resend API
+  if (pathname === '/api/send-mail' && req.method === 'POST') {
+    return FB.readBody(req).then(async (b) => {
+      let d = {}; try { d = JSON.parse(b); } catch {}
+      const to = String(d.to || '').split(/[,;\s]+/).map((s) => s.trim()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s));
+      const subject = String(d.subject || '').slice(0, 200), text = String(d.body || '').slice(0, 20000);
+      if (!to.length) return json(res, 400, { ok: false, error: '받는 사람 메일 주소가 올바르지 않습니다' });
+      const KEY = process.env.RESEND_API_KEY, FROM = process.env.MAIL_FROM;
+      if (!KEY || !FROM) return json(res, 501, { ok: false, error: '서버 자동발송 미설정 — RESEND_API_KEY·MAIL_FROM 환경변수 설정 필요 (지금은 메일 앱 열기·본문 복사를 이용하세요)' });
+      try {
+        const rr = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: FROM, to, subject, text }) });
+        if (!rr.ok) { const et = await rr.text().catch(() => ''); console.error('메일 발송 실패:', rr.status, et.slice(0, 200)); return json(res, 502, { ok: false, error: `발송 실패 (${rr.status})` }); }
+        console.log(`팀원 공유 메일 발송: ${to.join(', ')}`);
+        return json(res, 200, { ok: true, to: to.join(', ') });
+      } catch (e) { console.error('메일 발송 오류:', e.message); return json(res, 502, { ok: false, error: '발송 중 오류 — 네트워크/도메인 설정 확인' }); }
+    }).catch(() => json(res, 400, { ok: false }));
+  }
   const fu = pathname.match(/^\/api\/feedback\/([a-f0-9]{12})$/);
   if (fu && req.method === 'POST') {
     return FB.readBody(req).then((b) => {
