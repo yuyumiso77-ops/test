@@ -75,4 +75,26 @@ function remove(dir, id) {
   writeAll(dir, left); return true;
 }
 
-module.exports = { CATS, STATUS, readAll, add, update, remove, readBody, allowed };
+// 자동 보관: days일 지난 피드백을 월별 아카이브(archive/feedback-YYYY-MM.jsonl)로 옮기고 활성 파일은 가볍게 유지
+function archiveOld(dir, days = 90) {
+  let all; try { all = readAll(dir); } catch { return { archived: 0 }; }
+  if (!all.length) return { archived: 0 };
+  const cutoff = Date.now() - days * 864e5, keep = [], old = [];
+  for (const x of all) { const t = Date.parse(x.at || '') || 0; (t && t < cutoff ? old : keep).push(x); }
+  if (!old.length) return { archived: 0 };
+  const adir = path.join(dir, 'archive'); fs.mkdirSync(adir, { recursive: true });
+  const byMonth = new Map();
+  for (const x of old) { const mo = /^\d{4}-\d{2}/.test(x.at || '') ? x.at.slice(0, 7) : 'unknown'; (byMonth.get(mo) || byMonth.set(mo, []).get(mo)).push(x); }
+  for (const [mo, items] of byMonth) fs.appendFileSync(path.join(adir, `feedback-${mo}.jsonl`), items.map((x) => JSON.stringify(x)).join('\n') + '\n');
+  writeAll(dir, keep);
+  return { archived: old.length, kept: keep.length, months: [...byMonth.keys()] };
+}
+// 활성 + 아카이브 전체를 합쳐 반환(백업/내보내기용, id 중복 제거, 시간순)
+function exportAll(dir) {
+  const read1 = (p) => { try { return fs.readFileSync(p, 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+  let arch = []; try { arch = fs.readdirSync(path.join(dir, 'archive')).filter((f) => /^feedback-.*\.jsonl$/.test(f)).flatMap((f) => read1(path.join(dir, 'archive', f))); } catch {}
+  const all = readAll(dir).concat(arch), seen = new Set();
+  return all.filter((x) => (x.id && !seen.has(x.id) ? (seen.add(x.id), true) : !x.id)).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+}
+
+module.exports = { CATS, STATUS, readAll, add, update, remove, readBody, allowed, archiveOld, exportAll };

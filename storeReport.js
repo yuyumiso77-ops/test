@@ -733,7 +733,7 @@ td.vz{font-size:12.5px;white-space:nowrap}td.vz .novz{color:var(--down)}
 .bar2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}.danger{color:var(--down)}</style></head><body><main>
 <div><h1>매장 공유 링크</h1><p class="muted">매장마다 그 매장 실적만 보이는 링크입니다. 비밀번호 없이 열리고, 판매 자료를 올릴 때마다 내용이 바뀝니다. 다른 매장 이름과 담당자 이름은 보이지 않습니다.</p></div>
 <div class="bar2"><label>담당자 <select id="m"><option value="">전체</option>${mgrs.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
-<button type="button" id="all">보이는 링크 모두 복사 (매장명 + 링크)</button><a href="/">대시보드로 돌아가기</a></div>
+<button type="button" id="all">보이는 링크 모두 복사 (매장명 + 링크)</button><a href="/export/feedback.csv">📥 피드백 백업(CSV)</a><a href="/">대시보드로 돌아가기</a></div>
 <p class="vz-sum">📈 매장 열람 현황 · 최근 7일 열람 <b>${seen7}</b> / 전체 ${rows.length}개 매장${never ? ` · 한 번도 안 연 매장 <b style="color:var(--down)">${never}곳</b>` : ''}</p>
 <div class="wrap"><table class="links"><thead><tr><th>형태</th><th>매장</th><th>담당자</th><th>열람</th><th>링크</th><th></th></tr></thead><tbody>${tr}</tbody></table></div>
 <section><h2>링크가 새어 나갔을 때</h2><p class="muted" style="margin:0 0 10px">아래 버튼을 누르면 지금까지 보낸 링크가 모두 막히고 새 링크가 만들어집니다. 새 링크를 다시 보내야 합니다.</p>

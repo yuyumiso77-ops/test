@@ -1072,6 +1072,18 @@ http.createServer((req, res) => {
   if (pathname === '/upload') return send(res, 200, uploadPage());
   // 현장 목소리 (대시보드용)
   if (pathname === '/api/feedback' && req.method === 'GET') return json(res, 200, { status: FB.STATUS, items: FB.readAll(dataDir) });
+  // 피드백 전체(활성+아카이브) CSV 백업 내보내기 (엑셀에서 열림)
+  if (pathname === '/export/feedback.csv' && req.method === 'GET') {
+    const mgr = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
+    const items = FB.exportAll(dataDir);
+    const q = (v) => { const s = String(v == null ? '' : v).replace(/\r?\n/g, ' '); return /[",]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const kst = (iso) => { try { return new Date(iso).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch { return iso || ''; } };
+    const head = ['등록일시', '질문일', '매장코드', '매장', '담당자', '카테고리', '질문', '답변', '작성자', '상태', '본사답변'];
+    const body = items.map((x) => [kst(x.at), x.qdate || '', x.store_code || '', x.store || '', mgr.get(x.store_code) || '', x.category || '', x.question || '', x.text || x.message || '', x.name || '', FB.STATUS[x.status] || x.status || '', x.reply || ''].map(q).join(',')).join('\n');
+    const csv = '﻿' + head.join(',') + '\n' + body + '\n';
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="fj_feedback_${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)}.csv"` });
+    return res.end(csv);
+  }
   const fu = pathname.match(/^\/api\/feedback\/([a-f0-9]{12})$/);
   if (fu && req.method === 'POST') {
     return FB.readBody(req).then((b) => {
@@ -1192,3 +1204,8 @@ http.createServer((req, res) => {
     res.end(body);
   });
 }).listen(port, '0.0.0.0', () => console.log(`대시보드 실행 중: 포트 ${port}`));
+
+// 피드백 자동 보관: 시작 시 1회 + 하루 1회 (90일 지난 답변을 월별 아카이브로 이동)
+function runArchive() { try { const r = FB.archiveOld(dataDir, 90); if (r.archived) console.log(`피드백 자동 보관: ${r.archived}건 → 아카이브(${(r.months || []).join(', ')}), 활성 ${r.kept}건`); } catch (e) { console.error('피드백 보관 실패:', e.message); } }
+runArchive();
+setInterval(runArchive, 24 * 3600e3);
