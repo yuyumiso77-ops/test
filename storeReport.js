@@ -552,7 +552,7 @@ function questionSec(fb) {
 <div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
   }).join('');
   const theme = (qs.find((x) => x.theme) || {}).theme || '';
-  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${promoBlock(fb, qs[0].qdate)}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
+  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
 }
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -629,6 +629,7 @@ ${targetSec(r)}
 ${benchSec(r)}
 ${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}
 ${questionSec(fb)}
+<section id="promo">${promoBlock(fb, (fb.questions && fb.questions[0] ? fb.questions[0].qdate : r.last))}</section>
 <div class="kpis">
 ${r.ranks.length ? r.ranks[0].by.slice(0, 2).map((b) => `<div class="card"><span class="muted">${esc(b.sn)} 순위</span><span class="v">${b.rank}위 <small style="font-size:14px;font-weight:500">/ ${b.n}개</small></span><span class="s">이번 달 순매출 기준</span></div>`).join('') : ''}
 <div class="card"><span class="muted">순매출</span><span class="v">${esc(won(r.net))}</span><span class="s">작년 같은 기간 ${esc(won(r.lyNet))}</span></div>
