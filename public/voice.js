@@ -92,17 +92,79 @@
     if (f.missN) L.push(`· 미응답: ${f.missN}곳${f.missNames.length ? ` (${f.missNames.join(', ')}${f.missN > f.missNames.length ? ' 등' : ''})` : ''}`);
     L.push('');
     L.push('■ ④ 분석 & 실행 제안');
-    const acts = [];
-    f.themeOut.forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); if (ACTION[key]) acts.push(ACTION[key](t.names.join(', ') + (t.more ? ' 등' : ''))); });
+    const acts = reportActions(d);
+    if (acts.length) acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); else L.push('· (특이 액션 없음)');
+    L.push('', '— FJ 매출 대시보드 · 주말 리포트');
+    return { subject, body: L.join('\n') };
+  }
+  // 분석·실행 제안 (메일·시각 리포트 공용)
+  function reportActions(d) {
+    const acts = [], yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null);
+    d.fb.themeOut.forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); if (ACTION[key]) acts.push(ACTION[key](t.names.join(', ') + (t.more ? ' 등' : ''))); });
     const yTot = yoy(d.totNet, d.totLy);
     if (yTot != null && yTot < 0) acts.push(`주말 백화점 매출 전년比 ${yTot}% — 하락 요인 점검·반등 방안 수립`);
     const drop = d.bottom.filter((s) => { const y = yoy(s.net, s.ly); return y != null && y < -10; }).map((s) => s.name);
     if (drop.length) acts.push(`전년比 하락 매장 집중 점검: ${drop.join(', ')}`);
     if (d.best && d.best.apM.length) acts.push('백화점 베스트 상품 전 매장 전면 진열·재고 확보');
-    if (f.missN) acts.push(`미응답 ${f.missN}곳 응답 독려 (단톡방 리마인드)`);
-    if (acts.length) acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); else L.push('· (특이 액션 없음)');
-    L.push('', '— FJ 매출 대시보드 · 주말 리포트');
-    return { subject, body: L.join('\n') };
+    if (d.fb.missN) acts.push(`미응답 ${d.fb.missN}곳 응답 독려 (단톡방 리마인드)`);
+    return acts;
+  }
+  // 주말 리포트를 시각 대시보드 HTML로 (새 창)
+  function reportHTML(d) {
+    const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (!d || !d.weLabel) return '<!doctype html><meta charset=utf-8><body style="font-family:sans-serif;padding:24px">리포트 데이터가 아직 없습니다. 잠시 후 다시 열어 주세요.</body>';
+    const yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null);
+    const yb = (n, l) => { const y = yoy(n, l); const c = y == null ? 'mut' : y >= 0 ? 'up' : 'down'; return `<b class="${c}">${y == null ? '신규' : (y >= 0 ? '+' : '') + y + '%'}</b>`; };
+    const kpi = `<div class="kpis">
+<div class="card"><span class="lab">주말 매출 (백화점)</span><span class="big">${won(d.totNet)}</span><span class="sub">전년 ${yb(d.totNet, d.totLy)}${d.totLy > 0 ? ` · 작년 ${won(d.totLy)}` : ''}</span></div>
+${d.forecast ? `<div class="card"><span class="lab">이번 달 마감 예상</span><span class="big">${won(d.forecast)}</span><span class="sub">백화점</span></div>` : ''}
+<div class="card"><span class="lab">현장 응답</span><span class="big">${d.fb.answered}/${d.fb.total}</span><span class="sub">${d.fb.qmd ? esc(d.fb.qmd) + ' 마감' : ''}</span></div></div>`;
+    const mgrT = d.byMgr.length ? `<table><thead><tr><th>담당자</th><th class="n">주말 매출</th><th class="n">전년 대비</th></tr></thead><tbody>${d.byMgr.map((m) => `<tr><td>${esc(m.m)}</td><td class="n">${won(m.net)}</td><td class="n">${yb(m.net, m.ly)}</td></tr>`).join('')}</tbody></table>` : '';
+    const retT = d.byRet.length ? `<div class="chips">${d.byRet.map((r) => `<span class="chip">${esc(r.r)} <b>${won(r.net)}</b> <span class="mut">${d.totNet ? Math.round(r.net / d.totNet * 100) : 0}%</span></span>`).join('')}</div>` : '';
+    const stT = (arr, title, cls) => `<div class="half"><h4 class="${cls}">${title}</h4><table><tbody>${arr.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}</td><td class="n">${won(s.net)}</td><td class="n">${yb(s.net, s.ly)}</td></tr>`).join('')}</tbody></table></div>`;
+    const bestT = (title, arr) => `<div class="bcol"><h4>${esc(title)}</h4>${arr && arr.length ? `<table><tbody>${arr.map((p, i) => `<tr><td class="rk">${i + 1}</td><td><div class="pn">${esc(p.name)}</div><div class="pc">${esc(p.code)} · ${p.price ? won(p.price) : '—'}</div></td><td class="n">${won(p.net)}<div class="pq">${p.qty}개</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">데이터 없음</p>'}</div>`;
+    const themeChips = d.fb.themeOut.length ? `<div class="chips">${d.fb.themeOut.map((t) => `<span class="chip">${esc(t.label)} <b>${t.n}곳</b></span>`).join('')}</div>` : '<p class="empty">테마 없음</p>';
+    const byM = {}; d.fb.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s));
+    const fbCards = Object.keys(byM).map((mg) => `<div class="fbg"><div class="fbgh">${esc(mg)}</div>${byM[mg].map((s) => `<div class="fbc"><b>${esc(s.name)}</b> ${esc(s.line)}${s.promo ? ` <span class="pm">🎁 ${esc(s.promo)}</span>` : ''}</div>`).join('')}</div>`).join('') || '<p class="empty">응답 없음</p>';
+    const acts = reportActions(d);
+    const actsH = acts.length ? `<ol class="acts">${acts.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>` : '<p class="empty">특이 액션 없음</p>';
+    const css = `*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#17191c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.5;padding:18px;font-variant-numeric:tabular-nums}
+h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:22px 0 8px;color:#2f5fd0}h4{font-size:13px;margin:0 0 6px}
+.meta{color:#5c6572;font-size:13px;margin-bottom:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:10px}
+.card{background:#fff;border:1px solid #e3e6ea;border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:3px;box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.lab{font-size:12.5px;color:#5c6572}.big{font-size:24px;font-weight:800}.sub{font-size:12px;color:#5c6572}
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff;border:1px solid #e3e6ea;border-radius:12px;overflow:hidden}
+th{text-align:left;font-size:12px;color:#5c6572;padding:7px 10px;border-bottom:1px solid #e3e6ea;background:#f8fafc}
+td{padding:7px 10px;border-bottom:1px solid #eef1f5}tr:last-child td{border-bottom:0}.n{text-align:right}.rk{color:#8a929e;width:26px}
+.up{color:#0f8a52}.down{color:#c8372d}.mut{color:#8a929e;font-weight:400}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:#fff;border:1px solid #e3e6ea;border-radius:999px;padding:5px 12px;font-size:13px}
+.row2{display:flex;gap:14px;flex-wrap:wrap}.half{flex:1;min-width:260px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.bcol h4{color:#2f5fd0}.pn{font-weight:600}.pc{font-size:11px;color:#8a929e}.pq{font-size:11px;color:#8a929e;font-weight:400}
+.fbg{margin-bottom:10px}.fbgh{font-weight:700;font-size:13px;margin-bottom:3px}.fbc{font-size:13px;padding:4px 0;border-bottom:1px dashed #e3e6ea}.pm{color:#2f5fd0;font-size:12px}
+.acts{margin:0;padding-left:1.3em;font-size:13.5px}.acts li{margin:4px 0}
+.empty{color:#8a929e;font-size:13px}
+.foot{margin-top:24px;color:#8a929e;font-size:12px}
+@media print{body{padding:0}.card,table{box-shadow:none}}`;
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FJ 주말 매출 리포트 ${esc(d.weLabel)}</title><style>${css}</style></head><body>
+<h1>FJ 주말 매출 리포트 <span style="font-size:14px;color:#5c6572;font-weight:500">· 백화점</span></h1>
+<div class="meta">${esc(d.weLabel)}</div>
+${kpi}
+<h2>① 주말 매출</h2>
+${mgrT}
+<div style="margin:10px 0">${retT}</div>
+<div class="row2">${stT(d.top, '상위 5 매장', 'up')}${stT(d.bottom, '하위 5 매장', 'down')}</div>
+<h2>② 클래스별 베스트 5 ${d.best ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(${esc(d.best.month)} 누적)</span>` : ''}</h2>
+${d.bestReady && d.best ? `<div class="bgrid">${bestT('어패럴 남', d.best.apM)}${bestT('어패럴 여', d.best.apW)}${bestT('골프화 남', d.best.shM)}${bestT('골프화 여', d.best.shW)}</div>` : '<p class="empty">상품 자료 로딩 중 — 잠시 후 다시 열어 주세요</p>'}
+<h2>③ 현장 피드백 요약 ${d.fb.qmd ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(${esc(d.fb.qmd)} 마감 · 응답 ${d.fb.answered}/${d.fb.total})</span>` : ''}</h2>
+${themeChips}
+<div style="margin-top:10px">${fbCards}</div>
+${d.fb.missN ? `<p class="empty" style="margin-top:8px">미응답 ${d.fb.missN}곳: ${esc(d.fb.missNames.join(', '))}${d.fb.missN > d.fb.missNames.length ? ' 등' : ''}</p>` : ''}
+<h2>④ 분석 & 실행 제안</h2>
+${actsH}
+<div class="foot">FJ 매출 대시보드 · 주말 리포트 · ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 생성</div>
+</body></html>`;
   }
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const short = (n) => (n || '').replace(/백화점|프리미엄|아울렛|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
@@ -364,11 +426,14 @@
     mailWrap.append($('span', 'fd-copylabel', '📧 팀원 메일 공유 (주말 매출 리포트·백화점):'));
     const mailRow = $('div', 'fd-copyrow');
     const mailTo = $('input', 'fd-mailto'); mailTo.type = 'text'; mailTo.placeholder = '받는 사람 메일 (쉼표로 여러 명)';
-    const bOpen = $('button', 'fd-mailbtn', '✉️ 메일 앱 열기'); bOpen.type = 'button';
+    const bView = $('button', 'fd-mailbtn', '📊 리포트 화면으로 보기'); bView.type = 'button';
+    const bOpen = $('button', 'fd-mailbtn ghost', '✉️ 메일 앱 열기'); bOpen.type = 'button';
     const bCopy = $('button', 'fd-mailbtn ghost', '📋 본문 복사'); bCopy.type = 'button';
     const bSend = $('button', 'fd-mailbtn ghost', '📤 자동 발송'); bSend.type = 'button';
     const mailMsg = $('div', 'fd-copymsg');
-    mailRow.append(mailTo, bOpen, bCopy, bSend); mailWrap.append(mailRow, mailMsg);
+    const viewRow = $('div', 'fd-copyrow'); viewRow.append(bView);
+    mailRow.append(mailTo, bOpen, bCopy, bSend); mailWrap.append(viewRow, mailRow, mailMsg);
+    bView.onclick = () => { if (!mailData || !mailData.weLabel) { mailMsg.textContent = '리포트 데이터 준비 중 — 잠시 후 다시'; return; } const w = window.open('', '_blank'); if (!w) { mailMsg.textContent = '팝업이 차단됐어요 — 팝업 허용 후 다시'; return; } w.document.write(reportHTML(mailData)); w.document.close(); };
     bOpen.onclick = () => { const e = buildEmail(); if (!e.subject) return; location.href = `mailto:${encodeURIComponent(mailTo.value.trim())}?subject=${encodeURIComponent(e.subject)}&body=${encodeURIComponent(e.body)}`; };
     bCopy.onclick = () => { const e = buildEmail(); navigator.clipboard.writeText(e.subject + '\n\n' + e.body).then(() => { mailMsg.textContent = '✓ 제목+본문 복사됨 — 메일에 붙여넣기'; setTimeout(() => { mailMsg.textContent = ''; }, 3500); }).catch(() => { mailMsg.textContent = '복사 실패 — 길게 눌러 복사'; }); };
     bSend.onclick = () => { const to = mailTo.value.trim(); if (!to) { mailMsg.textContent = '받는 사람 메일을 입력하세요'; return; } const e = buildEmail(); bSend.disabled = true; mailMsg.textContent = '전송 중…'; fetch('/api/send-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, subject: e.subject, body: e.body }) }).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => { mailMsg.textContent = ok && j.ok ? `✓ 발송 완료 (${j.to || to})` : (j.error || '발송 실패 — 서버 메일 설정이 필요합니다'); }).catch(() => { mailMsg.textContent = '발송 실패'; }).finally(() => { bSend.disabled = false; }); };
