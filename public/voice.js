@@ -113,24 +113,26 @@
       };
       if (d.best) { bestSlide('② 어패럴 베스트 5', d.best.apM, '남성', d.best.apW, '여성'); bestSlide('② 골프화 베스트 5', d.best.shM, '남성', d.best.shW, '여성'); }
       // ③④ 피드백·분석
-      s = p.addSlide(); s.addText('③ 현장 피드백 & ④ 분석·실행 제안', { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
+      s = p.addSlide(); s.addText('③ 현장 피드백 & ④ 종합 의견', { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
       s.addText(`응답 ${d.fb.answered}/${d.fb.total}` + (d.fb.themeOut.length ? '   테마: ' + d.fb.themeOut.map((t) => `${t.label} ${t.n}`).join(' · ') : ''), { x: 0.5, y: 0.95, w: 12, h: 0.5, fontSize: 11, color: MU });
-      const acts = reportActions(d);
-      s.addText(acts.map((a, i) => ({ text: `${i + 1}. ${a}`, options: { breakLine: true } })), { x: 0.5, y: 1.6, w: 12, h: 5, fontSize: 13, color: FG, lineSpacingMultiple: 1.3, valign: 'top' });
+      s.addText('④ 종합 의견', { x: 0.5, y: 1.7, w: 12, h: 0.4, fontSize: 14, bold: true, color: CA });
+      s.addText(reportSummary(d), { x: 0.5, y: 2.1, w: 12.3, h: 4, fontSize: 15, color: FG, lineSpacingMultiple: 1.5, valign: 'top' });
       return p.writeFile({ fileName: `FJ_주말리포트_${d.weLabel.replace(/[^0-9]/g, '').slice(0, 4)}.pptx` });
     }).then(() => { msg.textContent = '✓ PPT 다운로드 완료'; setTimeout(() => { msg.textContent = ''; }, 3500); }).catch((e) => { msg.textContent = 'PPT 생성 실패 — 네트워크/팝업 확인'; console.error('PPT:', e && e.message); }).finally(() => { btn.disabled = false; });
   }
-  // 분석·실행 제안 (시각 리포트·PPT 공용)
-  function reportActions(d) {
-    const acts = [], yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null);
-    d.fb.themeOut.forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); if (ACTION[key]) acts.push(ACTION[key](t.names.join(', ') + (t.more ? ' 등' : ''))); });
-    const yTot = yoy(d.totNet, d.totLy);
-    if (yTot != null && yTot < 0) acts.push(`주말 백화점 매출 전년比 ${yTot}% — 하락 요인 점검·반등 방안 수립`);
-    const drop = d.bottom.filter((s) => { const y = yoy(s.net, s.ly); return y != null && y < -10; }).map((s) => s.name);
-    if (drop.length) acts.push(`전년比 하락 매장 집중 점검: ${drop.join(', ')}`);
-    if (d.best && d.best.apM.length) acts.push('백화점 베스트 상품 전 매장 전면 진열·재고 확보');
-    if (d.fb.missN) acts.push(`미응답 ${d.fb.missN}곳 응답 독려 (단톡방 리마인드)`);
-    return acts;
+  // 종합 의견 (전반적 분위기, 서술형) — 시각 리포트·PPT 공용
+  function reportSummary(d) {
+    const yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null), y = yoy(d.totNet, d.totLy), P = [];
+    if (y == null) P.push(`이번 주말(백화점)은 ${won(d.totNet)}의 매출을 기록했습니다.`);
+    else if (y <= -5) P.push(`이번 주말(백화점)은 ${won(d.totNet)}으로 전년 대비 ${y}%, 다소 아쉬운 흐름이었습니다.`);
+    else if (y >= 5) P.push(`이번 주말(백화점)은 ${won(d.totNet)}으로 전년 대비 +${y}%, 견조한 흐름이었습니다.`);
+    else P.push(`이번 주말(백화점)은 ${won(d.totNet)}으로 전년과 비슷한 수준(${y >= 0 ? '+' : ''}${y}%)이었습니다.`);
+    if (d.top[0]) { const t = d.top[0], ty = yoy(t.net, t.ly); P.push(`가장 좋았던 곳은 ${t.name}(${won(t.net)}${ty != null && ty > 0 ? `, 전년 +${ty}%` : ''})입니다.`); }
+    const worst = d.bottom.find((s) => { const yy = yoy(s.net, s.ly); return yy != null && yy < -10; });
+    if (worst) P.push(`${worst.name} 등 일부 매장은 전년比 부진이 눈에 띄었습니다.`); else P.push('매장 간 편차는 크지 않았습니다.');
+    if (d.fb.themeOut.length) { const t2 = d.fb.themeOut.slice(0, 2).map((t) => t.label.replace(/^[^\s]+\s*/, '')); P.push(`현장에서는 ${t2.join('·')} 관련 언급이 두드러졌습니다.`); }
+    P.push(`현장 응답은 ${d.fb.answered}/${d.fb.total}곳이었습니다.`);
+    return P.join(' ');
   }
   // 주말 리포트를 시각 대시보드 HTML로 (새 창)
   function reportHTML(d) {
@@ -151,8 +153,7 @@ ${d.forecast ? `<div class="card"><span class="lab">이번 달 마감 예상</sp
     const themeChips = d.fb.themeOut.length ? `<div class="chips">${d.fb.themeOut.map((t) => `<span class="chip">${esc(t.label)} <b>${t.n}곳</b></span>`).join('')}</div>` : '<p class="empty">테마 없음</p>';
     const byM = {}; d.fb.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s));
     const fbCards = Object.keys(byM).map((mg) => `<div class="fbg"><div class="fbgh">${esc(mg)}</div>${byM[mg].map((s) => `<div class="fbc"><b>${esc(s.name)}</b> ${esc(s.line)}${s.promo ? ` <span class="pm">🎁 ${esc(s.promo)}</span>` : ''}</div>`).join('')}</div>`).join('') || '<p class="empty">응답 없음</p>';
-    const acts = reportActions(d);
-    const actsH = acts.length ? `<ol class="acts">${acts.map((a) => `<li>${esc(a)}</li>`).join('')}</ol>` : '<p class="empty">특이 액션 없음</p>';
+    const summaryH = `<p class="summary">${esc(reportSummary(d))}</p>`;
     const css = `*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#17191c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.5;padding:18px;font-variant-numeric:tabular-nums}
 h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:22px 0 8px;color:#2f5fd0}h4{font-size:13px;margin:0 0 6px}
 .meta{color:#5c6572;font-size:13px;margin-bottom:6px}
@@ -170,6 +171,7 @@ td{padding:7px 10px;border-bottom:1px solid #eef1f5}tr:last-child td{border-bott
 .pcell{display:flex;align-items:center;gap:9px}.ptx{min-width:0}.pimg{width:40px;height:40px;border-radius:8px;object-fit:cover;background:#eef1f5;border:1px solid #e3e6ea;flex:0 0 auto}.pimg-x{display:inline-block}
 .fbg{margin-bottom:10px}.fbgh{font-weight:700;font-size:13px;margin-bottom:3px}.fbc{font-size:13px;padding:4px 0;border-bottom:1px dashed #e3e6ea}.pm{color:#2f5fd0;font-size:12px}
 .acts{margin:0;padding-left:1.3em;font-size:13.5px}.acts li{margin:4px 0}
+.summary{background:#fff;border:1px solid #e3e6ea;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;color:#17191c;margin:0}
 .empty{color:#8a929e;font-size:13px}
 .foot{margin-top:24px;color:#8a929e;font-size:12px}
 @media print{body{padding:0}.card,table{box-shadow:none}}`;
@@ -187,8 +189,8 @@ ${d.bestReady && d.best ? `<div class="bgrid">${bestT('어패럴 남', d.best.ap
 ${themeChips}
 <div style="margin-top:10px">${fbCards}</div>
 ${d.fb.missN ? `<p class="empty" style="margin-top:8px">미응답 ${d.fb.missN}곳: ${esc(d.fb.missNames.join(', '))}${d.fb.missN > d.fb.missNames.length ? ' 등' : ''}</p>` : ''}
-<h2>④ 분석 & 실행 제안</h2>
-${actsH}
+<h2>④ 종합 의견</h2>
+${summaryH}
 <div class="foot">FJ 매출 대시보드 · 주말 리포트 · ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 생성</div>
 </body></html>`;
   }
