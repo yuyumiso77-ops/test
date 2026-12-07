@@ -24,6 +24,26 @@
     ['🌤️ 날씨', /날씨|추위|추워|더위|더워|한파|기온|한랭|눈|미세먼지/],
     ['⭐ 신상·좋은 반응', /신상|신제품|반응\s*좋|잘\s*나가|잘나가|인기|완판|호응|문의\s*많/],
   ];
+  // 행사 기간 종료 판단: 끝 날짜가 지났으면 종료(상시·해석불가는 진행 중 유지)
+  function promoEndV(period, refISO) {
+    if (!period) return null;
+    const re = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})/g; let m; const toks = [];
+    while ((m = re.exec(period))) toks.push({ mo: +m[1], d: +m[2], end: m.index + m[0].length });
+    if (!toks.length) return null;
+    const last = toks[toks.length - 1], rem = period.slice(last.end);
+    if (/[~\-—]/.test(rem) && /^[\s~\-—]*$/.test(rem)) return null;
+    if (last.mo < 1 || last.mo > 12 || last.d < 1 || last.d > 31) return null;
+    const ref = refISO ? new Date(refISO) : new Date();
+    let end = new Date(Date.UTC(ref.getUTCFullYear(), last.mo - 1, last.d));
+    if (end.getTime() < ref.getTime() - 180 * 864e5) end = new Date(Date.UTC(ref.getUTCFullYear() + 1, last.mo - 1, last.d));
+    return end;
+  }
+  function promoActive(x) {
+    const msg = x.message || x.text || ''; const today = Date.parse(new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10) + 'T00:00:00Z');
+    let seen = false, active = false;
+    msg.split('\n').forEach((ln) => { const t = ln.trim(); if (!t) return; seen = true; const pm = t.match(/·\s*기간\s*([^·]+)/); const e = promoEndV(pm ? pm[1].trim() : '', x.at); if (!e || e.getTime() >= today) active = true; });
+    return seen ? active : true;
+  }
   // 표의 매장 행을 검색어로 필터 (담당자·유통형태 필터는 상단에서 이미 적용)
   function applySearch() {
     if (!box || !box.search) return;
@@ -85,7 +105,7 @@
     const done = (c) => keys.some((k) => k && by.get(c) && by.get(c)[k]) || (by.get(c) && by.get(c).promo);
     const mg = new Map(); names.forEach((_, c) => { const k = mgr.get(c) || '담당 없음', o = mg.get(k) || [0, 0]; o[1]++; if (by.has(c) && done(c)) o[0]++; mg.set(k, o); });
     if (!m && mg.size > 1) ins.push(['담당자별 답변', [...mg].map(([k, [a, n]]) => `${k} ${a}/${n}`).join(' · ')]);
-    const promoOn = uniq(ans.filter((x) => x.qkey === 'promo').map((x) => x.store_code));
+    const promoOn = uniq(ans.filter((x) => x.qkey === 'promo' && promoActive(x)).map((x) => x.store_code));
     if (promoOn.length) ins.push(['행사·프로모션 진행', `${promoOn.length}곳 · ${promoOn.slice(0, 10).map(nm).join(', ')}${promoOn.length > 10 ? ' 등' : ''}`]);
     const kw = (re, ks) => uniq(ans.filter((x) => ks.includes(x.qkey) && re.test(x.text || x.message || '')).map((x) => x.store_code));
     const lack = kw(/결품|품절|사이즈\s*없|재고\s*없|물량\s*부족|없어서/, ['dayLost', 'wkProduct', 'daySales', 'wkSales']);

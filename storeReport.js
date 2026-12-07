@@ -20,6 +20,22 @@ const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 const daysOld = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? Math.round((Date.parse(todayKST() + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5) : null);
 const STALE_DAYS = 2;
 const isStale = (d) => { const n = daysOld(d); return n != null && n >= STALE_DAYS; };
+// 행사 기간에서 종료일 파싱 → 지났으면 종료로 인식 (명확히 끝나는 날짜가 있을 때만)
+const promoEnd = (period, refISO) => {
+  if (!period) return null;
+  const re = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})/g; let m; const toks = [];
+  while ((m = re.exec(period))) toks.push({ mo: +m[1], d: +m[2], end: m.index + m[0].length });
+  if (!toks.length) return null;
+  const last = toks[toks.length - 1], rem = period.slice(last.end);
+  if (/[~\-—]/.test(rem) && /^[\s~\-—]*$/.test(rem)) return null; // 끝 날짜 없이 열린 기간(상시형)은 종료 판단 안 함
+  if (last.mo < 1 || last.mo > 12 || last.d < 1 || last.d > 31) return null;
+  const ref = refISO ? new Date(refISO) : new Date();
+  let end = new Date(Date.UTC(ref.getUTCFullYear(), last.mo - 1, last.d));
+  if (end.getTime() < ref.getTime() - 180 * 864e5) end = new Date(Date.UTC(ref.getUTCFullYear() + 1, last.mo - 1, last.d));
+  return end;
+};
+const promoExpired = (period, refISO) => { const e = promoEnd(period, refISO); return !!e && e.getTime() < Date.parse(todayKST() + 'T00:00:00Z'); };
+const promoLines = (message, refISO) => (message || '').split('\n').map((ln) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); return { text: t, ended: promoExpired(pm ? pm[1].trim() : '', refISO) }; }).filter((x) => x.text);
 const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const cat = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : line === 'J line' || line === 'Socks' ? '어패럴' : '기타');
 const retailer = (s) => {
@@ -298,7 +314,7 @@ tbody tr{transition:background .12s}tbody tr:hover{background:var(--panel-2)}tbo
 tr.me td{font-weight:700;background:var(--accent-soft)}
 .qt{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .qs{display:flex;flex-wrap:wrap;gap:7px}.qs span{display:flex;flex-direction:column;gap:1px;min-width:92px;padding:8px 11px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line)}.qs small{font-size:11px;color:var(--muted)}.qs b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}.qs em{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);align-self:flex-start;padding:1px 6px;border-radius:999px;background:var(--line-soft)}.qs em.up{color:var(--up);background:var(--up-soft)}.qs em.down{color:var(--down);background:var(--down-soft)}
-.qi{font-size:13px;color:var(--muted)}.qp{font-size:13px;color:var(--muted);padding:7px 11px;background:var(--panel-2);border-radius:9px}.qc{border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:11px;display:flex;flex-direction:column;gap:9px;background:var(--panel);transition:border-color .15s,box-shadow .15s}.qc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.qc.done{background:var(--up-soft);border-color:transparent}.qc.done .qq{opacity:.8}.qq{font-weight:600;line-height:1.55}.qq b{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;margin-right:6px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}.qa{color:var(--up);font-size:14px;font-weight:500;white-space:pre-wrap}
+.qi{font-size:13px;color:var(--muted)}.qp{font-size:13px;color:var(--muted);padding:7px 11px;background:var(--panel-2);border-radius:9px}.qc{border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:11px;display:flex;flex-direction:column;gap:9px;background:var(--panel);transition:border-color .15s,box-shadow .15s}.qc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.qc.done{background:var(--up-soft);border-color:transparent}.qc.done .qq{opacity:.8}.qq{font-weight:600;line-height:1.55}.qq b{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;margin-right:6px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}.qa{color:var(--up);font-size:14px;font-weight:500;white-space:pre-wrap}.pv-line{margin:1px 0}.pv-line.ended{color:var(--muted)}.pv-line.ended s{opacity:.75}.pv-tag{font-size:11px;font-weight:700;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:5px;vertical-align:1px}.pv-note{font-size:12px;color:var(--muted);margin-top:7px}.qc.done.allended{background:var(--panel-2);border-color:var(--line)}.qc.done.allended .qt{color:var(--muted)}
 .qtheme{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:2px 0 6px;padding:11px 15px;border-radius:12px;background:linear-gradient(100deg,var(--accent-soft),transparent 85%);border:1px solid var(--accent-soft)}.qdiv{margin:20px 0 2px;padding-top:14px;border-top:1px dashed var(--line);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
 .evrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel-2);transition:border-color .15s,box-shadow .15s}.evhead{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:15px}.evhead input{width:19px;height:19px;accent-color:var(--accent);flex:0 0 auto;cursor:pointer}.evfields{display:none;gap:7px;margin-top:9px}.evrow.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evrow.on .evfields{display:flex;flex-direction:column}.evpair{display:flex;gap:7px;flex-wrap:wrap}.evadd{align-self:flex-start;font:inherit;font-size:13px;color:var(--accent);background:transparent;border:1px dashed var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}.evadd:hover{border-color:var(--accent);background:var(--accent-soft)}.evfields input{flex:1;min-width:150px;font:inherit;font-size:14px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px}.evfields input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evwarn{display:none;color:var(--down);font-size:13px;font-weight:600;margin:2px 0 0}
 .promo-upd{margin-top:10px}.promo-upd>summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--accent);list-style:none;display:inline-block;padding:2px 0}.promo-upd>summary::-webkit-details-marker{display:none}.promo-upd>summary::before{content:"✎ "}.promo-upd[open]>summary{margin-bottom:4px}.promo-upd .qc.promo{margin-top:8px}
@@ -473,7 +489,15 @@ function promoBlock(fb, qdate) {
 <div class="qq" style="font-weight:500">진행 중인 행사·프로모션이 있으면 <b>체크</b>하고 기간·내용을 적어 주세요.</div>${rows}<p class="evwarn">체크한 항목이 없어요. 하나 이상 체크해 주세요.</p><button type="submit">${recent ? '변경 내용 등록' : '행사 등록'}</button></form><script>${PROMO_JS}</script>`;
   if (recent) {
     const when = new Date(last.at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
-    return `<div class="qdiv">행사·프로모션</div><div class="qc done"><div class="qt">진행 중 · ${esc(when)} 등록</div><div class="qa">${esc(last.message || '')}</div></div><details class="promo-upd"><summary>행사가 바뀌었거나 끝났으면 변경하기</summary><p class="muted" style="margin:8px 0 2px">아래에서 다시 체크해 등록하면 최신 내용으로 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
+    const lines = promoLines(last.message, last.at);
+    const allEnded = lines.length > 0 && lines.every((l) => l.ended);
+    const anyEnded = lines.some((l) => l.ended);
+    const qaHtml = lines.length
+      ? lines.map((l) => l.ended ? `<div class="pv-line ended"><s>${esc(l.text)}</s> <span class="pv-tag">종료</span></div>` : `<div class="pv-line">${esc(l.text)}</div>`).join('')
+      : esc(last.message || '');
+    const note = allEnded ? '<div class="pv-note">행사 기간이 모두 지났어요. 새 행사가 있으면 아래에서 변경해 주세요.</div>'
+      : anyEnded ? '<div class="pv-note">기간이 지난 항목은 자동으로 종료 표시됩니다.</div>' : '';
+    return `<div class="qdiv">행사·프로모션</div><div class="qc done${allEnded ? ' allended' : ''}"><div class="qt">${allEnded ? '종료됨' : '진행 중'} · ${esc(when)} 등록</div><div class="qa">${qaHtml}</div>${note}</div><details class="promo-upd"${allEnded ? ' open' : ''}><summary>행사가 바뀌었거나 끝났으면 변경하기</summary><p class="muted" style="margin:8px 0 2px">아래에서 다시 체크해 등록하면 최신 내용으로 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
   }
   return `<div class="qdiv">행사·프로모션 (해당 시에만)</div>${form}`;
 }
