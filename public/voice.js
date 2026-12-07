@@ -47,7 +47,8 @@
     // 클래스별 베스트5 (이번 달 누적 백화점, 품번)
     let best = null; const bestReady = cp && cp.status === 'ok';
     if (bestReady) {
-      const cmonth = cp.data.reduce((a, r) => (r.month > a ? r.month : a), ''), GEN = { Man: '남', Woman: '여' };
+      const nowM = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7); // 당월(KST)
+      const cmonth = cp.data.some((r) => r.month === nowM) ? nowM : cp.data.reduce((a, r) => (r.month > a ? r.month : a), ''), GEN = { Man: '남', Woman: '여' };
       // 품번 → ITEM번호(사진) 매핑
       const im = dd.data('item_map'), imBest = new Map();
       if (im && im.status === 'ok') for (const r of im.data) { const n = +r.net || 0, c = imBest.get(r.product_code); if (!c || n > c.n) imBest.set(r.product_code, { no: r.item_no, n }); }
@@ -107,7 +108,7 @@
       rankTbl(d.bottom, '하위 5 매장', 3.9);
       // 베스트5 (사진) — 어패럴/골프화 각 슬라이드
       const bestSlide = (title, left, leftT, right, rightT) => {
-        const sl = p.addSlide(); sl.addText(title + `  ${d.best ? '(' + d.best.month + ' 누적)' : ''}`, { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
+        const sl = p.addSlide(); sl.addText(title + `  ${d.best ? '(당월 ' + d.best.month + ' 누적)' : ''}`, { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
         const col = (arr, label, x0) => { sl.addText(label, { x: x0, y: 0.95, w: 6, h: 0.3, fontSize: 14, bold: true, color: CA }); (arr || []).slice(0, 5).forEach((pr, i) => { const y = 1.4 + i * 1.1; if (pr.photo) { try { sl.addImage({ path: `${org}/photos/${pr.photo}.jpg`, x: x0, y, w: 0.95, h: 0.95, rounding: true }); } catch (e) {} } else sl.addShape(p.ShapeType.roundRect, { x: x0, y, w: 0.95, h: 0.95, fill: { color: 'EEF1F5' }, line: { color: 'E3E6EA' }, rectRadius: 0.08 }); sl.addText(`${i + 1}. ${pr.name}`, { x: x0 + 1.1, y: y + 0.05, w: 4.4, h: 0.4, fontSize: 12, bold: true, color: FG }); sl.addText(`${pr.code} · ${pr.price ? won(pr.price) : '—'} · ${won(pr.net)} · ${pr.qty}개`, { x: x0 + 1.1, y: y + 0.5, w: 4.4, h: 0.3, fontSize: 10, color: MU }); }); };
         col(left, leftT, 0.5); col(right, rightT, 6.9);
       };
@@ -183,7 +184,7 @@ ${kpi}
 ${mgrT}
 <div style="margin:10px 0">${retT}</div>
 <div class="row2">${stT(d.top, '상위 5 매장', 'up')}${stT(d.bottom, '하위 5 매장', 'down')}</div>
-<h2>② 클래스별 베스트 5 ${d.best ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(${esc(d.best.month)} 누적)</span>` : ''}</h2>
+<h2>② 클래스별 베스트 5 ${d.best ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(당월 ${esc(d.best.month)} 누적)</span>` : ''}</h2>
 ${d.bestReady && d.best ? `<div class="bgrid">${bestT('어패럴 남', d.best.apM)}${bestT('어패럴 여', d.best.apW)}${bestT('골프화 남', d.best.shM)}${bestT('골프화 여', d.best.shW)}</div>` : '<p class="empty">상품 자료 로딩 중 — 잠시 후 다시 열어 주세요</p>'}
 <h2>③ 현장 피드백 요약 ${d.fb.qmd ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(${esc(d.fb.qmd)} 마감 · 응답 ${d.fb.answered}/${d.fb.total})</span>` : ''}</h2>
 ${themeChips}
