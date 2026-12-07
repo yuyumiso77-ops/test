@@ -1017,7 +1017,7 @@ http.createServer((req, res) => {
     });
   }
   // 매장 공유 링크: /s/<매장코드>/<서명> — 비밀번호 없이 그 매장 자료만
-  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback|\/stock)?$/);
+  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback|\/stock|\/display)?$/);
   if (sm) {
     const h = { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
     if (!SR.verify(SR.getSecret(dataDir), sm[1], sm[2])) return send(res, 404, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">링크가 맞지 않거나 만료되었습니다. 담당자에게 새 링크를 받아 주세요.</p>', h);
@@ -1028,6 +1028,20 @@ http.createServer((req, res) => {
       const st = WH.search(wh.rows, { q, l1, limit: 80, master: mst.idx });
       if (query.get('j')) return json(res, 200, { html: SR.stockResults(st), asof: wh.asof });
       return send(res, 200, SR.stockPage(base, { st, q, l1, asof: wh.asof, hasData: wh.rows.length > 0 }), { ...h, 'Cache-Control': 'no-store' });
+    }
+    if (sm[3] === '/display') {
+      const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+      if (req.method === 'POST') {
+        return FB.readBody(req, 262144).then((b) => {
+          let d; try { d = JSON.parse(b); } catch { d = null; }
+          if (!d) return json(res, 400, { ok: false });
+          const out = SR.saveDisplay(dataDir, sm[1], d);
+          return json(res, 200, { ok: true, n: out.n, updated: out.updated });
+        }).catch(() => json(res, 400, { ok: false }));
+      }
+      const prods = SR.productMap(loadCsv, listPhotos()), disp = SR.loadDisplay(dataDir, sm[1]);
+      recordVisit(sm[1]);
+      return send(res, 200, SR.displayPage(base, { code: sm[1], store: name, products: prods, displayed: disp.codes, asof: disp.updated }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3]) {
       if (req.method !== 'POST') { res.writeHead(303, { Location: base }); return res.end(); }
@@ -1050,7 +1064,8 @@ http.createServer((req, res) => {
       const peers = qs.length ? all.filter((x) => x.store_code !== sm[1] && x.qdate === qs[0].qdate && typeOf.get(x.store_code) === myType) : [];
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '' };
+      const disp = SR.loadDisplay(dataDir, sm[1]);
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length };
       recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
