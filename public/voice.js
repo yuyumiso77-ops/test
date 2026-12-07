@@ -3,13 +3,37 @@
 // 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
 (() => {
   let items = [], mgr = new Map(), box, tbObs, selectedDate = '', mailData = null;
-  // 팀원 공유 메일(요약) 작성
+  // 테마 → 실행 제안 매핑 (피드백 분석)
+  const ACTION = {
+    '재고·결품': (n) => `결품 품번·컬러·사이즈 물류 확인 후 보충/대체 안내 (${n})`,
+    '경쟁사': (n) => `비교된 경쟁 브랜드·조건 파악, 가격/프로모션 대응 검토 (${n})`,
+    '신상·좋은 반응': (n) => `호응 좋은 상품 전 매장 전면 진열·확산 (${n})`,
+    '할인·프로모션': (n) => `진행 행사 효과 점검, 종료/연장 판단 (${n})`,
+    '온라인': (n) => `온라인 전환 고객 대응·옴니 연계 점검 (${n})`,
+    '고객·방문': (n) => `객수 변화 원인 점검·집객 방안 검토 (${n})`,
+    '날씨': (n) => `날씨 영향 반영해 전면 상품 조정 (${n})`,
+  };
+  // 팀원 공유 메일 작성 (요약 + 매장별 피드백 정리 + 분석·제안)
   function buildEmail() {
     const d = mailData; if (!d) return { subject: '', body: '' };
-    const subject = `[FJ 현장 점검] ${d.md} 마감 요약 (응답 ${d.answered}/${d.total})`;
+    const subject = `[FJ 현장 점검] ${d.md} 마감 (응답 ${d.answered}/${d.total})`;
     const L = [`FJ 현장 점검 · ${d.md} 마감 · ${d.theme}`, `응답: ${d.answered}/${d.total}개 매장`, ''];
-    if (d.ins.length) { L.push('[요약]'); d.ins.forEach(([h, t]) => L.push(`· ${h}: ${t}`)); L.push(''); }
-    if (d.themeOut.length) { L.push('[테마별]'); d.themeOut.forEach((t) => L.push(`· ${t.label} ${t.n}곳 — ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); L.push(''); }
+    if (d.ins.length) { L.push('■ 요약'); d.ins.forEach(([h, t]) => L.push(`· ${h}: ${t}`)); L.push(''); }
+    if (d.themeOut.length) { L.push('■ 테마별'); d.themeOut.forEach((t) => L.push(`· ${t.label} ${t.n}곳 — ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); L.push(''); }
+    if (d.stores && d.stores.length) {
+      L.push('■ 매장별 피드백'); const byMgr = {};
+      d.stores.forEach((s) => { (byMgr[s.mgr] = byMgr[s.mgr] || []).push(s); });
+      Object.keys(byMgr).forEach((mg) => {
+        L.push(`[${mg}]`);
+        byMgr[mg].forEach((s) => { const y = s.ly > 0 ? Math.round((s.net / s.ly - 1) * 100) : null; L.push(`· ${s.name} (${won(s.net)}${y != null ? `, 전년 ${y >= 0 ? '+' : ''}${y}%` : ''})`); s.a.forEach((x) => L.push(`   - ${x.label}: ${x.text}`)); if (s.promo) L.push(`   - 🎁 행사: ${s.promo.replace(/\n/g, ' / ')}`); });
+      });
+      L.push('');
+    }
+    const acts = [];
+    (d.themeOut || []).forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); const f = ACTION[key]; if (f) acts.push(f(t.names.join(', ') + (t.more ? ' 등' : ''))); });
+    const miss = (d.ins || []).find(([h]) => h === '아직 안 한 매장');
+    if (miss) acts.push(`미응답 매장 금일 중 응답 독려 (단톡방 리마인드) — ${miss[1]}`);
+    if (acts.length) { L.push('■ 분석 & 실행 제안'); acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); L.push(''); }
     L.push('— FJ 매출 대시보드 · 현장 목소리');
     return { subject, body: L.join('\n') };
   }
@@ -152,7 +176,7 @@
     box.themeWrap.hidden = !themeOut.length;
     if (box.themeLabel) box.themeLabel.textContent = `🗂️ ${qd === latest ? '오늘' : md} 피드백 요약 (테마별)`;
     // 팀원 메일 공유용 요약 데이터
-    mailData = { md, theme, answered, total: names.size, ins: ins.slice(), themeOut: themeOut.map((t) => ({ label: t.label, n: t.n, names: t.names, more: t.more })) };
+    mailData = { md, theme, answered, total: names.size, ins: ins.slice(), themeOut: themeOut.map((t) => ({ label: t.label, n: t.n, names: t.names, more: t.more })), stores: [] };
     if (box.mailWrap) box.mailWrap.hidden = !names.size;
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
@@ -202,6 +226,12 @@
       tb.append(tr);
     });
     applySearch();
+    // 메일용: 답변한 매장별 피드백 정리 (담당자·매장·답변·행사)
+    if (mailData) mailData.stores = rows.filter((r) => done(r.code)).map((r) => ({
+      mgr: r.m || '미지정', name: short(r.name), net: r.net, ly: r.ly,
+      a: keys.map((k) => (k ? { label: (QLABEL[k] || '').replace(/^[①②]\s*/, ''), text: txt(r.a, k) } : null)).filter((x) => x && x.text),
+      promo: r.a.promo ? (r.a.promo.message || r.a.promo.text || '') : '',
+    }));
 
     // 답변 남기기 (선택): 최근 답변 30건
     const recent = items.filter((x) => names.has(x.store_code)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
