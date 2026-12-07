@@ -35,7 +35,18 @@ const promoEnd = (period, refISO) => {
   return end;
 };
 const promoExpired = (period, refISO) => { const e = promoEnd(period, refISO); return !!e && e.getTime() < Date.parse(todayKST() + 'T00:00:00Z'); };
-const promoLines = (message, refISO) => (message || '').split('\n').map((ln) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); return { text: t, ended: promoExpired(pm ? pm[1].trim() : '', refISO) }; }).filter((x) => x.text);
+// 행사 기간의 시작일(첫 날짜) → 날짜순 정렬 키
+const promoStart = (period, refISO) => {
+  const m = (period || '').match(/(\d{1,2})\s*[\/.월]\s*(\d{1,2})/);
+  if (!m) return null; const mo = +m[1], d = +m[2];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const ref = refISO ? new Date(refISO) : new Date();
+  let dt = new Date(Date.UTC(ref.getUTCFullYear(), mo - 1, d));
+  if (dt.getTime() < ref.getTime() - 180 * 864e5) dt = new Date(Date.UTC(ref.getUTCFullYear() + 1, mo - 1, d));
+  return dt;
+};
+const promoStartMs = (period, refISO) => { const s = promoStart(period, refISO); return s ? s.getTime() : Infinity; };
+const promoLines = (message, refISO) => (message || '').split('\n').map((ln, i) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); const period = pm ? pm[1].trim() : ''; return { text: t, ended: promoExpired(period, refISO), key: promoStartMs(period, refISO), i }; }).filter((x) => x.text).sort((a, b) => a.key - b.key || a.i - b.i);
 const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const cat = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : line === 'J line' || line === 'Socks' ? '어패럴' : '기타');
 const retailer = (s) => {
@@ -481,7 +492,7 @@ function convTrend(fb) {
 const CONVP = { '구매율 80% 이상': 85, '구매율 약 50%': 50, '구매율 약 33%': 33, '구매율 25% 이하': 20 };
 const PROMO_EVENTS = [['상품권 증정', '30·60·90만원 구간별 10%'], ['사은품 증정', '100만원 이상 구매 시 토트백 증정'], ['고객초대 이벤트', '우수고객 초청 원포인트 레슨'], ['카드 할인·프로모션', '롯데카드 5% 청구할인'], ['이월행사', '전시·이월상품 30% 할인'], ['기타 프로모션', '임직원 할인 10%']];
 // 등록된 행사 메시지(멀티라인)를 폼 상태(항목별 기간·내용 목록)로 되돌림 — 수정하기에서 미리 채우기용
-const parsePromo = (message) => {
+const parsePromo = (message, refISO) => {
   const map = new Map();
   (message || '').split('\n').forEach((ln) => {
     const t = ln.trim(); if (!t) return;
@@ -493,6 +504,7 @@ const parsePromo = (message) => {
     if (!map.has(label)) map.set(label, []);
     map.get(label).push({ period, content });
   });
+  for (const v of map.values()) v.sort((a, b) => promoStartMs(a.period, refISO) - promoStartMs(b.period, refISO)); // 항목 내 일정 날짜순
   return map;
 };
 const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;function newpair(r){var p=r.querySelector('.evpair');var c=p.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value='';});return c;}f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();var add=r.querySelector('.evadd');if(add)add.addEventListener('click',function(){add.parentNode.insertBefore(newpair(r),add);var ins=add.previousSibling.querySelector('.evp');if(ins)ins.focus();});});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var got=false;r.querySelectorAll('.evpair').forEach(function(pr){var p=(pr.querySelector('.evp').value||'').trim();var d=(pr.querySelector('.evd').value||'').trim();if(!p&&!d)return;var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);got=true;});if(!got)o.push(t);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');});})();";
@@ -500,7 +512,7 @@ const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)r
 function promoBlock(fb, qdate) {
   const last = (fb.list || []).filter((x) => x.qkey === 'promo' && x.qdate).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
   const recent = last && (new Date(qdate) - new Date(last.qdate)) / 864e5 <= 30; // 최근 30일 내 공유면 유지
-  const pf = recent ? parsePromo(last.message) : null; // 수정하기: 등록된 행사 미리 채우기
+  const pf = recent ? parsePromo(last.message, last.at) : null; // 수정하기: 등록된 행사 미리 채우기(날짜순)
   const rows = PROMO_EVENTS.map(([l, ex]) => {
     const entries = (pf && pf.get(l)) || [];
     const pairs = (entries.length ? entries : [{ period: '', content: '' }]).map((en) =>
