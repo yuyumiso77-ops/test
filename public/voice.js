@@ -13,28 +13,95 @@
     '고객·방문': (n) => `객수 변화 원인 점검·집객 방안 검토 (${n})`,
     '날씨': (n) => `날씨 영향 반영해 전면 상품 조정 (${n})`,
   };
-  // 팀원 공유 메일 작성 (요약 + 매장별 피드백 정리 + 분석·제안)
-  function buildEmail() {
-    const d = mailData; if (!d) return { subject: '', body: '' };
-    const subject = `[FJ 현장 점검] ${d.md} 마감 (응답 ${d.answered}/${d.total})`;
-    const L = [`FJ 현장 점검 · ${d.md} 마감 · ${d.theme}`, `응답: ${d.answered}/${d.total}개 매장`, ''];
-    if (d.ins.length) { L.push('■ 요약'); d.ins.forEach(([h, t]) => L.push(`· ${h}: ${t}`)); L.push(''); }
-    if (d.themeOut.length) { L.push('■ 테마별'); d.themeOut.forEach((t) => L.push(`· ${t.label} ${t.n}곳 — ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); L.push(''); }
-    if (d.stores && d.stores.length) {
-      L.push('■ 매장별 피드백'); const byMgr = {};
-      d.stores.forEach((s) => { (byMgr[s.mgr] = byMgr[s.mgr] || []).push(s); });
-      Object.keys(byMgr).forEach((mg) => {
-        L.push(`[${mg}]`);
-        byMgr[mg].forEach((s) => { const y = s.ly > 0 ? Math.round((s.net / s.ly - 1) * 100) : null; L.push(`· ${s.name} (${won(s.net)}${y != null ? `, 전년 ${y >= 0 ? '+' : ''}${y}%` : ''})`); s.a.forEach((x) => L.push(`   - ${x.label}: ${x.text}`)); if (s.promo) L.push(`   - 🎁 행사: ${s.promo.replace(/\n/g, ' / ')}`); });
-      });
-      L.push('');
+  // 주말 매출 리포트 데이터 계산 (백화점 전체 기준, 대시보드 필터와 무관)
+  function computeReport() {
+    const dd = window.dash; if (!dd) return null;
+    const sd = dd.data('store_daily'); if (!sd || sd.status !== 'ok' || !sd.data.length) return null;
+    const lyd = dd.data('ly_store_daily'), cp = dd.data('cat_product'); // cat_product 로드 트리거
+    const info = new Map(); sd.data.forEach((r) => info.set(r.store_code, { type: r.type, store: r.store }));
+    const deptCodes = new Set([...info.keys()].filter((c) => (info.get(c) || {}).type === '백화점'));
+    if (!deptCodes.size) return null;
+    const dates = [...new Set(sd.data.map((r) => r.date))].sort(), last = dates[dates.length - 1];
+    const dow = (d) => new Date(d + 'T00:00:00Z').getUTCDay();
+    let sun = last; for (let i = 0; i < 7 && dow(sun) !== 0; i++) sun = shift(sun, -1);
+    const sat = shift(sun, -1), weSet = new Set([sat, sun]);
+    const lyWe = new Set([shift(sat, -364), shift(sun, -364)]);
+    const md2 = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+    const netBy = new Map(), lyBy = new Map();
+    sd.data.forEach((r) => { if (deptCodes.has(r.store_code) && weSet.has(r.date)) netBy.set(r.store_code, (netBy.get(r.store_code) || 0) + (+r.net || 0)); });
+    if (lyd && lyd.status === 'ok') lyd.data.forEach((r) => { if (deptCodes.has(r.store_code) && lyWe.has(r.date)) lyBy.set(r.store_code, (lyBy.get(r.store_code) || 0) + (+r.net || 0)); });
+    const sum = (m) => [...m.values()].reduce((a, b) => a + b, 0), totNet = sum(netBy), totLy = sum(lyBy);
+    const mgMap = new Map();
+    for (const c of deptCodes) { const m = mgr.get(c) || '미지정', o = mgMap.get(m) || { net: 0, ly: 0 }; o.net += netBy.get(c) || 0; o.ly += lyBy.get(c) || 0; mgMap.set(m, o); }
+    const byMgr = [...mgMap].map(([m, o]) => ({ m, ...o })).filter((x) => x.net || x.ly).sort((a, b) => b.net - a.net);
+    const retOf = (s) => { const n = s || ''; for (const r of ['롯데', '현대', '신세계', '갤러리아', 'AK']) if (n.includes(r)) return r; return '기타'; };
+    const rMap = new Map();
+    for (const c of deptCodes) { const r = retOf((info.get(c) || {}).store), o = rMap.get(r) || { net: 0 }; o.net += netBy.get(c) || 0; rMap.set(r, o); }
+    const byRet = [...rMap].map(([r, o]) => ({ r, net: o.net })).filter((x) => x.net).sort((a, b) => b.net - a.net);
+    const stRows = [...deptCodes].map((c) => ({ name: short((info.get(c) || {}).store), net: netBy.get(c) || 0, ly: lyBy.get(c) || 0 })).filter((x) => x.net > 0).sort((a, b) => b.net - a.net);
+    const top = stRows.slice(0, 5), bottom = stRows.slice(-5).reverse();
+    const curM = last.slice(0, 7); let mtd = 0; const mdays = new Set();
+    sd.data.forEach((r) => { if (deptCodes.has(r.store_code) && r.date.slice(0, 7) === curM) { mtd += +r.net || 0; mdays.add(r.date); } });
+    const dim = new Date(Date.UTC(+curM.slice(0, 4), +curM.slice(5, 7), 0)).getUTCDate();
+    const forecast = mdays.size ? mtd / mdays.size * dim : null;
+    // 클래스별 베스트5 (이번 달 누적 백화점, 품번)
+    let best = null; const bestReady = cp && cp.status === 'ok';
+    if (bestReady) {
+      const cmonth = cp.data.reduce((a, r) => (r.month > a ? r.month : a), ''), GEN = { Man: '남', Woman: '여' };
+      const grp = (cat, g) => { const agg = new Map(); for (const r of cp.data) { if (r.type !== '백화점' || r.month !== cmonth || r.cat !== cat || (GEN[r.gender] || '') !== g) continue; const o = agg.get(r.product_code) || { name: r.product_name, code: r.product_code, net: 0, qty: 0 }; o.net += +r.net || 0; o.qty += +r.qty || 0; agg.set(r.product_code, o); } return [...agg.values()].filter((x) => x.net > 0).sort((a, b) => b.net - a.net).slice(0, 5).map((x) => ({ ...x, price: x.qty > 0 ? x.net / x.qty : null })); };
+      best = { month: cmonth, apM: grp('어패럴', '남'), apW: grp('어패럴', '여'), shM: grp('골프화', '남'), shW: grp('골프화', '여') };
     }
+    // 현장 피드백 (백화점 매장, 최근 질문일)
+    const fbItems = items.filter((x) => deptCodes.has(x.store_code) && x.qdate);
+    const qd = fbItems.length ? fbItems.reduce((a, x) => (x.qdate > a ? x.qdate : a), '') : '';
+    const wd = qd ? new Date(shift(qd, 1) + 'T00:00:00Z').getUTCDay() : 1, keys = SET[wd] || ['daySales', null];
+    const ans = items.filter((x) => x.qdate === qd && deptCodes.has(x.store_code));
+    const byStore = new Map(); ans.forEach((x) => { const o = byStore.get(x.store_code) || {}; o[x.qkey] = x; byStore.set(x.store_code, o); });
+    const uniq = (a) => [...new Set(a)], nm = (c) => short((info.get(c) || {}).store || c);
+    const answeredC = [...byStore.keys()].filter((c) => keys.some((k) => k && byStore.get(c)[k]) || byStore.get(c).promo);
+    const narr = ans.filter((x) => x.qkey !== 'promo');
+    const themeOut = THEMES.map(([label, re]) => { const stores = uniq(narr.filter((x) => re.test(x.text || x.message || '')).map((x) => x.store_code)); return stores.length ? { label, n: stores.length, names: stores.slice(0, 8).map(nm), more: stores.length > 8 } : null; }).filter(Boolean).sort((a, b) => b.n - a.n);
+    const fbStores = answeredC.map((c) => { const a = byStore.get(c), parts = keys.filter(Boolean).map((k) => (a[k] ? (a[k].text || a[k].message || '') : '')).filter(Boolean), promo = a.promo ? (a.promo.message || a.promo.text || '') : ''; return { mgr: mgr.get(c) || '미지정', name: nm(c), line: clip(parts.join(' / '), 80), promo: clip(promo, 50) }; });
+    const miss = [...deptCodes].filter((c) => !answeredC.includes(c));
+    return { weLabel: `${md2(sat)}(토)~${md2(sun)}(일)`, totNet, totLy, byMgr, byRet, top, bottom, forecast, best, bestReady,
+      fb: { qmd: qd ? md2(qd) : '', answered: answeredC.length, total: deptCodes.size, themeOut, fbStores, missN: miss.length, missNames: miss.slice(0, 12).map(nm) } };
+  }
+  // 주말 매출 리포트 메일 작성 (백화점)
+  function buildEmail() {
+    const d = mailData; if (!d || !d.weLabel) return { subject: '', body: '' };
+    const subject = `[FJ 주말 매출 리포트] ${d.weLabel} · 백화점`;
+    const yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null), yStr = (n, l) => { const y = yoy(n, l); return y == null ? '신규' : `${y >= 0 ? '+' : ''}${y}%`; };
+    const L = [];
+    L.push('■ ① 주말 매출 (백화점)');
+    L.push(`· 전체: ${won(d.totNet)} (전년 ${yStr(d.totNet, d.totLy)}${d.totLy > 0 ? `, 작년 ${won(d.totLy)}` : ''})`);
+    if (d.forecast) L.push(`· 이번 달 마감 예상: ${won(d.forecast)}`);
+    if (d.byMgr.length) { L.push('· 담당자별:'); d.byMgr.forEach((m) => L.push(`   - ${m.m}: ${won(m.net)} (전년 ${yStr(m.net, m.ly)})`)); }
+    if (d.byRet.length) L.push(`· 유통사별: ${d.byRet.map((r) => `${r.r} ${won(r.net)}(${d.totNet ? Math.round(r.net / d.totNet * 100) : 0}%)`).join(' · ')}`);
+    L.push('· 상위 5 매장:'); d.top.forEach((s, i) => L.push(`   ${i + 1}. ${s.name} ${won(s.net)} (전년 ${yStr(s.net, s.ly)})`));
+    L.push('· 하위 5 매장:'); d.bottom.forEach((s, i) => L.push(`   ${i + 1}. ${s.name} ${won(s.net)} (전년 ${yStr(s.net, s.ly)})`));
+    L.push('');
+    L.push(`■ ② 클래스별 베스트 5 ${d.best ? `(${d.best.month} 누적·백화점)` : '(백화점)'}`);
+    if (!d.bestReady) L.push('· 상품 자료 로딩 중 — 잠시 후 다시 눌러 주세요');
+    else { const blk = (t, arr) => { L.push(`[${t}]`); if (!arr.length) return L.push('   (데이터 없음)'); arr.forEach((p, i) => L.push(`   ${i + 1}. ${p.name} (${p.code}) · ${p.price ? won(p.price) : '—'} · ${won(p.net)}${p.qty ? ` · ${p.qty}개` : ''}`)); };
+      blk('어패럴 남', d.best.apM); blk('어패럴 여', d.best.apW); blk('골프화 남', d.best.shM); blk('골프화 여', d.best.shW); }
+    L.push('');
+    const f = d.fb;
+    L.push(`■ ③ 현장 피드백 요약 ${f.qmd ? `(${f.qmd} 마감)` : ''} — 응답 ${f.answered}/${f.total}`);
+    if (f.themeOut.length) { L.push('· 테마별:'); f.themeOut.forEach((t) => L.push(`   - ${t.label} ${t.n}곳: ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); }
+    if (f.fbStores.length) { L.push('· 매장별(핵심):'); const byM = {}; f.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s)); Object.keys(byM).forEach((mg) => { L.push(`  [${mg}]`); byM[mg].forEach((s) => L.push(`   - ${s.name}: ${s.line}${s.promo ? ` / 🎁 ${s.promo}` : ''}`)); }); }
+    if (f.missN) L.push(`· 미응답: ${f.missN}곳${f.missNames.length ? ` (${f.missNames.join(', ')}${f.missN > f.missNames.length ? ' 등' : ''})` : ''}`);
+    L.push('');
+    L.push('■ ④ 분석 & 실행 제안');
     const acts = [];
-    (d.themeOut || []).forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); const f = ACTION[key]; if (f) acts.push(f(t.names.join(', ') + (t.more ? ' 등' : ''))); });
-    const miss = (d.ins || []).find(([h]) => h === '아직 안 한 매장');
-    if (miss) acts.push(`미응답 매장 금일 중 응답 독려 (단톡방 리마인드) — ${miss[1]}`);
-    if (acts.length) { L.push('■ 분석 & 실행 제안'); acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); L.push(''); }
-    L.push('— FJ 매출 대시보드 · 현장 목소리');
+    f.themeOut.forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); if (ACTION[key]) acts.push(ACTION[key](t.names.join(', ') + (t.more ? ' 등' : ''))); });
+    const yTot = yoy(d.totNet, d.totLy);
+    if (yTot != null && yTot < 0) acts.push(`주말 백화점 매출 전년比 ${yTot}% — 하락 요인 점검·반등 방안 수립`);
+    const drop = d.bottom.filter((s) => { const y = yoy(s.net, s.ly); return y != null && y < -10; }).map((s) => s.name);
+    if (drop.length) acts.push(`전년比 하락 매장 집중 점검: ${drop.join(', ')}`);
+    if (d.best && d.best.apM.length) acts.push('백화점 베스트 상품 전 매장 전면 진열·재고 확보');
+    if (f.missN) acts.push(`미응답 ${f.missN}곳 응답 독려 (단톡방 리마인드)`);
+    if (acts.length) acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); else L.push('· (특이 액션 없음)');
+    L.push('', '— FJ 매출 대시보드 · 주말 리포트');
     return { subject, body: L.join('\n') };
   }
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
@@ -175,9 +242,9 @@
     }));
     box.themeWrap.hidden = !themeOut.length;
     if (box.themeLabel) box.themeLabel.textContent = `🗂️ ${qd === latest ? '오늘' : md} 피드백 요약 (테마별)`;
-    // 팀원 메일 공유용 요약 데이터
-    mailData = { md, theme, answered, total: names.size, ins: ins.slice(), themeOut: themeOut.map((t) => ({ label: t.label, n: t.n, names: t.names, more: t.more })), stores: [] };
-    if (box.mailWrap) box.mailWrap.hidden = !names.size;
+    // 팀원 공유용 주말 매출 리포트(백화점) 계산 — cat_product 로드되면 onData로 재계산됨
+    mailData = computeReport();
+    if (box.mailWrap) box.mailWrap.hidden = !(mailData && mailData.weLabel);
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
@@ -226,12 +293,6 @@
       tb.append(tr);
     });
     applySearch();
-    // 메일용: 답변한 매장별 피드백 정리 (담당자·매장·답변·행사)
-    if (mailData) mailData.stores = rows.filter((r) => done(r.code)).map((r) => ({
-      mgr: r.m || '미지정', name: short(r.name), net: r.net, ly: r.ly,
-      a: keys.map((k) => (k ? { label: (QLABEL[k] || '').replace(/^[①②]\s*/, ''), text: txt(r.a, k) } : null)).filter((x) => x && x.text),
-      promo: r.a.promo ? (r.a.promo.message || r.a.promo.text || '') : '',
-    }));
 
     // 답변 남기기 (선택): 최근 답변 30건
     const recent = items.filter((x) => names.has(x.store_code)).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
@@ -300,7 +361,7 @@
     copyWrap.append(copyRow, copyMsg);
     // 팀원 메일 공유
     const mailWrap = $('div', 'fd-mailwrap'); mailWrap.hidden = true;
-    mailWrap.append($('span', 'fd-copylabel', '📧 팀원 메일 공유 (요약):'));
+    mailWrap.append($('span', 'fd-copylabel', '📧 팀원 메일 공유 (주말 매출 리포트·백화점):'));
     const mailRow = $('div', 'fd-copyrow');
     const mailTo = $('input', 'fd-mailto'); mailTo.type = 'text'; mailTo.placeholder = '받는 사람 메일 (쉼표로 여러 명)';
     const bOpen = $('button', 'fd-mailbtn', '✉️ 메일 앱 열기'); bOpen.type = 'button';
