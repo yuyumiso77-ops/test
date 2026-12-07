@@ -2,7 +2,7 @@
 // '부진 매장 · 현장 점검' 탭에, 마지막 질문일 기준으로 매장이 남긴 서술형 답변(Q1 매출·Q2 현장 + 행사·프로모션)을 모아 보여 줍니다.
 // 하나하나 처리할 필요는 없고, 답변이 필요하면 아래 '매장별 답변'에서 남길 수 있습니다.
 (() => {
-  let items = [], mgr = new Map(), box, tbObs, selectedDate = '', mailData = null;
+  let items = [], mgr = new Map(), box, tbObs, selectedDate = '', mailData = null, photoSet = new Set();
   // 테마 → 실행 제안 매핑 (피드백 분석)
   const ACTION = {
     '재고·결품': (n) => `결품 품번·컬러·사이즈 물류 확인 후 보충/대체 안내 (${n})`,
@@ -48,7 +48,11 @@
     let best = null; const bestReady = cp && cp.status === 'ok';
     if (bestReady) {
       const cmonth = cp.data.reduce((a, r) => (r.month > a ? r.month : a), ''), GEN = { Man: '남', Woman: '여' };
-      const grp = (cat, g) => { const agg = new Map(); for (const r of cp.data) { if (r.type !== '백화점' || r.month !== cmonth || r.cat !== cat || (GEN[r.gender] || '') !== g) continue; const o = agg.get(r.product_code) || { name: r.product_name, code: r.product_code, net: 0, qty: 0 }; o.net += +r.net || 0; o.qty += +r.qty || 0; agg.set(r.product_code, o); } return [...agg.values()].filter((x) => x.net > 0).sort((a, b) => b.net - a.net).slice(0, 5).map((x) => ({ ...x, price: x.qty > 0 ? x.net / x.qty : null })); };
+      // 품번 → ITEM번호(사진) 매핑
+      const im = dd.data('item_map'), imBest = new Map();
+      if (im && im.status === 'ok') for (const r of im.data) { const n = +r.net || 0, c = imBest.get(r.product_code); if (!c || n > c.n) imBest.set(r.product_code, { no: r.item_no, n }); }
+      const photoNo = (code) => { let no = (imBest.get(code) || {}).no; if (!no && /^\d{5}$/.test(code)) no = code; no = (no || '').toUpperCase(); return no && photoSet.has(no) ? no : ''; };
+      const grp = (cat, g) => { const agg = new Map(); for (const r of cp.data) { if (r.type !== '백화점' || r.month !== cmonth || r.cat !== cat || (GEN[r.gender] || '') !== g) continue; const o = agg.get(r.product_code) || { name: r.product_name, code: r.product_code, net: 0, qty: 0 }; o.net += +r.net || 0; o.qty += +r.qty || 0; agg.set(r.product_code, o); } return [...agg.values()].filter((x) => x.net > 0).sort((a, b) => b.net - a.net).slice(0, 5).map((x) => ({ ...x, price: x.qty > 0 ? x.net / x.qty : null, photo: photoNo(x.code) })); };
       best = { month: cmonth, apM: grp('어패럴', '남'), apW: grp('어패럴', '여'), shM: grp('골프화', '남'), shW: grp('골프화', '여') };
     }
     // 현장 피드백 (백화점 매장, 최근 질문일)
@@ -66,38 +70,57 @@
     return { weLabel: `${md2(sat)}(토)~${md2(sun)}(일)`, totNet, totLy, byMgr, byRet, top, bottom, forecast, best, bestReady,
       fb: { qmd: qd ? md2(qd) : '', answered: answeredC.length, total: deptCodes.size, themeOut, fbStores, missN: miss.length, missNames: miss.slice(0, 12).map(nm) } };
   }
-  // 주말 매출 리포트 메일 작성 (백화점)
-  function buildEmail() {
-    const d = mailData; if (!d || !d.weLabel) return { subject: '', body: '' };
-    const subject = `[FJ 주말 매출 리포트] ${d.weLabel} · 백화점`;
-    const yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null), yStr = (n, l) => { const y = yoy(n, l); return y == null ? '신규' : `${y >= 0 ? '+' : ''}${y}%`; };
-    const L = [];
-    L.push('■ ① 주말 매출 (백화점)');
-    L.push(`· 전체: ${won(d.totNet)} (전년 ${yStr(d.totNet, d.totLy)}${d.totLy > 0 ? `, 작년 ${won(d.totLy)}` : ''})`);
-    if (d.forecast) L.push(`· 이번 달 마감 예상: ${won(d.forecast)}`);
-    if (d.byMgr.length) { L.push('· 담당자별:'); d.byMgr.forEach((m) => L.push(`   - ${m.m}: ${won(m.net)} (전년 ${yStr(m.net, m.ly)})`)); }
-    if (d.byRet.length) L.push(`· 유통사별: ${d.byRet.map((r) => `${r.r} ${won(r.net)}(${d.totNet ? Math.round(r.net / d.totNet * 100) : 0}%)`).join(' · ')}`);
-    L.push('· 상위 5 매장:'); d.top.forEach((s, i) => L.push(`   ${i + 1}. ${s.name} ${won(s.net)} (전년 ${yStr(s.net, s.ly)})`));
-    L.push('· 하위 5 매장:'); d.bottom.forEach((s, i) => L.push(`   ${i + 1}. ${s.name} ${won(s.net)} (전년 ${yStr(s.net, s.ly)})`));
-    L.push('');
-    L.push(`■ ② 클래스별 베스트 5 ${d.best ? `(${d.best.month} 누적·백화점)` : '(백화점)'}`);
-    if (!d.bestReady) L.push('· 상품 자료 로딩 중 — 잠시 후 다시 눌러 주세요');
-    else { const blk = (t, arr) => { L.push(`[${t}]`); if (!arr.length) return L.push('   (데이터 없음)'); arr.forEach((p, i) => L.push(`   ${i + 1}. ${p.name} (${p.code}) · ${p.price ? won(p.price) : '—'} · ${won(p.net)}${p.qty ? ` · ${p.qty}개` : ''}`)); };
-      blk('어패럴 남', d.best.apM); blk('어패럴 여', d.best.apW); blk('골프화 남', d.best.shM); blk('골프화 여', d.best.shW); }
-    L.push('');
-    const f = d.fb;
-    L.push(`■ ③ 현장 피드백 요약 ${f.qmd ? `(${f.qmd} 마감)` : ''} — 응답 ${f.answered}/${f.total}`);
-    if (f.themeOut.length) { L.push('· 테마별:'); f.themeOut.forEach((t) => L.push(`   - ${t.label} ${t.n}곳: ${t.names.join(', ')}${t.more ? ' 등' : ''}`)); }
-    if (f.fbStores.length) { L.push('· 매장별(핵심):'); const byM = {}; f.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s)); Object.keys(byM).forEach((mg) => { L.push(`  [${mg}]`); byM[mg].forEach((s) => L.push(`   - ${s.name}: ${s.line}${s.promo ? ` / 🎁 ${s.promo}` : ''}`)); }); }
-    if (f.missN) L.push(`· 미응답: ${f.missN}곳${f.missNames.length ? ` (${f.missNames.join(', ')}${f.missN > f.missNames.length ? ' 등' : ''})` : ''}`);
-    L.push('');
-    L.push('■ ④ 분석 & 실행 제안');
-    const acts = reportActions(d);
-    if (acts.length) acts.forEach((a, i) => L.push(`${i + 1}. ${a}`)); else L.push('· (특이 액션 없음)');
-    L.push('', '— FJ 매출 대시보드 · 주말 리포트');
-    return { subject, body: L.join('\n') };
+  // PPT 생성 라이브러리 로드 (PptxGenJS CDN)
+  function loadPptx() {
+    return new Promise((res, rej) => {
+      if (window.PptxGenJS) return res(window.PptxGenJS);
+      const s = document.createElement('script');
+      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.min.js';
+      s.onload = () => (window.PptxGenJS ? res(window.PptxGenJS) : rej(new Error('no-lib')));
+      s.onerror = () => rej(new Error('load-fail'));
+      document.head.appendChild(s);
+    });
   }
-  // 분석·실행 제안 (메일·시각 리포트 공용)
+  // 주말 리포트 PPT 다운로드
+  function downloadPPT(d, msg, btn) {
+    msg.textContent = 'PPT 생성 중… (상품 사진 포함)'; btn.disabled = true;
+    const org = location.origin, CA = '2F5FD0', FG = '17191C', MU = '5C6572', UP = '0F8A52', DN = 'C8372D';
+    const yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null);
+    const yTxt = (n, l) => { const y = yoy(n, l); return { text: y == null ? '신규' : (y >= 0 ? '+' : '') + y + '%', options: { color: y == null ? MU : y >= 0 ? UP : DN, bold: true } }; };
+    loadPptx().then((Pptx) => {
+      const p = new Pptx(); p.layout = 'LAYOUT_WIDE'; // 13.33 x 7.5
+      const tcell = (t, o) => ({ text: String(t), options: Object.assign({ fontSize: 11, color: FG }, o || {}) });
+      // 표지
+      let s = p.addSlide(); s.background = { color: 'F4F6F9' };
+      s.addText('FJ 주말 매출 리포트', { x: 0.6, y: 0.5, w: 12, h: 0.7, fontSize: 32, bold: true, color: FG });
+      s.addText(`${d.weLabel} · 백화점`, { x: 0.6, y: 1.25, w: 12, h: 0.4, fontSize: 16, color: MU });
+      const kpis = [['주말 매출', won(d.totNet), `전년 ${yoy(d.totNet, d.totLy) == null ? '신규' : (yoy(d.totNet, d.totLy) >= 0 ? '+' : '') + yoy(d.totNet, d.totLy) + '%'}`], ['이번 달 마감 예상', d.forecast ? won(d.forecast) : '—', '백화점'], ['현장 응답', `${d.fb.answered}/${d.fb.total}`, d.fb.qmd ? d.fb.qmd + ' 마감' : '']];
+      kpis.forEach((k, i) => { const x = 0.6 + i * 4.2; s.addShape(p.ShapeType.roundRect, { x, y: 2.1, w: 3.9, h: 1.7, fill: { color: 'FFFFFF' }, line: { color: 'E3E6EA' }, rectRadius: 0.1 }); s.addText(k[0], { x: x + 0.2, y: 2.3, w: 3.5, h: 0.3, fontSize: 12, color: MU }); s.addText(k[1], { x: x + 0.2, y: 2.65, w: 3.5, h: 0.6, fontSize: 26, bold: true, color: FG }); s.addText(k[2], { x: x + 0.2, y: 3.35, w: 3.5, h: 0.3, fontSize: 11, color: MU }); });
+      // ① 매출 — 담당자별 + 상위/하위
+      s = p.addSlide(); s.addText('① 주말 매출 (백화점)', { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
+      const mgRows = [[tcell('담당자', { bold: true, fill: 'F8FAFC' }), tcell('주말 매출', { bold: true, align: 'right', fill: 'F8FAFC' }), tcell('전년 대비', { bold: true, align: 'right', fill: 'F8FAFC' })]].concat(d.byMgr.map((m) => [tcell(m.m), tcell(won(m.net), { align: 'right' }), { text: yTxt(m.net, m.ly).text, options: Object.assign({ align: 'right', fontSize: 11 }, { color: yTxt(m.net, m.ly).options.color, bold: true }) }]));
+      s.addText('담당자별', { x: 0.5, y: 0.9, w: 5.5, h: 0.3, fontSize: 13, bold: true, color: FG });
+      s.addTable(mgRows, { x: 0.5, y: 1.25, w: 5.5, border: { type: 'solid', color: 'EEF1F5', pt: 0.5 }, colW: [2.3, 1.7, 1.5] });
+      s.addText('유통사별: ' + d.byRet.map((r) => `${r.r} ${won(r.net)}`).join('  ·  '), { x: 0.5, y: 4.8, w: 5.8, h: 0.6, fontSize: 11, color: MU });
+      const rankTbl = (arr, title, y) => { s.addText(title, { x: 6.9, y, w: 6, h: 0.3, fontSize: 13, bold: true, color: FG }); const rows = arr.map((r, i) => [tcell(i + 1, { align: 'center', color: MU }), tcell(r.name), tcell(won(r.net), { align: 'right' }), { text: yTxt(r.net, r.ly).text, options: { align: 'right', fontSize: 11, color: yTxt(r.net, r.ly).options.color, bold: true } }]); s.addTable(rows, { x: 6.9, y: y + 0.35, w: 6, border: { type: 'solid', color: 'EEF1F5', pt: 0.5 }, colW: [0.5, 3, 1.5, 1] }); };
+      rankTbl(d.top, '상위 5 매장', 0.9);
+      rankTbl(d.bottom, '하위 5 매장', 3.9);
+      // 베스트5 (사진) — 어패럴/골프화 각 슬라이드
+      const bestSlide = (title, left, leftT, right, rightT) => {
+        const sl = p.addSlide(); sl.addText(title + `  ${d.best ? '(' + d.best.month + ' 누적)' : ''}`, { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
+        const col = (arr, label, x0) => { sl.addText(label, { x: x0, y: 0.95, w: 6, h: 0.3, fontSize: 14, bold: true, color: CA }); (arr || []).slice(0, 5).forEach((pr, i) => { const y = 1.4 + i * 1.1; if (pr.photo) { try { sl.addImage({ path: `${org}/photos/${pr.photo}.jpg`, x: x0, y, w: 0.95, h: 0.95, rounding: true }); } catch (e) {} } else sl.addShape(p.ShapeType.roundRect, { x: x0, y, w: 0.95, h: 0.95, fill: { color: 'EEF1F5' }, line: { color: 'E3E6EA' }, rectRadius: 0.08 }); sl.addText(`${i + 1}. ${pr.name}`, { x: x0 + 1.1, y: y + 0.05, w: 4.4, h: 0.4, fontSize: 12, bold: true, color: FG }); sl.addText(`${pr.code} · ${pr.price ? won(pr.price) : '—'} · ${won(pr.net)} · ${pr.qty}개`, { x: x0 + 1.1, y: y + 0.5, w: 4.4, h: 0.3, fontSize: 10, color: MU }); }); };
+        col(left, leftT, 0.5); col(right, rightT, 6.9);
+      };
+      if (d.best) { bestSlide('② 어패럴 베스트 5', d.best.apM, '남성', d.best.apW, '여성'); bestSlide('② 골프화 베스트 5', d.best.shM, '남성', d.best.shW, '여성'); }
+      // ③④ 피드백·분석
+      s = p.addSlide(); s.addText('③ 현장 피드백 & ④ 분석·실행 제안', { x: 0.5, y: 0.3, w: 12, h: 0.5, fontSize: 20, bold: true, color: CA });
+      s.addText(`응답 ${d.fb.answered}/${d.fb.total}` + (d.fb.themeOut.length ? '   테마: ' + d.fb.themeOut.map((t) => `${t.label} ${t.n}`).join(' · ') : ''), { x: 0.5, y: 0.95, w: 12, h: 0.5, fontSize: 11, color: MU });
+      const acts = reportActions(d);
+      s.addText(acts.map((a, i) => ({ text: `${i + 1}. ${a}`, options: { breakLine: true } })), { x: 0.5, y: 1.6, w: 12, h: 5, fontSize: 13, color: FG, lineSpacingMultiple: 1.3, valign: 'top' });
+      return p.writeFile({ fileName: `FJ_주말리포트_${d.weLabel.replace(/[^0-9]/g, '').slice(0, 4)}.pptx` });
+    }).then(() => { msg.textContent = '✓ PPT 다운로드 완료'; setTimeout(() => { msg.textContent = ''; }, 3500); }).catch((e) => { msg.textContent = 'PPT 생성 실패 — 네트워크/팝업 확인'; console.error('PPT:', e && e.message); }).finally(() => { btn.disabled = false; });
+  }
+  // 분석·실행 제안 (시각 리포트·PPT 공용)
   function reportActions(d) {
     const acts = [], yoy = (n, l) => (l > 0 ? Math.round((n / l - 1) * 100) : null);
     d.fb.themeOut.forEach((t) => { const key = t.label.replace(/^[^\s]+\s*/, ''); if (ACTION[key]) acts.push(ACTION[key](t.names.join(', ') + (t.more ? ' 등' : ''))); });
@@ -122,7 +145,9 @@ ${d.forecast ? `<div class="card"><span class="lab">이번 달 마감 예상</sp
     const mgrT = d.byMgr.length ? `<table><thead><tr><th>담당자</th><th class="n">주말 매출</th><th class="n">전년 대비</th></tr></thead><tbody>${d.byMgr.map((m) => `<tr><td>${esc(m.m)}</td><td class="n">${won(m.net)}</td><td class="n">${yb(m.net, m.ly)}</td></tr>`).join('')}</tbody></table>` : '';
     const retT = d.byRet.length ? `<div class="chips">${d.byRet.map((r) => `<span class="chip">${esc(r.r)} <b>${won(r.net)}</b> <span class="mut">${d.totNet ? Math.round(r.net / d.totNet * 100) : 0}%</span></span>`).join('')}</div>` : '';
     const stT = (arr, title, cls) => `<div class="half"><h4 class="${cls}">${title}</h4><table><tbody>${arr.map((s, i) => `<tr><td class="rk">${i + 1}</td><td>${esc(s.name)}</td><td class="n">${won(s.net)}</td><td class="n">${yb(s.net, s.ly)}</td></tr>`).join('')}</tbody></table></div>`;
-    const bestT = (title, arr) => `<div class="bcol"><h4>${esc(title)}</h4>${arr && arr.length ? `<table><tbody>${arr.map((p, i) => `<tr><td class="rk">${i + 1}</td><td><div class="pn">${esc(p.name)}</div><div class="pc">${esc(p.code)} · ${p.price ? won(p.price) : '—'}</div></td><td class="n">${won(p.net)}<div class="pq">${p.qty}개</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">데이터 없음</p>'}</div>`;
+    const org = location.origin;
+    const pimg = (p) => p.photo ? `<img class="pimg" src="${org}/photos/${esc(p.photo)}.jpg" alt="" loading="lazy" onerror="this.style.display='none'">` : '<span class="pimg pimg-x"></span>';
+    const bestT = (title, arr) => `<div class="bcol"><h4>${esc(title)}</h4>${arr && arr.length ? `<table><tbody>${arr.map((p, i) => `<tr><td class="rk">${i + 1}</td><td class="pcell">${pimg(p)}<div class="ptx"><div class="pn">${esc(p.name)}</div><div class="pc">${esc(p.code)} · ${p.price ? won(p.price) : '—'}</div></div></td><td class="n">${won(p.net)}<div class="pq">${p.qty}개</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">데이터 없음</p>'}</div>`;
     const themeChips = d.fb.themeOut.length ? `<div class="chips">${d.fb.themeOut.map((t) => `<span class="chip">${esc(t.label)} <b>${t.n}곳</b></span>`).join('')}</div>` : '<p class="empty">테마 없음</p>';
     const byM = {}; d.fb.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s));
     const fbCards = Object.keys(byM).map((mg) => `<div class="fbg"><div class="fbgh">${esc(mg)}</div>${byM[mg].map((s) => `<div class="fbc"><b>${esc(s.name)}</b> ${esc(s.line)}${s.promo ? ` <span class="pm">🎁 ${esc(s.promo)}</span>` : ''}</div>`).join('')}</div>`).join('') || '<p class="empty">응답 없음</p>';
@@ -142,6 +167,7 @@ td{padding:7px 10px;border-bottom:1px solid #eef1f5}tr:last-child td{border-bott
 .row2{display:flex;gap:14px;flex-wrap:wrap}.half{flex:1;min-width:260px}
 .bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .bcol h4{color:#2f5fd0}.pn{font-weight:600}.pc{font-size:11px;color:#8a929e}.pq{font-size:11px;color:#8a929e;font-weight:400}
+.pcell{display:flex;align-items:center;gap:9px}.ptx{min-width:0}.pimg{width:40px;height:40px;border-radius:8px;object-fit:cover;background:#eef1f5;border:1px solid #e3e6ea;flex:0 0 auto}.pimg-x{display:inline-block}
 .fbg{margin-bottom:10px}.fbgh{font-weight:700;font-size:13px;margin-bottom:3px}.fbc{font-size:13px;padding:4px 0;border-bottom:1px dashed #e3e6ea}.pm{color:#2f5fd0;font-size:12px}
 .acts{margin:0;padding-left:1.3em;font-size:13.5px}.acts li{margin:4px 0}
 .empty{color:#8a929e;font-size:13px}
@@ -221,6 +247,7 @@ ${actsH}
   }
 
   function load() {
+    fetch('/api/photos', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { items: [] })).then((p) => { photoSet = new Set((p.items || []).map((x) => String(x).toUpperCase())); }).catch(() => {});
     return Promise.all([
       fetch('/api/feedback', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { items: [] })),
       fetch('data/managers.csv', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')),
@@ -287,26 +314,9 @@ ${actsH}
     box.ins.replaceChildren(...ins.map(([h, t]) => { const li = $('li'); li.append($('b', '', h + ': '), document.createTextNode(t)); return li; }));
     box.ins.hidden = !ins.length;
 
-    // 테마별 자동 요약: 키워드별 언급 매장 + 대표 문구 (행사 답변은 별도 집계라 제외)
-    const narr = ans.filter((x) => x.qkey !== 'promo');
-    const themeOut = THEMES.map(([label, re]) => {
-      const recs = narr.filter((x) => re.test(x.text || x.message || ''));
-      const stores = uniq(recs.map((x) => x.store_code));
-      if (!stores.length) return null;
-      const sample = clip(recs.map((x) => x.text || x.message || '').sort((a, b) => b.length - a.length)[0] || '', 60);
-      return { label, n: stores.length, names: stores.slice(0, 8).map(nm), more: stores.length > 8, sample };
-    }).filter(Boolean).sort((a, b) => b.n - a.n);
-    box.theme.replaceChildren(...themeOut.map((t) => {
-      const card = $('div', 'fd-theme');
-      card.append($('div', 'fd-theme-h', `${t.label} · ${t.n}곳`), $('div', 'fd-theme-st', t.names.join(', ') + (t.more ? ' 등' : '')));
-      if (t.sample) card.append($('div', 'fd-theme-q', `"${t.sample}"`));
-      return card;
-    }));
-    box.themeWrap.hidden = !themeOut.length;
-    if (box.themeLabel) box.themeLabel.textContent = `🗂️ ${qd === latest ? '오늘' : md} 피드백 요약 (테마별)`;
-    // 팀원 공유용 주말 매출 리포트(백화점) 계산 — cat_product 로드되면 onData로 재계산됨
+    // 주말 매출 리포트(백화점) 계산 — cat_product 로드되면 onData로 재계산됨
     mailData = computeReport();
-    if (box.mailWrap) box.mailWrap.hidden = !(mailData && mailData.weLabel);
+    if (box.reportWrap) box.reportWrap.hidden = !(mailData && mailData.weLabel);
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
@@ -402,9 +412,6 @@ ${actsH}
     title.append($('h2', '', '매장 현황 (오늘의 질문)'), $('span', 'fj-label', '매장 공유 링크의 오늘의 질문에 매장이 남긴 답변입니다. 매장은 마감 매출을 보고 ① 매출 요인과 ② 현장 현황(상품 반응·재고·경쟁사·주말 계획)을 요일에 맞춰 서술형으로 적고, 진행 중인 행사·프로모션이 있으면 함께 남깁니다. 하나하나 처리하지 않아도 되고, 맨 위 담당자 필터가 적용됩니다.'));
     const sum = $('p', 'fd-sum'), insl = $('ul', 'fd-ins'), dist = $('div', 'fd-grid');
     // 테마별 자동 요약
-    const themeWrap = $('div', 'fd-themewrap'); themeWrap.hidden = true;
-    const themeLabel = $('div', 'fd-themelabel', '🗂️ 오늘 피드백 요약 (테마별)'); const theme = $('div', 'fd-themes');
-    themeWrap.append(themeLabel, theme);
     // 매장 검색
     const searchRow = $('div', 'fd-searchrow');
     const search = $('input', 'fd-search'); search.type = 'search'; search.placeholder = '매장명으로 검색… (예: 롯데, 무역점)';
@@ -422,24 +429,18 @@ ${actsH}
     const copyRow = $('div', 'fd-copyrow'); const copyMsg = $('div', 'fd-copymsg');
     copyWrap.append(copyRow, copyMsg);
     // 팀원 메일 공유
-    const mailWrap = $('div', 'fd-mailwrap'); mailWrap.hidden = true;
-    mailWrap.append($('span', 'fd-copylabel', '📧 팀원 메일 공유 (주말 매출 리포트·백화점):'));
-    const mailRow = $('div', 'fd-copyrow');
-    const mailTo = $('input', 'fd-mailto'); mailTo.type = 'text'; mailTo.placeholder = '받는 사람 메일 (쉼표로 여러 명)';
+    const reportWrap = $('div', 'fd-mailwrap'); reportWrap.hidden = true;
+    reportWrap.append($('span', 'fd-copylabel', '📊 주말 매출 리포트 (백화점):'));
+    const rRow = $('div', 'fd-copyrow');
     const bView = $('button', 'fd-mailbtn', '📊 리포트 화면으로 보기'); bView.type = 'button';
-    const bOpen = $('button', 'fd-mailbtn ghost', '✉️ 메일 앱 열기'); bOpen.type = 'button';
-    const bCopy = $('button', 'fd-mailbtn ghost', '📋 본문 복사'); bCopy.type = 'button';
-    const bSend = $('button', 'fd-mailbtn ghost', '📤 자동 발송'); bSend.type = 'button';
-    const mailMsg = $('div', 'fd-copymsg');
-    const viewRow = $('div', 'fd-copyrow'); viewRow.append(bView);
-    mailRow.append(mailTo, bOpen, bCopy, bSend); mailWrap.append(viewRow, mailRow, mailMsg);
-    bView.onclick = () => { if (!mailData || !mailData.weLabel) { mailMsg.textContent = '리포트 데이터 준비 중 — 잠시 후 다시'; return; } const w = window.open('', '_blank'); if (!w) { mailMsg.textContent = '팝업이 차단됐어요 — 팝업 허용 후 다시'; return; } w.document.write(reportHTML(mailData)); w.document.close(); };
-    bOpen.onclick = () => { const e = buildEmail(); if (!e.subject) return; location.href = `mailto:${encodeURIComponent(mailTo.value.trim())}?subject=${encodeURIComponent(e.subject)}&body=${encodeURIComponent(e.body)}`; };
-    bCopy.onclick = () => { const e = buildEmail(); navigator.clipboard.writeText(e.subject + '\n\n' + e.body).then(() => { mailMsg.textContent = '✓ 제목+본문 복사됨 — 메일에 붙여넣기'; setTimeout(() => { mailMsg.textContent = ''; }, 3500); }).catch(() => { mailMsg.textContent = '복사 실패 — 길게 눌러 복사'; }); };
-    bSend.onclick = () => { const to = mailTo.value.trim(); if (!to) { mailMsg.textContent = '받는 사람 메일을 입력하세요'; return; } const e = buildEmail(); bSend.disabled = true; mailMsg.textContent = '전송 중…'; fetch('/api/send-mail', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to, subject: e.subject, body: e.body }) }).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => { mailMsg.textContent = ok && j.ok ? `✓ 발송 완료 (${j.to || to})` : (j.error || '발송 실패 — 서버 메일 설정이 필요합니다'); }).catch(() => { mailMsg.textContent = '발송 실패'; }).finally(() => { bSend.disabled = false; }); };
-    sec.append(title, sum, insl, themeWrap, copyWrap, mailWrap, dist, searchRow, wrap, more);
+    const bPpt = $('button', 'fd-mailbtn ghost', '📥 PPT 다운로드'); bPpt.type = 'button';
+    const rMsg = $('div', 'fd-copymsg');
+    rRow.append(bView, bPpt); reportWrap.append(rRow, rMsg);
+    bView.onclick = () => { if (!mailData || !mailData.weLabel) { rMsg.textContent = '리포트 데이터 준비 중 — 잠시 후 다시'; return; } const w = window.open('', '_blank'); if (!w) { rMsg.textContent = '팝업이 차단됐어요 — 팝업 허용 후 다시'; return; } w.document.write(reportHTML(mailData)); w.document.close(); };
+    bPpt.onclick = () => { if (!mailData || !mailData.weLabel) { rMsg.textContent = '리포트 데이터 준비 중'; return; } downloadPPT(mailData, rMsg, bPpt); };
+    sec.append(title, sum, insl, copyWrap, reportWrap, dist, searchRow, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, mailWrap, themeWrap, themeLabel, theme, search, searchInfo, dateSel };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, reportWrap, search, searchInfo, dateSel };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
