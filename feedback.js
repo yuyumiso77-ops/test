@@ -30,7 +30,11 @@ function add(dir, { store_code, store, category, message, name, qkey, qdate, que
   const text = clean(message, 1000), ch = clean(choice, 40);
   const isQ = QKEYS.includes(qkey) && /^\d{4}-\d{2}-\d{2}$/.test(qdate || '');
   if (!text && !(isQ && ch)) throw new Error('내용을 적어 주세요.');
-  if (isQ && qkey !== 'promo' && readAll(dir).some((x) => x.store_code === store_code && x.qkey === qkey && x.qdate === qdate)) return null; // 같은 질문은 하루 한 번 (별도 공유는 갱신 허용)
+  // 같은 질문(같은 날짜)을 다시 내면 '수정'으로 처리: 기존 답변을 지우고 새로 등록
+  if (isQ && qkey !== 'promo') {
+    const all = readAll(dir), same = (x) => x.store_code === store_code && x.qkey === qkey && x.qdate === qdate;
+    if (all.some(same)) writeAll(dir, all.filter((x) => !same(x)));
+  }
   const msg = isQ ? [ch, text].filter(Boolean).join(' · ') : text;
   const item = { id: crypto.randomBytes(6).toString('hex'), at: new Date().toISOString(), store_code, store, category: CATS.includes(category) ? category : '기타', message: msg, name: clean(name, 30), status: 'new', reply: '', reply_at: '',
     ...(isQ ? { qkey, qdate, question: clean(question, 300), choice: ch, text, ...(qkey === 'fu' && /^[a-f0-9]{12}$/.test(ref || '') ? { ref } : {}) } : {}) };
