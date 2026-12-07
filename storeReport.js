@@ -708,11 +708,18 @@ hc.value=cur();
 // ── 상품 진열현황: 전체 SKU 맵 + 매장별 진열 체크 ──────────────────
 // 전체 SKU 마스터(products.csv)를 item_map으로 이어 사진 번호·사진 유무를 붙입니다.
 function productMap(load, photoSet) {
-  const im = new Map(table(load, 'item_map.csv').map((r) => [r.product_code, r.item_no]));
   const ps = photoSet instanceof Set ? photoSet : new Set(photoSet || []);
+  // 한 품번(product_code)에 아이템넘버(item_no)가 여러 개 — 모두 모은다 (색상·사이즈 변형)
+  const byCode = new Map();
+  table(load, 'item_map.csv').forEach((r) => {
+    if (!r.product_code || !r.item_no) return;
+    let a = byCode.get(r.product_code); if (!a) byCode.set(r.product_code, (a = []));
+    if (a.indexOf(r.item_no) < 0) a.push(r.item_no);
+  });
   return table(load, 'products.csv').filter((p) => p.product_code).map((p) => {
-    const itemNo = im.get(p.product_code) || '';
-    return { c: p.product_code, n: p.product_name || p.product_code, l: p.line || '기타', i: p.item || '기타', s: p.season || '--ALL', g: p.gender || '', p: itemNo, h: itemNo && ps.has(itemNo) ? 1 : 0 };
+    const nos = byCode.get(p.product_code) || [];
+    const v = (nos.length ? nos : [p.product_code]).map((no) => ({ no, h: ps.has(no) ? 1 : 0 }));
+    return { c: p.product_code, n: p.product_name || p.product_code, l: p.line || '기타', i: p.item || '기타', s: p.season || '--ALL', g: p.gender || '', v };
   });
 }
 const DISP_CODE = /^[A-Za-z0-9][A-Za-z0-9-]{1,39}$/;
@@ -731,6 +738,7 @@ function saveDisplay(dataDir, code, data) {
 }
 function displayPage(base, { code, store, products, displayed = [], asof = '', weeks = [], sales = {} }) {
   const action = base + '/display';
+  const totV = products.reduce((a, p) => a + (p.v ? p.v.length : 0), 0);
   const seasons = [...new Set(products.map((p) => p.s))].filter((s) => s && s !== '--ALL').sort().reverse();
   const asofTxt = asof ? new Date(asof).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><title>상품 진열현황 · ${esc(store)}</title>
@@ -764,14 +772,14 @@ details.igrp{border-top:1px solid var(--line-soft)}details.igrp>summary{cursor:p
 .spk{display:inline-flex;align-items:flex-end;gap:2px;height:26px;width:72px;flex:0 0 auto;background:var(--panel-2);border-radius:6px;padding:3px 4px;box-sizing:border-box}
 .spk i{flex:1;background:var(--accent);border-radius:1px;min-height:2px;opacity:.85}.spk i:last-child{background:var(--up);opacity:1}
 .spk-wrap{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto}.spk-t{font-size:10.5px;color:var(--up);font-weight:700}.spk-none{font-size:11px;color:var(--muted);flex:0 0 auto}
-.plc-vs{display:flex;flex-direction:column;gap:0;margin:4px 0 0;padding-left:59px}
-.dp-row.vrow{padding:7px 4px;gap:10px}.vrow .dp-nm{font-size:13px;font-family:ui-monospace,Menlo,monospace;letter-spacing:-.2px}
-.plc.single .plc-vs{padding-left:59px}
+.plc-vs{display:flex;flex-direction:column;gap:0;margin:4px 0 0;padding-left:12px}
+.dp-row.vrow{padding:7px 4px;gap:10px}.vrow .dp-nm{font-size:13px}
+.dp-thumb.sm{width:38px;height:38px;border-radius:7px}
 </style></head><body><main>
 <header class="hero"><a class="back" href="${esc(base)}">← 매장 리포트로</a><h1>상품 진열현황</h1><div class="muted">${esc(store)} · 전체 SKU 중 <b>우리 매장에 지금 진열한 상품</b>만 체크해서 관리하세요${asofTxt ? ' · 마지막 저장 ' + esc(asofTxt) : ''}</div></header>
 <div class="dp-note">체크는 바로 저장됩니다. 시즌·성별·검색으로 좁혀서 보고, 매대·행거에 실제로 걸려 있는 상품만 체크해 주세요. 담당자 대시보드에서 매장별 진열 현황을 확인합니다.</div>
 <div class="dp-bar">
-<div class="dp-count">진열 중 <b id="dpN">0</b>개 <span class="muted" style="font-size:13px;font-weight:500">/ 전체 ${products.length.toLocaleString('ko-KR')} SKU</span><span class="sv" id="dpSave"></span></div>
+<div class="dp-count">진열 중 <b id="dpN">0</b>개 <span class="muted" style="font-size:13px;font-weight:500">아이템넘버 / 전체 품번 ${products.length.toLocaleString('ko-KR')} · 아이템넘버 ${totV.toLocaleString('ko-KR')}</span><span class="sv" id="dpSave"></span></div>
 <div class="dp-ctrls">
 <select id="dpSeason"><option value="now">현재 시즌(25·26)</option><option value="all">전체 시즌</option>${seasons.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}</select>
 <select id="dpGender"><option value="">성별 전체</option><option value="Man">남성</option><option value="Woman">여성</option><option value="__none">공용</option></select>
@@ -788,36 +796,34 @@ var status='all',refs=[],st,saveT;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 function gl(g){return g==='Man'?'남성':g==='Woman'?'여성':'공용';}
 function seasonOK(s){var m=season.value;if(m==='all')return true;if(m==='now')return /^(25|26)/.test(s);return s===m;}
-function pass(p){if(!seasonOK(p.s))return false;var gv=gender.value;if(gv==='__none'){if(p.g)return false;}else if(gv&&p.g!==gv)return false;if(status==='on'&&!D.has(p.c))return false;if(status==='off'&&D.has(p.c))return false;var q=search.value.trim().toLowerCase();if(q){if((p.n+' '+p.c).toLowerCase().indexOf(q)<0)return false;}return true;}
-function cnt(list){var on=0;for(var i=0;i<list.length;i++)if(D.has(list[i].c))on++;return on;}
+function vnos(p){var a=[];for(var i=0;i<p.v.length;i++)a.push(p.v[i].no);return a;}
+function anyOn(p){for(var i=0;i<p.v.length;i++)if(D.has(p.v[i].no))return true;return false;}
+function pass(p){if(!seasonOK(p.s))return false;var gv=gender.value;if(gv==='__none'){if(p.g)return false;}else if(gv&&p.g!==gv)return false;var on=anyOn(p);if(status==='on'&&!on)return false;if(status==='off'&&on)return false;var q=search.value.trim().toLowerCase();if(q){var hay=(p.n+' '+p.c+' '+vnos(p).join(' ')).toLowerCase();if(hay.indexOf(q)<0)return false;}return true;}
+function cnt(nos){var on=0;for(var i=0;i<nos.length;i++)if(D.has(nos[i]))on++;return on;}
 function refresh(){dpN.textContent=D.size.toLocaleString('ko-KR');for(var i=0;i<refs.length;i++){var r=refs[i];r.el.innerHTML='진열 <b>'+cnt(r.list)+'</b> / '+r.list.length;}}
-function plcKey(p){return p.p||p.c;}
-function spark(codes){var arr=null;for(var i=0;i<codes.length;i++){var a=S[codes[i]];if(a){if(!arr){arr=[];for(var k=0;k<a.length;k++)arr[k]=0;}for(var j=0;j<a.length;j++)arr[j]+=(a[j]||0);}}return arr;}
-function sparkHTML(codes){var arr=spark(codes);if(!arr){return '<span class="spk-none">최근 8주 판매 없음</span>';}var mx=Math.max.apply(null,arr)||1,tot=0;for(var i=0;i<arr.length;i++)tot+=arr[i];
+function sparkHTML(code){var arr=S[code];if(!arr){return '<span class="spk-none">최근 8주 판매 없음</span>';}var mx=Math.max.apply(null,arr)||1,tot=0;for(var i=0;i<arr.length;i++)tot+=arr[i];if(tot===0){return '<span class="spk-none">최근 8주 판매 없음</span>';}
 var bars='';for(var j=0;j<arr.length;j++){var hh=Math.round(arr[j]/mx*100);bars+='<i title="'+esc(WK[j]||'')+' '+arr[j]+'개" style="height:'+(arr[j]>0?Math.max(8,hh):0)+'%"></i>';}
 return '<span class="spk-wrap"><span class="spk">'+bars+'</span><span class="spk-t">8주 '+tot+'개</span></span>';}
-function vrowHTML(p){var on=D.has(p.c);return '<label class="dp-row vrow'+(on?' on':'')+'"><input type="checkbox" value="'+esc(p.c)+'"'+(on?' checked':'')+'><span class="dp-info"><span class="dp-nm">'+esc(p.c)+'</span><span class="dp-badges"><span class="dp-b">'+esc(p.s)+'</span><span class="dp-b">'+gl(p.g)+'</span></span></span></label>';}
-function plcCardHTML(vs){var first=vs[0],codes=vs.map(function(x){return x.c;});
-var img=first.h?'<img class="dp-thumb" loading="lazy" src="/photos/'+esc(first.p)+'.jpg" alt="" onerror="this.style.visibility=\\'hidden\\'">':'<span class="dp-thumb"></span>';
-var nm='<span class="plc-nm"><b>'+esc(first.n.replace(/^KR\\s*/,''))+'</b><span class="plc-plc">품번 '+esc(plcKey(first))+(vs.length>1?' · 색상·사이즈 '+vs.length:'')+'</span></span>';
+function thumb(no,h,cls){return h?'<img class="'+cls+'" loading="lazy" src="/photos/'+esc(no)+'.jpg" alt="" onerror="this.style.visibility=\\'hidden\\'">':'<span class="'+cls+'"></span>';}
+function vrowHTML(v,p){var on=D.has(v.no);return '<label class="dp-row vrow'+(on?' on':'')+'"><input type="checkbox" value="'+esc(v.no)+'"'+(on?' checked':'')+'>'+thumb(v.no,v.h,'dp-thumb sm')+'<span class="dp-info"><span class="dp-nm">아이템넘버 '+esc(v.no)+'</span><span class="dp-badges"><span class="dp-b">'+esc(p.s)+'</span><span class="dp-b">'+gl(p.g)+'</span></span></span></label>';}
+function cardHTML(p){var first=p.v[0];
+var img=thumb(first.no,first.h,'dp-thumb');
+var nm='<span class="plc-nm"><b>'+esc(p.n.replace(/^KR\\s*/,''))+'</b><span class="plc-plc">품번 '+esc(p.c)+' · 아이템넘버 '+p.v.length+'개</span></span>';
 var cc='<span class="gc plc-c" data-cnt></span>';
-var vrows='<div class="dp-rows plc-vs">'+vs.map(vrowHTML).join('')+'</div>';
-return '<div class="plc'+(vs.length>1?'':' single')+'"><div class="plc-h">'+img+nm+sparkHTML(codes)+cc+'</div>'+vrows+'</div>';}
-function fillItem(rows){var ilist=rows._list;var pmap={},order=[];ilist.forEach(function(p){var k=plcKey(p);if(!pmap[k]){pmap[k]=[];order.push(k);}pmap[k].push(p);});
-order.sort(function(a,b){return (pmap[a][0].n||'').localeCompare(pmap[b][0].n||'','ko')||a.localeCompare(b);});
-rows.innerHTML='';order.forEach(function(k){var vs=pmap[k];var div=document.createElement('div');div.innerHTML=plcCardHTML(vs);var card=div.firstChild;rows.appendChild(card);var cel=card.querySelector('[data-cnt]');if(cel)refs.push({el:cel,list:vs});});
-rows._filled=1;}
+var vrows='<div class="dp-rows plc-vs">'+p.v.map(function(v){return vrowHTML(v,p);}).join('')+'</div>';
+return '<div class="plc"><div class="plc-h">'+img+nm+sparkHTML(p.c)+cc+'</div>'+vrows+'</div>';}
+function fillItem(rows){var ilist=rows._list;rows.innerHTML='';ilist.forEach(function(p){var div=document.createElement('div');div.innerHTML=cardHTML(p);var card=div.firstChild;rows.appendChild(card);var cel=card.querySelector('[data-cnt]');if(cel)refs.push({el:cel,list:vnos(p)});});rows._filled=1;}
 function build(){var fl=P.filter(pass);refs=[];groups.innerHTML='';
 if(!fl.length){groups.innerHTML='<div class="dp-empty">조건에 맞는 상품이 없어요.<br>시즌·성별·검색을 바꿔 보세요.</div>';dpN.textContent=D.size.toLocaleString('ko-KR');return;}
 var lmap={};fl.forEach(function(p){var l=lmap[p.l]||(lmap[p.l]=[]);l.push(p);});
 var order=LORD.filter(function(l){return lmap[l];}).concat(Object.keys(lmap).filter(function(l){return LORD.indexOf(l)<0;}));
-order.forEach(function(l){var list=lmap[l];var d=document.createElement('details');d.className='lgrp';
+order.forEach(function(l){var list=lmap[l];var lnos=[];list.forEach(function(p){lnos=lnos.concat(vnos(p));});var d=document.createElement('details');d.className='lgrp';
 var imap={};list.forEach(function(p){(imap[p.i]||(imap[p.i]=[])).push(p);});var items=Object.keys(imap).sort();
 var lc=document.createElement('span');lc.className='gc';
-var sm=document.createElement('summary');sm.innerHTML='<span>'+esc(LKO[l]||l)+' <span class="muted" style="font-weight:500;font-size:13px">'+list.length+'</span></span>';sm.appendChild(lc);d.appendChild(sm);refs.push({el:lc,list:list});
+var sm=document.createElement('summary');sm.innerHTML='<span>'+esc(LKO[l]||l)+' <span class="muted" style="font-weight:500;font-size:13px">'+list.length+'품번</span></span>';sm.appendChild(lc);d.appendChild(sm);refs.push({el:lc,list:lnos});
 var body=document.createElement('div');body.className='lgrp-body';
-items.forEach(function(it){var ilist=imap[it];var id=document.createElement('details');id.className='igrp';
-var ic=document.createElement('span');ic.className='gc';var ism=document.createElement('summary');ism.innerHTML='<span>'+esc(it)+'</span>';ism.appendChild(ic);id.appendChild(ism);refs.push({el:ic,list:ilist});
+items.forEach(function(it){var ilist=imap[it];var inos=[];ilist.forEach(function(p){inos=inos.concat(vnos(p));});var id=document.createElement('details');id.className='igrp';
+var ic=document.createElement('span');ic.className='gc';var ism=document.createElement('summary');ism.innerHTML='<span>'+esc(it)+' <span class="muted" style="font-weight:500">'+ilist.length+'품번</span></span>';ism.appendChild(ic);id.appendChild(ism);refs.push({el:ic,list:inos});
 var rows=document.createElement('div');rows.className='dp-itembody';rows._list=ilist;rows._filled=0;id.appendChild(rows);body.appendChild(id);});
 d.appendChild(body);groups.appendChild(d);});
 refresh();}
