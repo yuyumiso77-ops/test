@@ -61,16 +61,22 @@
     return { weLabel: `${md2(sat)}(토)~${md2(sun)}(일)`, totNet, totLy, byMgr, byRet, top, bottom, forecast, best, bestReady,
       fb: { qmd: qd ? md2(qd) : '', answered: answeredC.length, total: deptCodes.size, themeOut, fbStores, missN: miss.length, missNames: miss.slice(0, 12).map(nm) } };
   }
-  // PPT 생성 라이브러리 로드 (PptxGenJS CDN)
+  // PPT 생성 라이브러리 로드 (앱 내장 우선, 실패 시 CDN 폴백)
   function loadPptx() {
-    return new Promise((res, rej) => {
+    const SRCS = [
+      '/vendor/pptxgen.bundle.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.min.js',
+    ];
+    const tryLoad = (i) => new Promise((res, rej) => {
       if (window.PptxGenJS) return res(window.PptxGenJS);
+      if (i >= SRCS.length) return rej(new Error('load-fail'));
       const s = document.createElement('script');
-      s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pptxgenjs/3.12.0/pptxgen.bundle.min.js';
-      s.onload = () => (window.PptxGenJS ? res(window.PptxGenJS) : rej(new Error('no-lib')));
-      s.onerror = () => rej(new Error('load-fail'));
+      s.src = SRCS[i];
+      s.onload = () => (window.PptxGenJS ? res(window.PptxGenJS) : tryLoad(i + 1).then(res, rej));
+      s.onerror = () => tryLoad(i + 1).then(res, rej);
       document.head.appendChild(s);
     });
+    return window.PptxGenJS ? Promise.resolve(window.PptxGenJS) : tryLoad(0);
   }
   // 주말 리포트 PPT 다운로드
   function downloadPPT(d, msg, btn) {
