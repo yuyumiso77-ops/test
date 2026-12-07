@@ -212,6 +212,29 @@
       out.push(s);
     }
 
+    // 시즌 분석 (S/S · F/W) — 상품 시즌코드 기준 (cat_product, full season)
+    {
+      const cp = window.dash.data('cat_product');
+      const s = sec('시즌 분석 (S/S · F/W)', `상품 시즌코드 기준 — S/S=봄·여름, F/W=가을·겨울, 공용=연중(ALL·주로 골프화·ACC). 올해 ${perTxt} 순매출. 유통 형태 필터는 적용되고, 매장 필터는 이 표에 적용되지 않습니다.`);
+      if (!cp || cp.status !== 'ok') s.append($('p', 'fj-empty', cp && cp.status === 'error' ? '상품 자료를 불러오지 못했습니다.' : '상품 자료를 불러오는 중…'));
+      else try {
+        const inMp = (m) => (S.per ? m === S.per : m <= curM);
+        const half = (se) => { const h = (se || '').slice(2, 4).toUpperCase(); return h === 'SS' ? 'ss' : h === 'FW' ? 'fw' : 'al'; };
+        const build = (year) => { const g = new Map(); for (const r of cp.data) { if (+r.month.slice(0, 4) !== year || !inMp(+r.month.slice(5, 7))) continue; if (P.type && (CH[r.type] || '기타') !== P.type) continue; if (cat && r.cat !== cat) continue; const key = cat ? (r.item || '기타') : r.cat; const o = g.get(key) || { ss: 0, fw: 0, al: 0, tot: 0 }; const n = +r.net || 0; o[half(r.season)] += n; o.tot += n; g.set(key, o); } return g; };
+        const tyg = build(M.Y);
+        const tot = (m) => { const o = { ss: 0, fw: 0, al: 0, tot: 0 }; for (const v of m.values()) { o.ss += v.ss; o.fw += v.fw; o.al += v.al; o.tot += v.tot; } return o; };
+        const T2 = tot(tyg);
+        const hl = $('p', 'fj-label');
+        hl.textContent = `S/S ${won(T2.ss)} (${pct(share(T2.ss, T2.tot))}) · F/W ${won(T2.fw)} (${pct(share(T2.fw, T2.tot))}) · 공용 ${won(T2.al)} (${pct(share(T2.al, T2.tot))})`;
+        s.append(hl);
+        const keys = [...tyg.keys()].sort((a, b) => tyg.get(b).tot - tyg.get(a).tot);
+        const rowsT = keys.map((k) => { const o = tyg.get(k); return [[[k], [won(o.ss), 'n'], [pct(share(o.ss, o.tot)), 'n'], [won(o.fw), 'n'], [pct(share(o.fw, o.tot)), 'n'], [won(o.al), 'n'], [won(o.tot), 'n']]]; });
+        rowsT.push([[['합계'], [won(T2.ss), 'n'], [pct(share(T2.ss, T2.tot)), 'n'], [won(T2.fw), 'n'], [pct(share(T2.fw, T2.tot)), 'n'], [won(T2.al), 'n'], [won(T2.tot), 'n']], 'fj-total']);
+        s.append(table([[cat ? '아이템' : '카테고리'], ['S/S', 1], ['S/S 비중', 1], ['F/W', 1], ['F/W 비중', 1], ['공용', 1], ['합계', 1]], rowsT));
+      } catch (e) { s.append($('p', 'fj-empty', '시즌 분석을 표시할 수 없습니다.')); }
+      out.push(s);
+    }
+
     // 아이템(유통 형태별)·품번 TOP 30(전체) — 맨 위 필터 적용 안 함
     {
       const cp = window.dash.data('cat_product');
