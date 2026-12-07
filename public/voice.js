@@ -466,7 +466,7 @@ ${summaryH}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
 .fd-copywrap{display:flex;flex-direction:column;gap:7px}.fd-copylabel{font-size:13px;font-weight:600;color:var(--color-fg-muted)}
 .fd-copyrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fd-copywait{font:inherit;font-size:13px;padding:7px 14px;border-radius:9px;border:1px solid var(--c1,#2f5fd0);background:var(--c1,#2f5fd0);color:#fff;cursor:pointer}.fd-copymsg{font-size:12.5px;color:var(--color-ok,#138a52);font-weight:600;min-height:1em}
-tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;vertical-align:top}.fd-memo-in{max-width:280px;white-space:normal;word-break:break-word;overflow-wrap:anywhere}
+tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;vertical-align:top}.fd-memo-in{min-width:220px;max-width:300px;white-space:normal;word-break:keep-all;overflow-wrap:break-word;line-height:1.5}
 .fd-more summary{cursor:pointer;font-size:14px;color:var(--color-fg-muted)}
 .fv-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .fv-item{border:1px solid var(--color-border-line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
