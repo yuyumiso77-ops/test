@@ -465,6 +465,24 @@ function skuRec(store, last) {
 const photoDir = () => path.join(dataDir, 'photos');
 const PHOTO_KEY = /^[A-Za-z0-9-]{3,30}$/;
 function listPhotos() { try { return fs.readdirSync(photoDir()).filter((f) => f.endsWith('.jpg')).map((f) => f.slice(0, -4)); } catch { return []; } }
+// 상품 진열현황용: 매장별 최근 8주 판매량(qty) 집계. hist_sku_week가 커서 mtime 캐시.
+let weekCache = null;
+function weeklyStoreSales() {
+  try {
+    const cp = currentFile('sku_week.csv'), hp = currentFile('hist_sku_week.csv');
+    const mt = (p) => { try { return p && fs.existsSync(p) ? fs.statSync(p).mtimeMs : 0; } catch { return 0; } };
+    const sig = mt(cp) + '|' + mt(hp);
+    if (weekCache && weekCache.sig === sig) return weekCache;
+    const rowsOf = (t) => { if (!t || !t.rows) return []; const w = t.head.indexOf('week'), s = t.head.indexOf('store_code'), p = t.head.indexOf('product_code'), q = t.head.indexOf('qty'); if (w < 0 || s < 0 || p < 0) return []; return t.rows.map((r) => ({ w: r[w], s: r[s], p: r[p], q: Number(r[q]) || 0 })); };
+    const all = rowsOf(loadCsv('sku_week.csv')).concat(rowsOf(loadCsv('hist_sku_week.csv')));
+    const weeks = [...new Set(all.map((r) => r.w))].filter(Boolean).sort().slice(-8);
+    const wIdx = new Map(weeks.map((w, i) => [w, i]));
+    const byStore = new Map();
+    for (const r of all) { const i = wIdx.get(r.w); if (i == null) continue; let m = byStore.get(r.s); if (!m) byStore.set(r.s, (m = new Map())); let a = m.get(r.p); if (!a) m.set(r.p, (a = new Array(weeks.length).fill(0))); a[i] += r.q; }
+    weekCache = { sig, weeks, byStore };
+    return weekCache;
+  } catch (e) { console.error('주간 판매 집계 실패:', e.message); return { sig: '', weeks: [], byStore: new Map() }; }
+}
 
 // 담당자 파일: 매장코드·매장명·유통사·담당자 열이 있는 엑셀 → managers.csv (저장소가 아니라 저장 공간에만 둡니다)
 const MANAGER_HEAD = ['store_code', 'store_name', 'channel', 'manager'];
@@ -1040,8 +1058,10 @@ http.createServer((req, res) => {
         }).catch(() => json(res, 400, { ok: false }));
       }
       const prods = SR.productMap(loadCsv, listPhotos()), disp = SR.loadDisplay(dataDir, sm[1]);
+      const wk = weeklyStoreSales(), mySales = wk.byStore.get(sm[1]), sales = {};
+      if (mySales) for (const [c, a] of mySales) sales[c] = a;
       recordVisit(sm[1]);
-      return send(res, 200, SR.displayPage(base, { code: sm[1], store: name, products: prods, displayed: disp.codes, asof: disp.updated }), { ...h, 'Cache-Control': 'no-store' });
+      return send(res, 200, SR.displayPage(base, { code: sm[1], store: name, products: prods, displayed: disp.codes, asof: disp.updated, weeks: wk.weeks, sales }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3]) {
       if (req.method !== 'POST') { res.writeHead(303, { Location: base }); return res.end(); }
