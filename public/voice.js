@@ -65,7 +65,7 @@
     const uniq = (a) => [...new Set(a)], nm = (c) => short((info.get(c) || {}).store || c);
     const answeredC = [...byStore.keys()].filter((c) => keys.some((k) => k && byStore.get(c)[k]) || byStore.get(c).promo);
     const narr = ans.filter((x) => x.qkey !== 'promo');
-    const themeOut = THEMES.map(([label, re]) => { const stores = uniq(narr.filter((x) => re.test(x.text || x.message || '')).map((x) => x.store_code)); return stores.length ? { label, n: stores.length, names: stores.slice(0, 8).map(nm), more: stores.length > 8 } : null; }).filter(Boolean).sort((a, b) => b.n - a.n);
+    const themeOut = THEMES.map(([label, re]) => { const recs = narr.filter((x) => re.test(x.text || x.message || '')); const stores = uniq(recs.map((x) => x.store_code)); if (!stores.length) return null; const sample = clip(recs.map((x) => x.text || x.message || '').sort((a, b) => b.length - a.length)[0] || '', 70); return { label, n: stores.length, names: stores.slice(0, 8).map(nm), more: stores.length > 8, sample }; }).filter(Boolean).sort((a, b) => b.n - a.n);
     const fbStores = answeredC.map((c) => { const a = byStore.get(c), parts = keys.filter(Boolean).map((k) => (a[k] ? (a[k].text || a[k].message || '') : '')).filter(Boolean), promo = a.promo ? (a.promo.message || a.promo.text || '') : ''; return { mgr: mgr.get(c) || '미지정', name: nm(c), line: clip(parts.join(' / '), 80), promo: clip(promo, 50) }; });
     const miss = [...deptCodes].filter((c) => !answeredC.includes(c));
     return { weLabel: `${md2(sat)}(토)~${md2(sun)}(일)`, totNet, totLy, byMgr, byRet, top, bottom, forecast, best, bestReady,
@@ -131,7 +131,7 @@
     if (d.top[0]) { const t = d.top[0], ty = yoy(t.net, t.ly); P.push(`가장 좋았던 곳은 ${t.name}(${won(t.net)}${ty != null && ty > 0 ? `, 전년 +${ty}%` : ''})입니다.`); }
     const worst = d.bottom.find((s) => { const yy = yoy(s.net, s.ly); return yy != null && yy < -10; });
     if (worst) P.push(`${worst.name} 등 일부 매장은 전년比 부진이 눈에 띄었습니다.`); else P.push('매장 간 편차는 크지 않았습니다.');
-    if (d.fb.themeOut.length) { const t2 = d.fb.themeOut.slice(0, 2).map((t) => t.label.replace(/^[^\s]+\s*/, '')); P.push(`현장에서는 ${t2.join('·')} 관련 언급이 두드러졌습니다.`); }
+    if (d.fb.themeOut.length) { const t2 = d.fb.themeOut.slice(0, 2); P.push(`현장에서는 ${t2.map((t) => t.label.replace(/^[^\s]+\s*/, '')).join('·')} 관련 언급이 두드러졌습니다.`); const ex = t2.filter((t) => t.sample).map((t) => `"${t.sample}"`); if (ex.length) P.push(`대표적으로 ${ex.join(', ')} 등의 의견이 있었습니다.`); }
     P.push(`현장 응답은 ${d.fb.answered}/${d.fb.total}곳이었습니다.`);
     return P.join(' ');
   }
@@ -152,6 +152,7 @@ ${d.forecast ? `<div class="card"><span class="lab">이번 달 마감 예상</sp
     const pimg = (p) => p.photo ? `<img class="pimg" src="${org}/photos/${esc(p.photo)}.jpg" alt="" loading="lazy" onerror="this.style.display='none'">` : '<span class="pimg pimg-x"></span>';
     const bestT = (title, arr) => `<div class="bcol"><h4>${esc(title)}</h4>${arr && arr.length ? `<table><tbody>${arr.map((p, i) => `<tr><td class="rk">${i + 1}</td><td class="pcell">${pimg(p)}<div class="ptx"><div class="pn">${esc(p.name)}</div><div class="pc">${esc(p.code)} · ${p.price ? won(p.price) : '—'}</div></div></td><td class="n">${won(p.net)}<div class="pq">${p.qty}개</div></td></tr>`).join('')}</tbody></table>` : '<p class="empty">데이터 없음</p>'}</div>`;
     const themeChips = d.fb.themeOut.length ? `<div class="chips">${d.fb.themeOut.map((t) => `<span class="chip">${esc(t.label)} <b>${t.n}곳</b></span>`).join('')}</div>` : '<p class="empty">테마 없음</p>';
+    const themeDetail = d.fb.themeOut.filter((t) => t.sample).map((t) => `<div class="thd"><b>${esc(t.label)}</b> <span class="mut">${t.n}곳</span> <span class="thq">“${esc(t.sample)}”</span></div>`).join('');
     const byM = {}; d.fb.fbStores.forEach((s) => (byM[s.mgr] = byM[s.mgr] || []).push(s));
     const fbCards = Object.keys(byM).map((mg) => `<div class="fbg"><div class="fbgh">${esc(mg)}</div>${byM[mg].map((s) => `<div class="fbc"><b>${esc(s.name)}</b> ${esc(s.line)}${s.promo ? ` <span class="pm">🎁 ${esc(s.promo)}</span>` : ''}</div>`).join('')}</div>`).join('') || '<p class="empty">응답 없음</p>';
     const summaryH = `<p class="summary">${esc(reportSummary(d))}</p>`;
@@ -166,6 +167,7 @@ th{text-align:left;font-size:12px;color:#5c6572;padding:7px 10px;border-bottom:1
 td{padding:7px 10px;border-bottom:1px solid #eef1f5}tr:last-child td{border-bottom:0}.n{text-align:right}.rk{color:#8a929e;width:26px}
 .up{color:#0f8a52}.down{color:#c8372d}.mut{color:#8a929e;font-weight:400}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:#fff;border:1px solid #e3e6ea;border-radius:999px;padding:5px 12px;font-size:13px}
+.thds{margin-top:10px;display:flex;flex-direction:column;gap:5px}.thd{font-size:13px}.thq{color:#5c6572;font-style:italic}
 .row2{display:flex;gap:14px;flex-wrap:wrap}.half{flex:1;min-width:260px}
 .bgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
 .bcol h4{color:#2f5fd0}.pn{font-weight:600}.pc{font-size:11px;color:#8a929e}.pq{font-size:11px;color:#8a929e;font-weight:400}
@@ -188,6 +190,7 @@ ${mgrT}
 ${d.bestReady && d.best ? `<div class="bgrid">${bestT('어패럴 남', d.best.apM)}${bestT('어패럴 여', d.best.apW)}${bestT('골프화 남', d.best.shM)}${bestT('골프화 여', d.best.shW)}</div>` : '<p class="empty">상품 자료 로딩 중 — 잠시 후 다시 열어 주세요</p>'}
 <h2>③ 현장 피드백 요약 ${d.fb.qmd ? `<span style="font-size:12px;color:#8a929e;font-weight:500">(${esc(d.fb.qmd)} 마감 · 응답 ${d.fb.answered}/${d.fb.total})</span>` : ''}</h2>
 ${themeChips}
+${themeDetail ? `<div class="thds">${themeDetail}</div>` : ''}
 <div style="margin-top:10px">${fbCards}</div>
 ${d.fb.missN ? `<p class="empty" style="margin-top:8px">미응답 ${d.fb.missN}곳: ${esc(d.fb.missNames.join(', '))}${d.fb.missN > d.fb.missNames.length ? ' 등' : ''}</p>` : ''}
 <h2>④ 종합 의견</h2>
