@@ -63,7 +63,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves', rt_sales: 'rt_sales',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
-  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2' };
+  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2', rtq: '', rtcs: '', rtfrom: '', rtto: '', rtmgr: '', rtqmin: '' };
   let params = { ...defaults }, memo = {}, scheduled = false;
   function load(id) {
     if (pending[id]) return;
@@ -201,6 +201,10 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .rt-trend-v { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); min-width: 22px; text-align: right; }
 .rt-trend-row:last-child .rt-trend-v { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
 .rt-trend-legend { font-size: 11px; line-height: 1.5; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 8px; padding: 8px 11px; margin-bottom: 10px; word-break: keep-all; }
+.rt-colf { display: block; width: 100%; margin-top: 5px; font-size: 12px; font-weight: var(--cds-font-weight-regular); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 3px 6px; box-sizing: border-box; }
+.rt-colf:focus { outline: none; border-color: var(--c1); }
+#rt-table thead th { vertical-align: top; }
+#rt-table thead th.n .rt-colf { text-align: left; }
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
@@ -940,13 +944,27 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
     <div class="fj-tablewrap tall">
       <table class="fj-table" id="rt-table" data-source="rt_view">
         <thead><tr>
-          <th>품번 · 상품</th>
-          <th>색상 · 사이즈</th>
-          <th>보낼 매장 <small class="fj-th-note">재고</small></th>
+          <th>품번 · 상품
+            <input type="search" class="rt-colf" id="rt-f-q" data-param="rtq" placeholder="품번·상품·아이템 검색" aria-label="품번·상품 검색">
+          </th>
+          <th>색상 · 사이즈
+            <input type="search" class="rt-colf" id="rt-f-cs" data-param="rtcs" placeholder="색상·사이즈 검색" aria-label="색상·사이즈 검색">
+          </th>
+          <th>보낼 매장 <small class="fj-th-note">재고</small>
+            <select class="rt-colf" id="rt-f-from" data-param="rtfrom" data-draw="rt-f-from" aria-label="보낼 매장 선택"></select>
+          </th>
           <th class="n"></th>
-          <th>받을 매장 <small class="fj-th-note">재고 · 주판매</small></th>
-          <th class="n">추천 이동</th>
-          <th>담당자(받을)</th>
+          <th>받을 매장 <small class="fj-th-note">재고 · 주판매</small>
+            <select class="rt-colf" id="rt-f-to" data-param="rtto" data-draw="rt-f-to" aria-label="받을 매장 선택"></select>
+          </th>
+          <th class="n">추천 이동
+            <select class="rt-colf" id="rt-f-qmin" data-param="rtqmin" aria-label="최소 이동 수량">
+              <option value="">전체</option><option value="2">2개+</option><option value="3">3개+</option><option value="4">4개+</option><option value="5">5개+</option>
+            </select>
+          </th>
+          <th>담당자(받을)
+            <select class="rt-colf" id="rt-f-mgr" data-param="rtmgr" data-draw="rt-f-mgr" aria-label="담당자 선택"></select>
+          </th>
         </tr></thead>
         <tbody data-draw="rt-rows"></tbody>
       </table>
@@ -1960,7 +1978,7 @@ dash.calc('rt_view', {
   title: '주간 로테이션 재고이동 (색상·사이즈)',
   description: '매장별 재고와 최근 4주 판매로 계산한 색상(ITEM번호)·사이즈(규격)별 재고 이동 추천. 품번 주판매를 사이즈 판매 비중으로 배분해 받을 매장의 부족 사이즈를 산출하고, 그 품번이 안 팔리는 매장의 같은 SKU 재고를 보냅니다.',
   fn: (moves, managers) => {
-    const { type = '', mgr = '', rtcat = '', rtitem = '', rtseason = '', rtcross = '', rtmin = '2' } = dash.params();
+    const { type = '', mgr = '', rtcat = '', rtitem = '', rtseason = '', rtcross = '', rtmin = '2', rtq = '', rtcs = '', rtfrom = '', rtto = '', rtmgr = '', rtqmin = '' } = dash.params();
     const mgrOf = new Map((managers || []).map((r) => [r.store_code, r.manager]));
     const yy = (s) => { const n = parseInt(String(s || '').slice(0, 2), 10); return isNaN(n) ? -1 : n; };
     const maxYY = moves.reduce((m, r) => Math.max(m, yy(r.season)), -1); // 과거 시즌(이월) 판정용: 전체 최신 연도
@@ -1973,6 +1991,13 @@ dash.calc('rt_view', {
     if (rtcat) out = out.filter((m) => m.cat === rtcat);
     if (rtcat === '어패럴' && rtitem) out = out.filter((m) => m.item === rtitem);
     if (rtseason) out = out.filter((m) => m.season === rtseason);
+    // 컬럼별 필터 (헤더 음영칸)
+    if (rtq) { const q = rtq.trim().toLowerCase(); out = out.filter((m) => (m.product_code || '').toLowerCase().includes(q) || (m.name || '').toLowerCase().includes(q) || (m.item_no || '').toLowerCase().includes(q)); }
+    if (rtcs) { const q = rtcs.trim().toLowerCase(); out = out.filter((m) => (m.color || '').toLowerCase().includes(q) || String(m.size || '').toLowerCase().includes(q)); }
+    if (rtfrom) out = out.filter((m) => m.from_sc === rtfrom);
+    if (rtto) out = out.filter((m) => m.to_sc === rtto);
+    if (rtmgr) out = out.filter((m) => m.to_mgr === rtmgr);
+    if (rtqmin) { const q = +rtqmin || 0; if (q > 0) out = out.filter((m) => m.qty >= q); }
     const minN = +rtmin || 1;                                                    // Q9: 매장쌍 합계 최소 수량
     if (minN > 1) { const ps = new Map(); out.forEach((m) => ps.set(m.from_sc + '>' + m.to_sc, (ps.get(m.from_sc + '>' + m.to_sc) || 0) + m.qty)); out = out.filter((m) => (ps.get(m.from_sc + '>' + m.to_sc) || 0) >= minN); }
     return out.sort((a, b) => (b.to_wk * b.qty) - (a.to_wk * a.qty));
@@ -4716,6 +4741,53 @@ dash.draw('rt-cross-chk', (chk) => {
   chk.checked = dash.params().rtcross === '1';
   chk.onchange = () => dash.setParams({ rtcross: chk.checked ? '1' : '' });
 });
+// ── 테이블 헤더 컬럼 필터 (품번·상품/색상·사이즈/보낼·받을 매장/담당자) ──
+// 옵션 목록은 컬럼 필터를 뺀 '현재 범위'(우리매장·분류·시즌 등)에서 뽑아 선택지가 사라지지 않게 함
+function rtScopeMoves() {
+  const d = dash.data('rt_moves'); if (d.status !== 'ok') return [];
+  const md = dash.data('managers'); const mgrOf = new Map((md.status === 'ok' ? md.data : []).map((r) => [r.store_code, r.manager]));
+  const p = dash.params(); let a = d.data;
+  if (!(p.rtcross === '1')) a = a.filter((m) => (+m.cross || 0) !== 1);
+  if (p.rtstore) a = a.filter((m) => m.from_sc === p.rtstore || m.to_sc === p.rtstore);
+  if (p.type) a = a.filter((m) => m.to_type === p.type);
+  if (p.mgr) a = a.filter((m) => (mgrOf.get(m.to_sc) || '') === p.mgr);
+  if (p.rtcat) a = a.filter((m) => m.cat === p.rtcat);
+  if (p.rtcat === '어패럴' && p.rtitem) a = a.filter((m) => m.item === p.rtitem);
+  if (p.rtseason) a = a.filter((m) => m.season === p.rtseason);
+  return a.map((m) => ({ from_sc: m.from_sc, from_store: m.from_store, to_sc: m.to_sc, to_store: m.to_store, to_mgr: mgrOf.get(m.to_sc) || '' }));
+}
+function rtFillStoreSel(sel, param, scField, nameField) {
+  const rows = rtScopeMoves(), seen = new Map();
+  for (const m of rows) { const sc = m[scField]; if (sc && !seen.has(sc)) seen.set(sc, m[nameField] || sc); }
+  const opts = [...seen.entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1]), 'ko'));
+  const cur = dash.params()[param] || '';
+  if (cur && !seen.has(cur)) opts.unshift([cur, cur]); // 선택값이 범위 밖이면 유지
+  sel.replaceChildren(new Option('전체', ''), ...opts.map(([sc, nm]) => new Option(nm, sc)));
+  sel.value = cur;
+  sel.onchange = () => dash.setParams({ [param]: sel.value });
+}
+dash.draw('rt-f-from', (sel) => rtFillStoreSel(sel, 'rtfrom', 'from_sc', 'from_store'));
+dash.draw('rt-f-to', (sel) => rtFillStoreSel(sel, 'rtto', 'to_sc', 'to_store'));
+dash.draw('rt-f-mgr', (sel) => {
+  const rows = rtScopeMoves();
+  const mgrs = [...new Set(rows.map((m) => m.to_mgr).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const cur = dash.params().rtmgr || '';
+  if (cur && !mgrs.includes(cur)) mgrs.unshift(cur);
+  sel.replaceChildren(new Option('전체', ''), ...mgrs.map((m) => new Option(m, m)));
+  sel.value = cur;
+  sel.onchange = () => dash.setParams({ rtmgr: sel.value });
+});
+// 텍스트 검색 + 최소수량 select: DOM이 교체되지 않으므로 로드 시 한 번만 연결
+(function wireRtColFilters() {
+  const wire = () => {
+    [['rt-f-q', 'rtq', 'input'], ['rt-f-cs', 'rtcs', 'input'], ['rt-f-qmin', 'rtqmin', 'change']].forEach(([id, param, ev]) => {
+      const el = document.getElementById(id); if (!el || el.dataset.wired) return; el.dataset.wired = '1';
+      el.value = dash.params()[param] || '';
+      let t; el.addEventListener(ev, () => { clearTimeout(t); t = setTimeout(() => dash.setParams({ [param]: el.value }), ev === 'input' ? 180 : 0); });
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+})();
 dash.draw('rt-kpis', (el) => {
   const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(); return; }
