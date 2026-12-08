@@ -146,6 +146,33 @@ function buildMoves(skuRows, vel, catMap = new Map(), TARGET = 2) {
   return moves;
 }
 
+// (매장,품번)별 최근 N주 주간 판매 시계열 — RT 리스트 판매추이 스파크라인용
+function weeklySeries(swFile, hwFile, N = 8) {
+  const parse = (p) => {
+    try {
+      if (!p || !fs.existsSync(p)) return [];
+      const L = fs.readFileSync(p, 'utf8').trim().split('\n');
+      const h = L[0].split(','), wi = h.indexOf('week'), si = h.indexOf('store_code'), pi = h.indexOf('product_code'), qi = h.indexOf('qty');
+      if (wi < 0 || si < 0 || pi < 0) return [];
+      return L.slice(1).map((l) => { const c = l.split(','); return { w: c[wi], s: c[si], p: c[pi], q: Number(c[qi]) || 0 }; });
+    } catch { return []; }
+  };
+  const all = parse(swFile).concat(parse(hwFile));
+  const weeks = [...new Set(all.map((r) => r.w).filter(Boolean))].sort().slice(-N);
+  const wIdx = new Map(weeks.map((w, i) => [w, i]));
+  const series = new Map();
+  for (const r of all) { const i = wIdx.get(r.w); if (i == null) continue; const k = r.s + '\u0001' + r.p; let a = series.get(k); if (!a) series.set(k, (a = new Array(weeks.length).fill(0))); a[i] += r.q; }
+  return { weeks, series };
+}
+function toSalesCsv(moves, weeks, series) {
+  const need = new Set();
+  for (const m of moves) { need.add(m.from_sc + '\u0001' + m.product_code); need.add(m.to_sc + '\u0001' + m.product_code); }
+  const head = ['store_code', 'product_code', ...weeks.map((_, i) => 'w' + i)];
+  const lines = [head.join(',')];
+  for (const k of need) { const [sc, pc] = k.split('\u0001'); const a = series.get(k) || new Array(weeks.length).fill(0); lines.push([sc, pc, ...a].join(',')); }
+  return lines.join('\n') + '\n';
+}
+
 function csvEsc(v) { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }
 
 // 매장×품번 요약 CSV (커버리지/상태)
@@ -175,4 +202,4 @@ function toMovesCsv(moves) {
   return lines.join('\n') + '\n';
 }
 
-module.exports = { parseSku, recentWeekVel, loadCatMap, buildMoves, toStockCsv, toMovesCsv };
+module.exports = { parseSku, recentWeekVel, loadCatMap, buildMoves, toStockCsv, toMovesCsv, weeklySeries, toSalesCsv };

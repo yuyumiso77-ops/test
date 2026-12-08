@@ -613,6 +613,8 @@ function handleUpload(req, res, by, kind = 'sales') {
         const writeAtomic = (name, body) => { const t = path.join(dataDir, `.${name}-${Date.now()}.csv`); fs.writeFileSync(t, body); fs.renameSync(t, path.join(dataDir, name + '.csv')); };
         writeAtomic('store_stock', csv);
         writeAtomic('rt_moves', SS.toMovesCsv(moves));
+        const ws = SS.weeklySeries(currentFile('sku_week.csv'), currentFile('hist_sku_week.csv'), 8);
+        writeAtomic('rt_sales', SS.toSalesCsv(moves, ws.weeks, ws.series));
         console.log(`매장별 재고 갱신: ${rows}줄 · 매장 ${stores}곳 · 이동추천 ${moves.length}건 (최근주 ${weeks.join('·')}) (${by})`);
         return done(200, { ok: true, kind, items: rows, stores, moves: moves.length, weeks, uploaded_at: new Date().toISOString(), persistent: !!volumeDir });
       }

@@ -60,7 +60,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     ly_store_daily: 'ly_store_daily', ly_gender_item_daily: 'ly_gender_item_daily', ly_month_item: 'ly_month_item',
     hist_store_daily: 'hist_store_daily', month_item: 'month_item', month_member: 'month_member', ly_month_member: 'ly_month_member',
     month_saletype: 'month_saletype', ly_month_saletype: 'ly_month_saletype', month_product: 'month_product', month_product_store: 'month_product_store', targets: 'targets', managers: 'managers', competitors: 'competitors',
-    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves',
+    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves', rt_sales: 'rt_sales',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
   const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2' };
@@ -188,6 +188,15 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .rt-prod { display: flex; gap: 9px; align-items: flex-start; }
 .rt-pick-to { color: var(--color-fg-muted); }
 .rt-pick-q { font-weight: var(--cds-font-weight-medium); white-space: nowrap; margin-left: auto; }
+.rt-trend { display: flex; flex-direction: column; gap: 3px; flex: 0 0 auto; }
+.rt-trend-row { display: flex; align-items: center; gap: 6px; }
+.rt-trend-lab { font-size: 10px; color: var(--color-fg-muted); width: 36px; flex: 0 0 auto; }
+.rt-spk { display: inline-flex; align-items: flex-end; gap: 1px; height: 18px; width: 56px; flex: 0 0 auto; }
+.rt-spk i { flex: 1; min-height: 1px; background: var(--color-fg-muted); opacity: .55; border-radius: 1px; }
+.rt-spk.hot i { background: var(--color-accent, var(--color-good)); opacity: .9; }
+.rt-spk i:last-child { opacity: 1; }
+.rt-trend-v { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-fg-muted); min-width: 22px; text-align: right; }
+.rt-spk.hot + .rt-trend-v, .rt-trend-row:last-child .rt-trend-v { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
@@ -4756,7 +4765,7 @@ function rtMergeSizes(list, otherKey) {
     const osc = otherKey === 'to' ? m.to_sc : m.from_sc, os = otherKey === 'to' ? m.to : m.from, ot = otherKey === 'to' ? m.to_type : m.from_type;
     const k = m.product_code + '\u0001' + (m.color || '') + '\u0001' + osc;
     let g = map.get(k);
-    if (!g) map.set(k, g = { name: m.name, product_code: m.product_code, item_no: m.item_no, color: m.color, season: m.season, old: m.old, item: m.item, cat: m.cat, other: os, retailer: rtRetailer(os, ot), sizes: [], qty: 0 });
+    if (!g) map.set(k, g = { name: m.name, product_code: m.product_code, item_no: m.item_no, color: m.color, season: m.season, old: m.old, item: m.item, cat: m.cat, other: os, other_sc: osc, retailer: rtRetailer(os, ot), sizes: [], qty: 0 });
     g.sizes.push({ size: m.size, qty: m.qty }); g.qty += m.qty;
   }
   const out = [...map.values()];
@@ -4784,6 +4793,28 @@ function rtSkuCell(x) {
   sku.append(rtThumb(x.item_no), info);
   return sku;
 }
+// 판매추이 스파크라인용 주간 판매 Map: rt_sales.csv (store_code,product_code,w0..w7 / w0=가장 과거, w7=최근)
+function rtSalesMap() {
+  const d = dash.data('rt_sales'), m = new Map();
+  if (d.status !== 'ok') return m;
+  for (const r of d.data) { const a = []; for (let i = 0; i < 8; i++) a.push(+r['w' + i] || 0); m.set(r.store_code + '\u0001' + r.product_code, a); }
+  return m;
+}
+function rtMiniSpark(arr, hot) {
+  const wrap = rtMk('span', 'rt-spk' + (hot ? ' hot' : ''));
+  const mx = Math.max(1, ...arr.map((v) => Math.max(0, v)));
+  arr.forEach((v) => { const b = document.createElement('i'); b.style.height = Math.round(Math.max(0, +v) / mx * 100) + '%'; wrap.append(b); });
+  return wrap;
+}
+// 주는곳(도너, 보통 평평/감소) vs 받는곳(리시버, 보통 급증) 8주 추이
+function rtTrendCell(map, donorSc, recvSc, pc) {
+  const z = [0, 0, 0, 0, 0, 0, 0, 0];
+  const dArr = map.get(donorSc + '\u0001' + pc) || z, rArr = map.get(recvSc + '\u0001' + pc) || z;
+  const cell = rtMk('span', 'rt-trend');
+  const mkRow = (lab, arr, hot) => { const row = rtMk('span', 'rt-trend-row'); row.append(rtMk('span', 'rt-trend-lab', lab), rtMiniSpark(arr, hot), rtMk('span', 'rt-trend-v', FJ.int(arr[arr.length - 1]))); return row; };
+  cell.append(mkRow('주는곳', dArr, false), mkRow('받는곳', rArr, true));
+  return cell;
+}
 function rtPickGroups(data, mode) { // mode: 'out'(보낼, from 기준) / 'in'(받을, to 기준)
   const keyF = mode === 'out' ? ((m) => m.from_sc) : ((m) => m.to_sc);
   const by = d3.group(data, keyF);
@@ -4798,6 +4829,7 @@ function rtRenderPick(el, mode) {
   const outLabel = mode === 'out', arrow = outLabel ? '→' : '←', verb = outLabel ? '보낼' : '받을';
   const { groups, store } = rtPickGroups(d.data, mode);
   if (!groups.length) { el.replaceChildren(rtMk('p', 'fj-empty', store ? `이 매장이 ${verb} 재고가 없습니다.` : `${verb} 재고가 없습니다.`)); return; }
+  const salesMap = rtSalesMap();
   el.replaceChildren(...groups.map((g) => {
     const det = document.createElement('details'); det.className = 'rt-pick'; if (store) det.open = true;
     const sum = document.createElement('summary');
@@ -4810,7 +4842,8 @@ function rtRenderPick(el, mode) {
     g.merged.forEach((x) => {
       if (store && x.retailer !== lastRet) { lastRet = x.retailer; body.append(rtMk('div', 'rt-ret-head', x.retailer)); }
       const row = rtMk('div', 'rt-pick-row');
-      row.append(rtSkuCell(x), rtMk('span', 'rt-pick-to', `${arrow} ${x.other}`), rtMk('span', 'rt-pick-q', `${FJ.int(x.qty)}개`));
+      const donorSc = outLabel ? g.sc : x.other_sc, recvSc = outLabel ? x.other_sc : g.sc;
+      row.append(rtSkuCell(x), rtTrendCell(salesMap, donorSc, recvSc, x.product_code), rtMk('span', 'rt-pick-to', `${arrow} ${x.other}`), rtMk('span', 'rt-pick-q', `${FJ.int(x.qty)}개`));
       body.append(row);
     });
     det.append(body);
