@@ -63,7 +63,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
-  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체' };
+  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '' };
   let params = { ...defaults }, memo = {}, scheduled = false;
   function load(id) {
     if (pending[id]) return;
@@ -824,7 +824,12 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   <section class="fj-section" id="stores-section">
     <div class="fj-sec-title">
       <h2>매장별 매출</h2>
-      <span class="fj-label">백화점 → 아울렛 → 대리점(가두점) → 기타 순으로 묶고, 백화점·아울렛은 다시 유통사(롯데·현대·신세계·갤러리아·AK)별로 묶었습니다, 유통사 안에서는 순매출 순입니다. 순위는 유통사 안 순위입니다. 전년 대비는 작년 같은 날짜와 비교하고, 전년 매출이 없는 매장은 "신규"로 표시합니다. 최근 주 전주 대비는 <span data-draw="recent-week" data-source="weekly">—</span> 기준입니다. 줄을 누르면 그 매장만 봅니다.</span>
+      <span class="fj-label">백화점 → 아울렛 → 대리점(가두점) → 기타 순으로 묶고, 백화점·아울렛은 다시 유통사(롯데·현대·신세계·갤러리아·AK)별로 묶었습니다, 유통사 안에서는 순매출 순입니다. 순위는 유통사 안 순위입니다. 전년 대비는 작년 같은 날짜와 비교하고, 전년 매출이 없는 매장은 "신규"로 표시합니다. 최근 주 전주 대비는 <span data-draw="recent-week" data-source="weekly">—</span> 기준입니다. 일매출은 고른 하루(기본은 마지막 판매일=어제 마감)의 그 매장 순매출이고, 괄호는 전주 같은 요일 대비입니다. 줄을 누르면 그 매장만 봅니다.</span>
+    </div>
+    <div class="fj-controls">
+      <label class="fj-ctl"><span class="fj-label">일매출 날짜</span>
+        <select class="dash-select" data-draw="store-day-select" data-source="store_daily" aria-label="일매출 날짜"></select>
+      </label>
     </div>
     <div class="fj-tablewrap tall">
       <table class="fj-table" id="store-table" data-source="stores" data-row-key="store_code">
@@ -833,6 +838,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
           <th data-field="store">매장</th>
           <th data-field="type">형태</th>
           <th class="n" data-field="net">순매출</th>
+          <th class="n" data-field="day_net" id="store-day-th">일매출 <small class="fj-th-note">선택일</small></th>
           <th class="n" data-field="wow">최근 주 전주 대비</th>
           <th class="n" data-source="stores_ly" data-field="yoy">전년 대비 <small class="fj-th-note">동기간</small></th>
           <th class="n" data-field="confirmed">확정금액</th>
@@ -1413,10 +1419,10 @@ dash.calc('daily', {
 });
 
 dash.calc('stores', {
-  inputs: ['store_daily', 'member_daily'],
+  inputs: ['store_daily', 'member_daily', 'hist_store_daily'],
   title: '매장별 매출',
-  description: '선택한 유통 형태의 매장별 순매출, 최근 주 전주 대비, 확정금액, 수량, 객단가, 반품률, 회원 비중, 신규 가입, 비중 (순매출 순)',
-  fn: (storeDaily, memberDaily) => {
+  description: '선택한 유통 형태의 매장별 순매출, 선택일(기본 어제 마감) 일매출, 최근 주 전주 대비, 확정금액, 수량, 객단가, 반품률, 회원 비중, 신규 가입, 비중 (순매출 순)',
+  fn: (storeDaily, memberDaily, histDaily) => {
     const { type = '' } = dash.params();
     const rows = storeDaily.filter((r) => !type || r.type === type);
     // 최근 주(일~토)와 전주의 같은 요일들
@@ -1426,14 +1432,21 @@ dash.calc('stores', {
     const prev = cur.map((d) => window.FJ.shiftDays(d, -7));
     const hasPrev = prev.every((d) => dates.has(d));
     const curSet = new Set(cur), prevSet = new Set(prev);
+    // 선택일(기본: 마지막 판매일=어제 마감) 하루 일매출. 당월(store_daily)에 없으면 과거 자료(hist)에서. 전주 같은 요일과 비교.
+    const allDates = new Set([...dates, ...histDaily.map((r) => r.date)]);
+    const sday = dash.params().sday, day = sday && allDates.has(sday) ? sday : last, dayPrev = window.FJ.shiftDays(day, -7);
+    const dayNetMap = (dt) => { const m = new Map(); if (!allDates.has(dt)) return m; const src = dates.has(dt) ? storeDaily : histDaily; for (const r of src) { if (r.date === dt && (!type || r.type === type)) m.set(r.store_code, (m.get(r.store_code) || 0) + +r.net); } return m; };
+    const dayMap = dayNetMap(day), dayPrevMap = dayNetMap(dayPrev), dayPrevHas = allDates.has(dayPrev);
     const mem = d3.rollup(memberDaily, (v) => ({ ms: d3.sum(v, (r) => +r.member_sales), ns: d3.sum(v, (r) => +r.nonmember_sales), fresh: d3.sum(v, (r) => +r.new_members) }), (r) => r.store_code);
     const out = Array.from(d3.group(rows, (r) => r.store_code), ([store_code, v]) => {
       const s = (k) => d3.sum(v, (r) => +r[k]);
       const sales = s('sales'), receipts = s('receipts');
       const weekNet = d3.sum(v.filter((r) => curSet.has(r.date)), (r) => +r.net);
       const prevNet = d3.sum(v.filter((r) => prevSet.has(r.date)), (r) => +r.net);
+      const dayNet = dayMap.get(store_code) || 0, dayPrevNet = dayPrevMap.get(store_code) || 0;
       return { store_code, store: v[0].store, type: v[0].type, net: s('net'), confirmed: s('confirmed'), qty: s('qty'),
         aov: receipts ? sales / receipts : null, return_rate: sales ? s('returns') / sales : null,
+        day_net: dayNet, day_wow: dayPrevHas && dayPrevNet > 0 ? dayNet / dayPrevNet - 1 : null,
         week_net: weekNet, wow: hasPrev && prevNet > 0 ? weekNet / prevNet - 1 : null,
         member_share: (() => { const o = mem.get(store_code) || {}; return o.ms + o.ns > 0 ? o.ms / (o.ms + o.ns) : null; })(), // 반품 전 판매금액 기준
         new_members: (mem.get(store_code) || {}).fresh || 0 };
@@ -4470,8 +4483,8 @@ dash.draw('gender-store-rows', (tb) => {
 // ── 매장 ──
 dash.draw('store-rows', (tb) => {
   const d = dash.data('stores');
-  if (d.status !== 'ok') return FJ.rowsMsg(tb, 13, d.status === 'error' ? '매장 데이터를 불러오지 못했습니다.' : '—');
-  if (!d.data.length) return FJ.rowsMsg(tb, 13, '이 조건에 맞는 매장이 없습니다.');
+  if (d.status !== 'ok') return FJ.rowsMsg(tb, 14, d.status === 'error' ? '매장 데이터를 불러오지 못했습니다.' : '—');
+  if (!d.data.length) return FJ.rowsMsg(tb, 14, '이 조건에 맞는 매장이 없습니다.');
   const sl = dash.data('stores_ly');
   const lyStores = new Map(sl.status === 'ok' ? sl.data.map((r) => [r.store_code, r]) : []);
   const picked = dash.params().store || '';
@@ -4484,12 +4497,30 @@ dash.draw('store-rows', (tb) => {
     tr.addEventListener('click', go);
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     const ly = lyStores.get(r.store_code) || {};
-    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.td(FJ.won(r.net), 'n'), FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
+    const dayTd = document.createElement('td'); dayTd.className = 'n';
+    dayTd.append(document.createTextNode(FJ.won(r.day_net)));
+    if (r.day_wow != null) { const sp = document.createElement('span'); sp.className = 'm'; sp.style.marginLeft = '5px'; sp.style.fontSize = '0.85em'; const w = document.createElement('b'); w.className = FJ.tone(r.day_wow); w.style.fontWeight = '500'; w.textContent = FJ.signed(r.day_wow); sp.append('(', w, ')'); dayTd.append(sp); }
+    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.td(FJ.won(r.net), 'n'), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
       FJ.td(ly.ly_net > 0 ? FJ.signed(ly.yoy) : '신규', 'n ' + (ly.ly_net > 0 ? FJ.tone(ly.yoy) : 'm')), FJ.td(FJ.won(r.confirmed), 'n'),
       FJ.td(FJ.int(r.qty), 'n'), FJ.td(FJ.won(r.aov), 'n'), FJ.td(FJ.pct(r.return_rate), 'n'), FJ.td(FJ.pct(r.member_share), 'n'), FJ.td(FJ.int(r.new_members), 'n'), FJ.td(FJ.pct(r.share), 'n'));
     return tr;
   }));
-  FJ.groupTbody(tb, d.data, 13, 'net', 0);
+  FJ.groupTbody(tb, d.data, 14, 'net', 0);
+});
+
+dash.draw('store-day-select', (sel) => {
+  const d = dash.data('store_daily'), h = dash.data('hist_store_daily');
+  const dow = (s) => '일월화수목금토'[new Date(s + 'T00:00:00Z').getUTCDay()];
+  if (d.status !== 'ok' || !d.data.length) { sel.replaceChildren(new Option('—', '')); return; }
+  const histDates = h.status === 'ok' ? h.data.map((r) => r.date) : [];
+  const dates = Array.from(new Set([...d.data.map((r) => r.date), ...histDates])).sort().reverse();
+  const last = Array.from(new Set(d.data.map((r) => r.date))).sort().reverse()[0];
+  sel.replaceChildren(...dates.map((s, i) => new Option(`${+s.slice(5, 7)}/${+s.slice(8, 10)}(${dow(s)})${i === 0 ? ' · 마지막 판매일' : ''}`, s)));
+  const cur = dash.params().sday && dates.includes(dash.params().sday) ? dash.params().sday : last;
+  sel.value = cur;
+  sel.onchange = () => dash.setParams({ sday: sel.value === last ? '' : sel.value });
+  const th = document.getElementById('store-day-th');
+  if (th) th.innerHTML = `일매출 <small class="fj-th-note">${+cur.slice(5, 7)}/${+cur.slice(8, 10)}(${dow(cur)})${cur === last ? ' 어제 마감' : ''}</small>`;
 });
 
 dash.draw('types', (el) => {
