@@ -123,6 +123,8 @@ const types = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
   '.ico': 'image/x-icon',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -172,27 +174,40 @@ function loginPage(message) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="FJ 매출">
-<title>FJ 매출 현황</title>
+<title>FJ Sales team</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
 <style>
 :root { --bg: #f6f7f9; --panel: #ffffff; --fg: #17191c; --muted: #646b75; --line: #e3e6ea; --accent: #2f5fd0; --bad: #c8372d; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root { --bg: #111317; --panel: #1a1d22; --fg: #eceef1; --muted: #9aa1ab; --line: #2b2f36; --accent: #6f97ff; --bad: #ff6b5e; color-scheme: dark; } }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg); color: var(--fg); font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; display: grid; place-items: center; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-form { width: 100%; max-width: 340px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 28px 24px; display: flex; flex-direction: column; gap: 14px; }
-h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
-p { margin: 0; color: var(--muted); font-size: 14px; }
-label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
-input { font: inherit; font-size: 18px; letter-spacing: 0.2em; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
-input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button { font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: var(--accent); border: 0; border-radius: 8px; padding: 11px; cursor: pointer; }
-.msg { color: var(--bad); }
+body { background: #0c0e12; color: #eceef1; font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; position: relative; min-height: 100%; overflow: hidden; }
+.bg { position: fixed; inset: 0; display: flex; z-index: 0; }
+.bg img { flex: 1; min-width: 0; height: 100%; object-fit: cover; filter: brightness(0.62) saturate(0.95); }
+.bg::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 38%, rgba(10,12,16,0.35) 0%, rgba(10,12,16,0.72) 62%, rgba(8,10,14,0.9) 100%); }
+.wrap { position: relative; z-index: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px max(16px, env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; }
+.fjlogo { width: 76px; height: auto; filter: drop-shadow(0 2px 14px rgba(0,0,0,0.55)); }
+form { width: 100%; max-width: 348px; background: rgba(22,25,30,0.72); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 28px 24px; display: flex; flex-direction: column; gap: 14px; box-shadow: 0 18px 50px rgba(0,0,0,0.5); }
+h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.01em; color: #fff; }
+p { margin: 0; color: #bcc2cc; font-size: 14px; line-height: 1.45; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #aab0ba; }
+input { font: inherit; font-size: 18px; letter-spacing: 0.1em; color: #fff; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; padding: 10px 12px; }
+input::placeholder { color: rgba(255,255,255,0.4); }
+input:focus-visible, button:focus-visible { outline: 2px solid #6f97ff; outline-offset: 2px; }
+button { font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: #3f6fe0; border: 0; border-radius: 8px; padding: 12px; cursor: pointer; margin-top: 4px; }
+button:hover { background: #4b7af0; }
+.msg { color: #ff6b5e; }
 </style>
 </head>
 <body>
+<div class="bg" aria-hidden="true">
+  <img src="/login-bg1.jpg" alt="">
+  <img src="/login-bg2.jpg" alt="">
+</div>
+<main class="wrap">
+<img class="fjlogo" src="/fj-logo-white.png" alt="FJ">
 <form method="post" action="/login">
-  <h1>FJ 매출 현황</h1>
+  <h1>FJ Sales team</h1>
   <p>팀원 전용 페이지입니다. 아이디와 비밀번호를 입력해 주세요.</p>
   ${msg}
   <label for="userid">아이디
@@ -203,6 +218,7 @@ button { font: inherit; font-size: 15px; font-weight: 600; color: #fff; backgrou
   </label>
   <button type="submit">들어가기</button>
 </form>
+</main>
 </body>
 </html>`;
 }
@@ -1137,7 +1153,7 @@ http.createServer((req, res) => {
     return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master', 'evals', 'stock'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
-  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js)$/.test(pathname)) {
+  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js|login-bg1\.jpg|login-bg2\.jpg|fj-logo-white\.png)$/.test(pathname)) {
     return fs.readFile(path.join(root, pathname), (err, body) => {
       if (err) { res.writeHead(404); return res.end(); }
       const ext = path.extname(pathname), sw = pathname === '/sw.js';
