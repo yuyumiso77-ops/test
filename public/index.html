@@ -213,8 +213,14 @@ td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
-.rt-type-head { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); padding: 6px 10px; margin: 14px 0 6px; background: var(--color-panel); border-left: 3px solid var(--c1); border-radius: 0 6px 6px 0; }
-.rt-type-head:first-of-type { margin-top: 2px; }
+details.rt-type { margin: 10px 0 0; }
+details.rt-type > .rt-pick { margin-left: 10px; }
+summary.rt-type-head { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); padding: 9px 11px; background: var(--color-panel); border-left: 3px solid var(--c1); border-radius: 0 7px 7px 0; -webkit-tap-highlight-color: transparent; }
+summary.rt-type-head::-webkit-details-marker { display: none; }
+summary.rt-type-head::before { content: "▶"; font-size: 0.7em; color: var(--color-fg-muted); transition: transform 0.15s; }
+details.rt-type[open] > summary.rt-type-head::before { transform: rotate(90deg); }
+summary.rt-type-head:hover { background: var(--color-bg); }
+.rt-type-sub { font-weight: var(--cds-font-weight-regular); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
 .rt-ret-head { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 10px 0 2px; border-top: 1px solid var(--color-border-line); margin-top: 4px; }
 .rt-ret-head:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
@@ -4928,6 +4934,7 @@ function rtPickGroups(data, mode) { // mode: 'out'(보낼, from 기준) / 'in'(�
   if (store) groups = groups.filter((g) => g.sc === store);
   return { groups, store };
 }
+const rtOpenTypes = { out: new Set(), in: new Set() }; // 피킹/입고 리스트에서 펼쳐둔 유통형태 기억
 function rtRenderPick(el, mode) {
   const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(rtMk('p', 'fj-empty', '매장별 재고 자료를 올리면 나옵니다.')); return; }
@@ -4936,10 +4943,9 @@ function rtRenderPick(el, mode) {
   if (!groups.length) { el.replaceChildren(rtMk('p', 'fj-empty', store ? `이 매장이 ${verb} 재고가 없습니다.` : `${verb} 재고가 없습니다.`)); return; }
   const salesMap = rtSalesMap();
   const legend = rtMk('div', 'rt-trend-legend', '📊 막대 = 최근 8주 주간 판매량 (왼쪽 8주 전 → 오른쪽 지난주) · 오른쪽 숫자 = 8주 합계.  주는곳이 낮고(안 팔림) 받는곳이 높을수록(잘 나감) 이동이 맞다는 뜻. 양쪽 다 막대가 거의 없으면 판매가 적어 사이즈 결품·죽은재고 정리 목적의 이동이에요.');
-  const nodes = [legend]; let lastType = null;
   const typeLabel = { '백화점': '🏬 백화점', '아울렛': '🏭 아울렛', '대리점': '🏪 대리점' };
-  groups.forEach((g) => {
-    if (!store && g.type !== lastType) { lastType = g.type; const cnt = groups.filter((x) => x.type === g.type).length; nodes.push(rtMk('div', 'rt-type-head', `${typeLabel[g.type] || (g.type || '기타')} · ${cnt}개 매장`)); }
+  // 매장 하나(매장 줄) 만들기
+  const buildStore = (g) => {
     const det = document.createElement('details'); det.className = 'rt-pick'; if (store) det.open = true;
     const sum = document.createElement('summary');
     sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">${verb} ${g.merged.length}품목 · ${FJ.int(g.qty)}개${outLabel ? '' : (g.mgr ? ' · ' + rtEsc(g.mgr) : '')}</span>`;
@@ -4956,8 +4962,28 @@ function rtRenderPick(el, mode) {
       body.append(row);
     });
     det.append(body);
-    nodes.push(det);
-  });
+    return det;
+  };
+  const nodes = [legend];
+  if (store) {
+    // 우리 매장 하나 선택 시: 바로 펼쳐서 보여줌
+    groups.forEach((g) => nodes.push(buildStore(g)));
+  } else {
+    // 전체: 유통 형태별로 접기(details). 평상시엔 접혀 있고 클릭하면 펼쳐짐
+    const byType = new Map();
+    groups.forEach((g) => { if (!byType.has(g.type)) byType.set(g.type, []); byType.get(g.type).push(g); });
+    for (const [type, list] of byType) {
+      const sec = document.createElement('details'); sec.className = 'rt-type';
+      sec.open = rtOpenTypes[mode].has(type); // 펼친 상태 기억 (재렌더돼도 유지), 평상시엔 접힘
+      sec.addEventListener('toggle', () => { if (sec.open) rtOpenTypes[mode].add(type); else rtOpenTypes[mode].delete(type); });
+      const qty = d3.sum(list, (g) => g.qty);
+      const sm = document.createElement('summary'); sm.className = 'rt-type-head';
+      sm.innerHTML = `${typeLabel[type] || (type || '기타')} <span class="rt-type-sub">· ${list.length}개 매장 · ${FJ.int(qty)}개</span>`;
+      sec.append(sm);
+      list.forEach((g) => sec.append(buildStore(g)));
+      nodes.push(sec);
+    }
+  }
   el.replaceChildren(...nodes);
 }
 dash.draw('rt-picklist', (el) => rtRenderPick(el, 'out'));
