@@ -208,6 +208,8 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
+.rt-type-head { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); padding: 6px 10px; margin: 14px 0 6px; background: var(--color-panel); border-left: 3px solid var(--c1); border-radius: 0 6px 6px 0; }
+.rt-type-head:first-of-type { margin-top: 2px; }
 .rt-ret-head { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 10px 0 2px; border-top: 1px solid var(--color-border-line); margin-top: 4px; }
 .rt-ret-head:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
@@ -4904,10 +4906,13 @@ function rtTrendCell(map, donorSc, recvSc, pc) {
   cell.append(mkRow('주는곳', dArr, false), mkRow('받는곳', rArr, true));
   return cell;
 }
+const RT_TYPE_RANK = { '백화점': 0, '아울렛': 1, '대리점': 2 };
+const rtTypeRank = (t) => (t in RT_TYPE_RANK ? RT_TYPE_RANK[t] : 3);
 function rtPickGroups(data, mode) { // mode: 'out'(보낼, from 기준) / 'in'(받을, to 기준)
   const keyF = mode === 'out' ? ((m) => m.from_sc) : ((m) => m.to_sc);
   const by = d3.group(data, keyF);
-  let groups = [...by.values()].map((list) => ({ sc: mode === 'out' ? list[0].from_sc : list[0].to_sc, store: mode === 'out' ? list[0].from : list[0].to, mgr: list[0].to_mgr, merged: rtMergeSizes(list, mode === 'out' ? 'to' : 'from'), qty: d3.sum(list, (x) => x.qty) })).sort((a, b) => b.qty - a.qty);
+  let groups = [...by.values()].map((list) => ({ sc: mode === 'out' ? list[0].from_sc : list[0].to_sc, store: mode === 'out' ? list[0].from : list[0].to, type: mode === 'out' ? list[0].from_type : list[0].to_type, mgr: list[0].to_mgr, merged: rtMergeSizes(list, mode === 'out' ? 'to' : 'from'), qty: d3.sum(list, (x) => x.qty) }))
+    .sort((a, b) => rtTypeRank(a.type) - rtTypeRank(b.type) || b.qty - a.qty); // 백화점→아울렛→대리점→기타, 그 안에서 수량순
   const store = dash.params().rtstore;
   if (store) groups = groups.filter((g) => g.sc === store);
   return { groups, store };
@@ -4920,7 +4925,10 @@ function rtRenderPick(el, mode) {
   if (!groups.length) { el.replaceChildren(rtMk('p', 'fj-empty', store ? `이 매장이 ${verb} 재고가 없습니다.` : `${verb} 재고가 없습니다.`)); return; }
   const salesMap = rtSalesMap();
   const legend = rtMk('div', 'rt-trend-legend', '📊 막대 = 최근 8주 주간 판매량 (왼쪽 8주 전 → 오른쪽 지난주) · 오른쪽 숫자 = 8주 합계.  주는곳이 낮고(안 팔림) 받는곳이 높을수록(잘 나감) 이동이 맞다는 뜻. 양쪽 다 막대가 거의 없으면 판매가 적어 사이즈 결품·죽은재고 정리 목적의 이동이에요.');
-  el.replaceChildren(legend, ...groups.map((g) => {
+  const nodes = [legend]; let lastType = null;
+  const typeLabel = { '백화점': '🏬 백화점', '아울렛': '🏭 아울렛', '대리점': '🏪 대리점' };
+  groups.forEach((g) => {
+    if (!store && g.type !== lastType) { lastType = g.type; const cnt = groups.filter((x) => x.type === g.type).length; nodes.push(rtMk('div', 'rt-type-head', `${typeLabel[g.type] || (g.type || '기타')} · ${cnt}개 매장`)); }
     const det = document.createElement('details'); det.className = 'rt-pick'; if (store) det.open = true;
     const sum = document.createElement('summary');
     sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">${verb} ${g.merged.length}품목 · ${FJ.int(g.qty)}개${outLabel ? '' : (g.mgr ? ' · ' + rtEsc(g.mgr) : '')}</span>`;
@@ -4937,8 +4945,9 @@ function rtRenderPick(el, mode) {
       body.append(row);
     });
     det.append(body);
-    return det;
-  }));
+    nodes.push(det);
+  });
+  el.replaceChildren(...nodes);
 }
 dash.draw('rt-picklist', (el) => rtRenderPick(el, 'out'));
 dash.draw('rt-store-select', (sel) => {
