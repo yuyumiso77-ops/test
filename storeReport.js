@@ -302,6 +302,10 @@ const CSS = `:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--fg:#141821;--mu
 ::selection{background:var(--accent-soft)}
 main{max-width:880px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right)) 56px max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:20px}
 .hero{display:flex;flex-direction:column;gap:4px}
+.hero-top{display:flex;align-items:center;gap:11px}
+.hero-logo{height:30px;width:auto;flex:0 0 auto}
+.hero-logo-dark{display:none}
+@media(prefers-color-scheme:dark){.hero-logo-light{display:none}.hero-logo-dark{display:inline-block}}
 h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.025em}h2{margin:0 0 12px;font-size:17px;font-weight:700;letter-spacing:-.01em;display:flex;align-items:center}
 section>h2::before{content:"";flex:0 0 auto;width:4px;height:17px;border-radius:3px;background:var(--accent);margin-right:9px}
 .muted{color:var(--muted);font-size:13px}
@@ -632,7 +636,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   const catT = r.net > 0 ? r.cats.map(([c, v]) => `${esc(c)} ${pct(v / r.net)}`).join(' · ') : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
-<header class="hero"><h1>${esc(r.store)}</h1><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
+<header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
 ${targetSec(r)}
 ${benchSec(r)}

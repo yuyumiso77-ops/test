@@ -1153,7 +1153,7 @@ http.createServer((req, res) => {
     return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master', 'evals', 'stock'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
   // 탭 아이콘은 로그인 전에도 보이게
-  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js|login-bg1\.jpg|login-bg2\.jpg|fj-logo-white\.png)$/.test(pathname)) {
+  if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js|login-bg1\.jpg|login-bg2\.jpg|fj-logo-white\.png|fj-logo-dark\.png)$/.test(pathname)) {
     return fs.readFile(path.join(root, pathname), (err, body) => {
       if (err) { res.writeHead(404); return res.end(); }
       const ext = path.extname(pathname), sw = pathname === '/sw.js';
