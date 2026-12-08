@@ -166,6 +166,9 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 #store-table thead th:nth-child(1), #store-table thead th:nth-child(2) { z-index: 3; }
 #store-table tbody tr.fj-group td { position: sticky; left: 0; z-index: 2; background: var(--color-bg); }
 #store-table tbody tr.pick:hover td:nth-child(1), #store-table tbody tr.pick:hover td:nth-child(2), #store-table tbody tr.is-picked td:nth-child(1), #store-table tbody tr.is-picked td:nth-child(2) { background: var(--color-panel); }
+/* 전체 합계 줄 (매출 표 상단) */
+.fj-table tbody tr.fj-grand td { background: var(--color-panel); font-weight: var(--cds-font-weight-medium); border-bottom: 2px solid var(--color-border-line); }
+#store-table tbody tr.fj-grand td:nth-child(1), #store-table tbody tr.fj-grand td:nth-child(2) { background: var(--color-panel); }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
 .fj-hbar { display: grid; grid-template-columns: 112px 1fr; gap: 4px var(--cds-gap-md); align-items: center; }
 .fj-hbar-name { font-size: var(--cds-font-size-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1453,12 +1456,15 @@ dash.calc('stores', {
       const weekNet = d3.sum(v.filter((r) => curSet.has(r.date)), (r) => +r.net);
       const prevNet = prevWeekMap.get(store_code) || 0;
       const dayNet = dayMap.get(store_code) || 0, dayPrevNet = dayPrevMap.get(store_code) || 0;
+      const returns = s('returns'), mo = mem.get(store_code) || {};
       return { store_code, store: v[0].store, type: v[0].type, net: s('net'), confirmed: s('confirmed'), qty: s('qty'),
-        aov: receipts ? sales / receipts : null, return_rate: sales ? s('returns') / sales : null,
+        aov: receipts ? sales / receipts : null, return_rate: sales ? returns / sales : null,
         day_net: dayNet, day_wow: dayPrevHas && dayPrevNet > 0 ? dayNet / dayPrevNet - 1 : null,
         week_net: weekNet, wow: prevHas && prevNet > 0 ? weekNet / prevNet - 1 : null,
-        member_share: (() => { const o = mem.get(store_code) || {}; return o.ms + o.ns > 0 ? o.ms / (o.ms + o.ns) : null; })(), // 반품 전 판매금액 기준
-        new_members: (mem.get(store_code) || {}).fresh || 0 };
+        member_share: mo.ms + mo.ns > 0 ? mo.ms / (mo.ms + mo.ns) : null, // 반품 전 판매금액 기준
+        new_members: mo.fresh || 0,
+        // 합계 계산용 성분
+        _sales: sales, _receipts: receipts, _returns: returns, _prev_week: prevNet, _day_prev: dayPrevNet, _ms: mo.ms || 0, _ns: mo.ns || 0, _prevHas: prevHas, _dayPrevHas: dayPrevHas };
     }).filter((r) => r.net !== 0 || r.qty !== 0);
     const total = d3.sum(out, (r) => r.net);
     return out.sort((a, b) => b.net - a.net).map((r, i) => ({ rank: i + 1, ...r, share: total ? r.net / total : null }));
@@ -2374,7 +2380,7 @@ dash.calc('mdet_stores', {
     const t = roll(window.FJ.monthRows(hist, cur, m)), pv = roll(window.FJ.monthRows(hist, cur, pm)), l = roll(ly.filter((r) => r.date.startsWith(lyM)));
     const names = new Map(cur.concat(hist).map((r) => [r.store_code, r.store]));
     const types = new Map(cur.concat(hist).map((r) => [r.store_code, r.type]));
-    return Array.from(t, ([code, net]) => ({ store_code: code, store: names.get(code), type: types.get(code), net, mom: pv.get(code) > 0 ? net / pv.get(code) - 1 : null, yoy: l.get(code) > 0 ? net / l.get(code) - 1 : null }))
+    return Array.from(t, ([code, net]) => ({ store_code: code, store: names.get(code), type: types.get(code), net, mom: pv.get(code) > 0 ? net / pv.get(code) - 1 : null, yoy: l.get(code) > 0 ? net / l.get(code) - 1 : null, _pv: pv.get(code) || 0, _ly: l.get(code) || 0 }))
       .filter((r) => r.net > 0 && !/사용중지/.test(r.store || '')).sort((a, b) => b.net - a.net).map((r, i) => ({ rank: i + 1, ...r }));
   },
 });
@@ -3599,6 +3605,13 @@ dash.draw('mdet-store-rows', (tb) => {
     return tr;
   }));
   FJ.groupTbody(tb, d.data, 5, 'net', 0);
+  const D = d.data, sum = (k) => d3.sum(D, (r) => +r[k] || 0);
+  const tNet = sum('net'), tPv = sum('_pv'), tLy = sum('_ly');
+  const total = document.createElement('tr'); total.className = 'fj-total fj-grand';
+  total.append(FJ.td('', 'n'), FJ.td(`합계 · ${D.length}개 매장`), FJ.td(FJ.won(tNet), 'n'),
+    FJ.td(tPv > 0 ? FJ.signed(tNet / tPv - 1) : '—', 'n ' + (tPv > 0 ? FJ.tone(tNet / tPv - 1) : 'm')),
+    FJ.td(tLy > 0 ? FJ.signed(tNet / tLy - 1) : '—', 'n ' + (tLy > 0 ? FJ.tone(tNet / tLy - 1) : 'm')));
+  if (D.length) tb.insertBefore(total, tb.firstChild);
 });
 dash.draw('mdet-product-rows', (tb) => {
   const d = dash.data('mdet_products');
@@ -4515,6 +4528,23 @@ dash.draw('store-rows', (tb) => {
     return tr;
   }));
   FJ.groupTbody(tb, d.data, 14, 'net', 0);
+  // 전체 합계 (현재 필터 기준) — 표 맨 위
+  const D = d.data, sum = (k) => d3.sum(D, (r) => +r[k] || 0);
+  const tNet = sum('net'), tDay = sum('day_net'), tWeek = sum('week_net'), tPrev = sum('_prev_week'), tDayPrev = sum('_day_prev');
+  const tSales = sum('_sales'), tRec = sum('_receipts'), tRet = sum('_returns'), tMs = sum('_ms'), tNs = sum('_ns');
+  const tLy = d3.sum(D, (r) => { const l = lyStores.get(r.store_code); return l ? +l.ly_net || 0 : 0; });
+  const anyPrev = D.some((r) => r._prevHas), anyDayPrev = D.some((r) => r._dayPrev > 0 && r._dayPrevHas);
+  const tWow = anyPrev && tPrev > 0 ? tWeek / tPrev - 1 : null;
+  const tDayWow = anyDayPrev && tDayPrev > 0 ? tDay / tDayPrev - 1 : null;
+  const tAov = tRec ? tSales / tRec : null, tRr = tSales ? tRet / tSales : null, tMsh = tMs + tNs > 0 ? tMs / (tMs + tNs) : null;
+  const total = document.createElement('tr'); total.className = 'fj-total fj-grand';
+  const gDay = document.createElement('td'); gDay.className = 'n';
+  gDay.append(document.createTextNode(FJ.won(tDay)));
+  if (tDayWow != null) { const sp = document.createElement('span'); sp.className = 'm'; sp.style.marginLeft = '5px'; sp.style.fontSize = '0.85em'; const w = document.createElement('b'); w.className = FJ.tone(tDayWow); w.style.fontWeight = '500'; w.textContent = FJ.signed(tDayWow); sp.append('(', w, ')'); gDay.append(sp); }
+  total.append(FJ.td('', 'n'), FJ.td(`합계 · ${D.length}개 매장`), FJ.td('', 'm'), FJ.td(FJ.won(tNet), 'n'), gDay, FJ.td(FJ.signed(tWow), 'n ' + FJ.tone(tWow)),
+    FJ.td(tLy > 0 ? FJ.signed(tNet / tLy - 1) : '—', 'n ' + (tLy > 0 ? FJ.tone(tNet / tLy - 1) : 'm')), FJ.td(FJ.won(sum('confirmed')), 'n'),
+    FJ.td(FJ.int(sum('qty')), 'n'), FJ.td(FJ.won(tAov), 'n'), FJ.td(FJ.pct(tRr), 'n'), FJ.td(FJ.pct(tMsh), 'n'), FJ.td(FJ.int(sum('new_members')), 'n'), FJ.td(FJ.pct(1), 'n'));
+  tb.insertBefore(total, tb.firstChild);
 });
 
 dash.draw('store-day-select', (sel) => {
