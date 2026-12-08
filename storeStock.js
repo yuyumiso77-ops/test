@@ -62,7 +62,21 @@ function recentWeekVel(swFile, hwFile) {
 }
 
 // 색상·사이즈(SKU)별 이동 추천: 품번 주판매(vel)를 사이즈 판매 비중으로 배분해 받을 매장의 부족분 산출
-function buildMoves(skuRows, vel, TARGET = 2) {
+// products.csv에서 품번 → 분류(어패럴/골프화/장갑)·아이템·시즌
+function loadCatMap(productsFile) {
+  const map = new Map();
+  try {
+    if (!productsFile || !fs.existsSync(productsFile)) return map;
+    const L = fs.readFileSync(productsFile, 'utf8').trim().split('\n');
+    const h = L[0].split(','), pi = h.indexOf('product_code'), li = h.indexOf('line'), ii = h.indexOf('item'), si = h.indexOf('season');
+    if (pi < 0) return map;
+    const catOf = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : '어패럴');
+    for (let k = 1; k < L.length; k++) { const c = L[k].split(','); const pc = c[pi]; if (!pc || map.has(pc)) continue; map.set(pc, { cat: catOf((c[li] || '').trim()), item: (c[ii] || '').trim(), season: si >= 0 ? (c[si] || '').trim() : '' }); }
+  } catch { /* 무시 */ }
+  return map;
+}
+
+function buildMoves(skuRows, vel, catMap = new Map(), TARGET = 2) {
   // 매장코드 → 매장명/유통형태 (받을 매장은 그 SKU 재고가 0이라 행이 없을 수 있어 전역 맵으로)
   const sName = new Map(), sType = new Map();
   for (const a of skuRows) { if (a.store) sName.set(a.sc, a.store); if (a.type) sType.set(a.sc, a.type); }
@@ -101,8 +115,8 @@ function buildMoves(skuRows, vel, TARGET = 2) {
           if (need <= 0) break;
           if (dn.surplus <= 0 || dn.sc === rc.sc) continue;
           const q = Math.min(need, dn.surplus);
-          const da = stk.get(dn.sc + '\u0001' + isz) || {}, ra = stk.get(rc.sc + '\u0001' + isz) || {};
-          moves.push({ product_code: pc, name, item_no: it, color: da.color || ra.color || '', size: sz, from_sc: dn.sc, from_store: sName.get(dn.sc) || da.store || dn.sc, from_type: sType.get(dn.sc) || da.type || '', from_stock: dn.surplus, to_sc: rc.sc, to_store: sName.get(rc.sc) || ra.store || rc.sc, to_type: sType.get(rc.sc) || ra.type || '', to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.w * 100) / 100, qty: q });
+          const da = stk.get(dn.sc + '\u0001' + isz) || {}, ra = stk.get(rc.sc + '\u0001' + isz) || {}, ci = catMap.get(pc) || {};
+          moves.push({ product_code: pc, name, cat: ci.cat || '어패럴', item: ci.item || '', season: ci.season || '', item_no: it, color: da.color || ra.color || '', size: sz, from_sc: dn.sc, from_store: sName.get(dn.sc) || da.store || dn.sc, from_type: sType.get(dn.sc) || da.type || '', from_stock: dn.surplus, to_sc: rc.sc, to_store: sName.get(rc.sc) || ra.store || rc.sc, to_type: sType.get(rc.sc) || ra.type || '', to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.w * 100) / 100, qty: q });
           dn.surplus -= q; need -= q;
         }
       }
@@ -135,10 +149,10 @@ function toStockCsv(skuRows, vel) {
 }
 
 function toMovesCsv(moves) {
-  const head = ['product_code', 'name', 'item_no', 'color', 'size', 'from_sc', 'from_store', 'from_type', 'from_stock', 'to_sc', 'to_store', 'to_type', 'to_stock', 'to_wk', 'qty'];
+  const head = ['product_code', 'name', 'cat', 'item', 'season', 'item_no', 'color', 'size', 'from_sc', 'from_store', 'from_type', 'from_stock', 'to_sc', 'to_store', 'to_type', 'to_stock', 'to_wk', 'qty'];
   const lines = [head.join(',')];
   for (const m of moves) lines.push(head.map((h) => csvEsc(m[h])).join(','));
   return lines.join('\n') + '\n';
 }
 
-module.exports = { parseSku, recentWeekVel, buildMoves, toStockCsv, toMovesCsv };
+module.exports = { parseSku, recentWeekVel, loadCatMap, buildMoves, toStockCsv, toMovesCsv };

@@ -608,7 +608,7 @@ function handleUpload(req, res, by, kind = 'sales') {
         const sku = await SS.parseSku(tmp);
         const { weeks, vel } = SS.recentWeekVel(currentFile('sku_week.csv'), currentFile('hist_sku_week.csv'));
         const { csv, rows, stores } = SS.toStockCsv(sku, vel);
-        const moves = SS.buildMoves(sku, vel);
+        const moves = SS.buildMoves(sku, vel, SS.loadCatMap(currentFile('products.csv')));
         fs.mkdirSync(dataDir, { recursive: true });
         const writeAtomic = (name, body) => { const t = path.join(dataDir, `.${name}-${Date.now()}.csv`); fs.writeFileSync(t, body); fs.renameSync(t, path.join(dataDir, name + '.csv')); };
         writeAtomic('store_stock', csv);

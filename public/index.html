@@ -63,7 +63,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
-  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '' };
+  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtfrom: '', rtto: '', rtcat: '', rtitem: '', rtseason: '' };
   let params = { ...defaults }, memo = {}, scheduled = false;
   function load(id) {
     if (pending[id]) return;
@@ -894,6 +894,17 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <h2>주간 로테이션 (재고 이동 · 색상·사이즈)</h2>
       <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. 품번 주판매를 사이즈 판매 비중으로 배분해 <b>잘 팔리는데 그 사이즈가 없는 매장</b>으로, <b>그 품번이 안 팔리는 매장</b>의 같은 SKU 재고를 보냅니다. 위 담당자·유통 형태 필터는 받을 매장 기준입니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
     </div>
+    <div class="fj-controls" style="margin:2px 0 10px">
+      <label class="fj-ctl"><span class="fj-label">상품 분류</span>
+        <select class="dash-select" data-draw="rt-cat-select"></select>
+      </label>
+      <label class="fj-ctl" id="rt-item-ctl"><span class="fj-label">어패럴 아이템</span>
+        <select class="dash-select" data-draw="rt-item-select" data-source="rt_moves"></select>
+      </label>
+      <label class="fj-ctl"><span class="fj-label">시즌</span>
+        <select class="dash-select" data-draw="rt-season-select" data-source="rt_moves"></select>
+      </label>
+    </div>
     <div class="fj-kpis" data-draw="rt-kpis" data-source="rt_view"></div>
     <div class="fj-tablewrap tall">
       <table class="fj-table" id="rt-table" data-source="rt_view">
@@ -913,10 +924,20 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <h2 style="font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium)">📦 보낼 매장별 피킹 리스트</h2>
       <span class="fj-label">위 이동 추천을 <b>보낼 매장(출고 매장)</b> 기준으로 묶었습니다. 매장 줄의 <b>복사</b>를 누르면 그 매장이 보낼 색상·사이즈·받을 매장·수량을 단톡·메신저로 바로 보낼 수 있고, <button type="button" class="fj-clear" data-draw="rt-pick-csv">전체 CSV 내려받기</button>로 엑셀 파일도 받습니다. (위 담당자·유통 형태 필터가 받을 매장 기준으로 함께 적용됩니다)</span>
     </div>
+    <div class="fj-controls" style="margin:2px 0 10px">
+      <label class="fj-ctl"><span class="fj-label">주는 매장 선택 → 받는 매장 자동 표시</span>
+        <select class="dash-select" data-draw="rt-from-select" data-source="rt_view" aria-label="주는 매장"></select>
+      </label>
+    </div>
     <div id="rt-picklist" data-draw="rt-picklist" data-source="rt_view"></div>
     <div class="fj-sec-title" style="margin-top:20px">
       <h2 style="font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium)">📥 받을 매장별 입고 리스트</h2>
       <span class="fj-label">같은 이동안을 <b>받을 매장(입고 매장)</b> 기준으로 묶었습니다. 각 매장이 어떤 색상·사이즈를 <b>어느 매장에서</b> 받을지 확인·전달용입니다. 매장 줄의 <b>복사</b>로 단톡 전송이 되고, CSV는 위 "전체 CSV 내려받기"에 보낼·받을 매장이 모두 들어 있습니다.</span>
+    </div>
+    <div class="fj-controls" style="margin:2px 0 10px">
+      <label class="fj-ctl"><span class="fj-label">받는 매장 선택 → 주는 매장 자동 표시</span>
+        <select class="dash-select" data-draw="rt-to-select" data-source="rt_view" aria-label="받는 매장"></select>
+      </label>
     </div>
     <div id="rt-inbound" data-draw="rt-inbound" data-source="rt_view"></div>
   </section>
@@ -1918,11 +1939,14 @@ dash.calc('rt_view', {
   title: '주간 로테이션 재고이동 (색상·사이즈)',
   description: '매장별 재고와 최근 4주 판매로 계산한 색상(ITEM번호)·사이즈(규격)별 재고 이동 추천. 품번 주판매를 사이즈 판매 비중으로 배분해 받을 매장의 부족 사이즈를 산출하고, 그 품번이 안 팔리는 매장의 같은 SKU 재고를 보냅니다.',
   fn: (moves, managers) => {
-    const { type = '', mgr = '' } = dash.params();
+    const { type = '', mgr = '', rtcat = '', rtitem = '', rtseason = '' } = dash.params();
     const mgrOf = new Map((managers || []).map((r) => [r.store_code, r.manager]));
-    let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, item_no: m.item_no, color: m.color, size: m.size, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
+    let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, cat: m.cat, item: m.item, season: m.season, item_no: m.item_no, color: m.color, size: m.size, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
     if (type) out = out.filter((m) => m.to_type === type);
     if (mgr) out = out.filter((m) => m.to_mgr === mgr);
+    if (rtcat) out = out.filter((m) => m.cat === rtcat);
+    if (rtcat === '어패럴' && rtitem) out = out.filter((m) => m.item === rtitem);
+    if (rtseason) out = out.filter((m) => m.season === rtseason);
     return out.sort((a, b) => (b.to_wk * b.qty) - (a.to_wk * a.qty));
   },
 });
@@ -4630,6 +4654,31 @@ dash.draw('rt-asof', (el) => {
   const stores = new Set(s.data.map((r) => r.store_code)), prods = new Set(s.data.map((r) => r.product_code));
   el.textContent = `· 재고 자료: 매장 ${stores.size}곳 · 품번 ${prods.size.toLocaleString('ko-KR')}개`;
 });
+dash.draw('rt-cat-select', (sel) => {
+  sel.replaceChildren(new Option('전체', ''), new Option('어패럴', '어패럴'), new Option('골프화', '골프화'), new Option('장갑', '장갑'));
+  sel.value = dash.params().rtcat || '';
+  sel.onchange = () => dash.setParams({ rtcat: sel.value, rtitem: '' });
+});
+dash.draw('rt-item-select', (sel) => {
+  const ctl = document.getElementById('rt-item-ctl');
+  if ((dash.params().rtcat || '') !== '어패럴') { if (ctl) ctl.style.display = 'none'; return; }
+  if (ctl) ctl.style.display = '';
+  const d = dash.data('rt_moves');
+  if (d.status !== 'ok') { sel.replaceChildren(new Option('—', '')); return; }
+  const cnt = d3.rollup(d.data.filter((m) => m.cat === '어패럴' && m.item), (v) => d3.sum(v, (x) => +x.qty || 0), (m) => m.item);
+  const items = [...cnt.entries()].sort((a, b) => b[1] - a[1]);
+  sel.replaceChildren(new Option('전체', ''), ...items.map(([it]) => new Option(it, it)));
+  sel.value = dash.params().rtitem && cnt.has(dash.params().rtitem) ? dash.params().rtitem : '';
+  sel.onchange = () => dash.setParams({ rtitem: sel.value });
+});
+dash.draw('rt-season-select', (sel) => {
+  const d = dash.data('rt_moves');
+  if (d.status !== 'ok') { sel.replaceChildren(new Option('—', '')); return; }
+  const seasons = [...new Set(d.data.map((m) => m.season).filter(Boolean))].sort().reverse();
+  sel.replaceChildren(new Option('전체', ''), ...seasons.map((s) => new Option(s, s)));
+  sel.value = dash.params().rtseason && seasons.includes(dash.params().rtseason) ? dash.params().rtseason : '';
+  sel.onchange = () => dash.setParams({ rtseason: sel.value });
+});
 dash.draw('rt-kpis', (el) => {
   const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(); return; }
@@ -4653,7 +4702,7 @@ dash.draw('rt-rows', (tb) => {
   tb.replaceChildren(...d.data.slice(0, 400).map((m) => {
     const tr = document.createElement('tr');
     const prod = document.createElement('td');
-    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', m.product_code));
+    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', `${m.product_code}${m.season ? ' · ' + m.season : ''}${m.cat === '어패럴' && m.item ? ' · ' + m.item : ''}`));
     const cs = document.createElement('td');
     cs.append(rtMk('div', '', m.size || '-'), rtMk('div', 'm', m.color || ''));
     const from = document.createElement('td');
@@ -4666,29 +4715,69 @@ dash.draw('rt-rows', (tb) => {
 });
 const rtEsc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rtClean = (s) => (s || '').replace(/^KR\s*/, '');
-function rtPickLines(list) { return list.slice().sort((a, b) => (a.to || '').localeCompare(b.to || '', 'ko') || (a.name || '').localeCompare(b.name || '', 'ko')); }
+// 같은 상품·색상·상대매장이면 사이즈를 한 줄로 묶음 (otherKey: 'to'=받을, 'from'=보낼)
+function rtMergeSizes(list, otherKey) {
+  const map = new Map();
+  for (const m of list) {
+    const osc = otherKey === 'to' ? m.to_sc : m.from_sc, os = otherKey === 'to' ? m.to : m.from;
+    const k = m.product_code + '\u0001' + (m.color || '') + '\u0001' + osc;
+    let g = map.get(k);
+    if (!g) map.set(k, g = { name: m.name, product_code: m.product_code, color: m.color, other: os, sizes: [], qty: 0 });
+    g.sizes.push({ size: m.size, qty: m.qty }); g.qty += m.qty;
+  }
+  const out = [...map.values()];
+  out.forEach((g) => g.sizes.sort((a, b) => String(a.size).localeCompare(String(b.size), undefined, { numeric: true })));
+  return out.sort((a, b) => (a.other || '').localeCompare(b.other || '', 'ko') || (a.name || '').localeCompare(b.name || '', 'ko'));
+}
+const rtSizeTxt = (g) => g.sizes.map((s) => `${s.size || '-'}×${FJ.int(s.qty)}`).join(', ');
 dash.draw('rt-picklist', (el) => {
   const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(); return; }
   if (!d.data.length) { el.replaceChildren(rtMk('p', 'fj-empty', '보낼 재고가 없습니다.')); return; }
   const byFrom = d3.group(d.data, (m) => m.from_sc);
-  const groups = [...byFrom.values()].map((list) => ({ store: list[0].from, list, qty: d3.sum(list, (x) => x.qty) })).sort((a, b) => b.qty - a.qty);
+  let groups = [...byFrom.values()].map((list) => ({ store: list[0].from, fromSc: list[0].from_sc, list, merged: rtMergeSizes(list, 'to'), qty: d3.sum(list, (x) => x.qty) })).sort((a, b) => b.qty - a.qty);
+  const sel = dash.params().rtfrom;
+  if (sel) groups = groups.filter((g) => g.fromSc === sel);
+  if (!groups.length) { el.replaceChildren(rtMk('p', 'fj-empty', sel ? '이 매장이 보낼 재고가 없습니다.' : '보낼 재고가 없습니다.')); return; }
   el.replaceChildren(...groups.map((g) => {
-    const det = document.createElement('details'); det.className = 'rt-pick';
+    const det = document.createElement('details'); det.className = 'rt-pick'; if (sel) det.open = true;
     const sum = document.createElement('summary');
-    sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">보낼 ${g.list.length}건 · ${FJ.int(g.qty)}개</span>`;
+    sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">보낼 ${g.merged.length}품목 · ${FJ.int(g.qty)}개</span>`;
     const btn = rtMk('button', 'rt-copy', '복사'); btn.type = 'button';
-    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const lines = [`[${g.store}] 타 매장 보낼 재고 (로테이션) · ${g.list.length}건 · ${FJ.int(g.qty)}개`]; rtPickLines(g.list).forEach((m) => lines.push(`• ${rtClean(m.name)} · ${m.color || ''} · ${m.size || '-'} → ${m.to} ${FJ.int(m.qty)}개 (품번 ${m.product_code})`)); navigator.clipboard.writeText(lines.join('\n')).then(() => { btn.textContent = '복사됨'; setTimeout(() => (btn.textContent = '복사'), 1200); }); };
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const lines = [`[${g.store}] 타 매장 보낼 재고 (로테이션) · ${g.merged.length}품목 · ${FJ.int(g.qty)}개`]; g.merged.forEach((x) => lines.push(`• ${rtClean(x.name)} · ${x.color || ''} → ${x.other} : ${rtSizeTxt(x)} (${FJ.int(x.qty)}개)`)); navigator.clipboard.writeText(lines.join('\n')).then(() => { btn.textContent = '복사됨'; setTimeout(() => (btn.textContent = '복사'), 1200); }); };
     sum.append(btn); det.append(sum);
     const body = document.createElement('div'); body.className = 'rt-pick-body';
-    rtPickLines(g.list).forEach((m) => {
-      const row = rtMk('div', 'rt-pick-row');
-      row.append(rtMk('span', 'rt-pick-sku', `${rtClean(m.name)} · ${m.color || ''} · ${m.size || '-'}`), rtMk('span', 'rt-pick-to', `→ ${m.to}`), rtMk('span', 'rt-pick-q', `${FJ.int(m.qty)}개`));
+    g.merged.forEach((x) => {
+      const row = rtMk('div', 'rt-pick-row'), sku = rtMk('span', 'rt-pick-sku');
+      sku.append(rtMk('div', '', `${rtClean(x.name)} · ${x.color || ''}`), rtMk('div', 'm', rtSizeTxt(x)));
+      row.append(sku, rtMk('span', 'rt-pick-to', `→ ${x.other}`), rtMk('span', 'rt-pick-q', `${FJ.int(x.qty)}개`));
       body.append(row);
     });
     det.append(body);
     return det;
   }));
+});
+dash.draw('rt-from-select', (sel) => {
+  const d = dash.data('rt_view');
+  if (d.status !== 'ok') { sel.replaceChildren(new Option('—', '')); return; }
+  const byFrom = d3.rollup(d.data, (v) => d3.sum(v, (x) => x.qty), (m) => m.from_sc);
+  const names = new Map(d.data.map((m) => [m.from_sc, m.from]));
+  const donors = [...byFrom.entries()].sort((a, b) => b[1] - a[1]);
+  sel.replaceChildren(new Option(`전체 (${donors.length}개 매장)`, ''), ...donors.map(([sc, q]) => new Option(`${names.get(sc)} · 보낼 ${FJ.int(q)}개`, sc)));
+  const cur = dash.params().rtfrom && byFrom.has(dash.params().rtfrom) ? dash.params().rtfrom : '';
+  sel.value = cur;
+  sel.onchange = () => dash.setParams({ rtfrom: sel.value });
+});
+dash.draw('rt-to-select', (sel) => {
+  const d = dash.data('rt_view');
+  if (d.status !== 'ok') { sel.replaceChildren(new Option('—', '')); return; }
+  const byTo = d3.rollup(d.data, (v) => d3.sum(v, (x) => x.qty), (m) => m.to_sc);
+  const names = new Map(d.data.map((m) => [m.to_sc, m.to]));
+  const recv = [...byTo.entries()].sort((a, b) => b[1] - a[1]);
+  sel.replaceChildren(new Option(`전체 (${recv.length}개 매장)`, ''), ...recv.map(([sc, q]) => new Option(`${names.get(sc)} · 받을 ${FJ.int(q)}개`, sc)));
+  const cur = dash.params().rtto && byTo.has(dash.params().rtto) ? dash.params().rtto : '';
+  sel.value = cur;
+  sel.onchange = () => dash.setParams({ rtto: sel.value });
 });
 dash.draw('rt-pick-csv', (btn) => {
   btn.onclick = () => {
@@ -4706,19 +4795,22 @@ dash.draw('rt-inbound', (el) => {
   if (d.status !== 'ok') { el.replaceChildren(); return; }
   if (!d.data.length) { el.replaceChildren(rtMk('p', 'fj-empty', '받을 재고가 없습니다.')); return; }
   const byTo = d3.group(d.data, (m) => m.to_sc);
-  const inLines = (list) => list.slice().sort((a, b) => (a.from || '').localeCompare(b.from || '', 'ko') || (a.name || '').localeCompare(b.name || '', 'ko'));
-  const groups = [...byTo.values()].map((list) => ({ store: list[0].to, mgr: list[0].to_mgr, list, qty: d3.sum(list, (x) => x.qty) })).sort((a, b) => b.qty - a.qty);
+  let groups = [...byTo.values()].map((list) => ({ store: list[0].to, toSc: list[0].to_sc, mgr: list[0].to_mgr, merged: rtMergeSizes(list, 'from'), qty: d3.sum(list, (x) => x.qty) })).sort((a, b) => b.qty - a.qty);
+  const sel = dash.params().rtto;
+  if (sel) groups = groups.filter((g) => g.toSc === sel);
+  if (!groups.length) { el.replaceChildren(rtMk('p', 'fj-empty', sel ? '이 매장이 받을 재고가 없습니다.' : '받을 재고가 없습니다.')); return; }
   el.replaceChildren(...groups.map((g) => {
-    const det = document.createElement('details'); det.className = 'rt-pick';
+    const det = document.createElement('details'); det.className = 'rt-pick'; if (sel) det.open = true;
     const sum = document.createElement('summary');
-    sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">받을 ${g.list.length}건 · ${FJ.int(g.qty)}개${g.mgr ? ' · ' + rtEsc(g.mgr) : ''}</span>`;
+    sum.innerHTML = `<b>${rtEsc(g.store)}</b> <span class="m">받을 ${g.merged.length}품목 · ${FJ.int(g.qty)}개${g.mgr ? ' · ' + rtEsc(g.mgr) : ''}</span>`;
     const btn = rtMk('button', 'rt-copy', '복사'); btn.type = 'button';
-    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const lines = [`[${g.store}] 타 매장에서 받을 재고 (로테이션) · ${g.list.length}건 · ${FJ.int(g.qty)}개`]; inLines(g.list).forEach((m) => lines.push(`• ${rtClean(m.name)} · ${m.color || ''} · ${m.size || '-'} ← ${m.from} ${FJ.int(m.qty)}개 (품번 ${m.product_code})`)); navigator.clipboard.writeText(lines.join('\n')).then(() => { btn.textContent = '복사됨'; setTimeout(() => (btn.textContent = '복사'), 1200); }); };
+    btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const lines = [`[${g.store}] 타 매장에서 받을 재고 (로테이션) · ${g.merged.length}품목 · ${FJ.int(g.qty)}개`]; g.merged.forEach((x) => lines.push(`• ${rtClean(x.name)} · ${x.color || ''} ← ${x.other} : ${rtSizeTxt(x)} (${FJ.int(x.qty)}개)`)); navigator.clipboard.writeText(lines.join('\n')).then(() => { btn.textContent = '복사됨'; setTimeout(() => (btn.textContent = '복사'), 1200); }); };
     sum.append(btn); det.append(sum);
     const body = document.createElement('div'); body.className = 'rt-pick-body';
-    inLines(g.list).forEach((m) => {
-      const row = rtMk('div', 'rt-pick-row');
-      row.append(rtMk('span', 'rt-pick-sku', `${rtClean(m.name)} · ${m.color || ''} · ${m.size || '-'}`), rtMk('span', 'rt-pick-to', `← ${m.from}`), rtMk('span', 'rt-pick-q', `${FJ.int(m.qty)}개`));
+    g.merged.forEach((x) => {
+      const row = rtMk('div', 'rt-pick-row'), sku = rtMk('span', 'rt-pick-sku');
+      sku.append(rtMk('div', '', `${rtClean(x.name)} · ${x.color || ''}`), rtMk('div', 'm', rtSizeTxt(x)));
+      row.append(sku, rtMk('span', 'rt-pick-to', `← ${x.other}`), rtMk('span', 'rt-pick-q', `${FJ.int(x.qty)}개`));
       body.append(row);
     });
     det.append(body);
