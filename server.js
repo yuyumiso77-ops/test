@@ -70,11 +70,46 @@ function loadMaster() {
 
 const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
-const password = process.env.DASHBOARD_PASSWORD || '2428';
-const token = crypto.createHash('sha256').update('fj-dashboard:' + password).digest('hex');
+const password = process.env.DASHBOARD_PASSWORD || '2428'; // 비상용(계정 미설정 시 admin 비번)
 const uploadKey = process.env.UPLOAD_KEY || '';
 const volumeDir = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const dataDir = volumeDir || path.join(__dirname, 'uploaded'); // Volume이 없으면 재배포 때 지워지는 임시 폴더
+
+// ── 사용자 계정 (아이디 + 비밀번호) ──
+// 우선순위: FJ_ACCOUNTS 환경변수 → dataDir/accounts.json → (둘 다 없으면) 비상용 단일 비번(admin)
+// 비밀번호는 저장소(git)에 올리지 않습니다. 환경변수(Railway)나 Volume의 accounts.json에만 둡니다.
+function parseAccountsText(s) { // "아이디:비번" 을 줄바꿈/콤마/세미콜론으로 구분
+  const map = new Map();
+  String(s || '').split(/[\n,;]+/).forEach((line) => {
+    const t = line.trim(); if (!t || t.startsWith('#')) return;
+    const i = t.indexOf(':'); if (i < 0) return;
+    const id = t.slice(0, i).trim(), pw = t.slice(i + 1).trim();
+    if (id && pw) map.set(id, pw);
+  });
+  return map;
+}
+function loadAccounts() {
+  if (process.env.FJ_ACCOUNTS) { const m = parseAccountsText(process.env.FJ_ACCOUNTS); if (m.size) return m; }
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(dataDir, 'accounts.json'), 'utf8'));
+    const m = new Map();
+    if (Array.isArray(j)) j.forEach((o) => { if (o && o.id) m.set(String(o.id), String(o.pw)); });
+    else Object.entries(j).forEach(([k, v]) => m.set(String(k), String(v)));
+    if (m.size) return m;
+  } catch {}
+  return new Map();
+}
+let accounts = loadAccounts();
+try { console.log(`로그인 계정 ${accounts.size}개 로드${accounts.size ? '' : ' (없음 → 비상용 admin)'}`); } catch {}
+// 쿠키 서명 키: FJ_AUTH_SECRET 있으면 사용, 없으면 계정+비상비번으로 안정적으로 유도(계정 바뀌면 재로그인)
+const authSecret = process.env.FJ_AUTH_SECRET
+  || crypto.createHash('sha256').update('fj-auth:' + [...accounts.entries()].map(([k, v]) => k + ':' + v).join('|') + ':' + password).digest('hex');
+function sigFor(id) { return crypto.createHmac('sha256', authSecret).update('uid:' + id).digest('hex'); }
+function makeCookieVal(id) { return Buffer.from(String(id)).toString('base64url') + '.' + sigFor(id); }
+function checkCredentials(id, pw) {
+  if (accounts.size === 0) return id === 'admin' && same(pw, password); // 비상용
+  return accounts.has(id) && same(pw, accounts.get(id));
+}
 const MAX_UPLOAD = 60 * 1024 * 1024;
 let uploading = false;
 const COOKIE = 'fj_auth';
@@ -114,10 +149,18 @@ function same(a, b) {
   const x = Buffer.from(String(a)), y = Buffer.from(String(b));
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
-function loggedIn(req) {
+function userFromCookie(req) {
   const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
-  return !!m && same(m[1], token);
+  if (!m) return null;
+  const parts = decodeURIComponent(m[1]).split('.');
+  if (parts.length !== 2) return null;
+  let id; try { id = Buffer.from(parts[0], 'base64url').toString('utf8'); } catch { return null; }
+  if (!id || !same(parts[1], sigFor(id))) return null;
+  if (accounts.has(id)) return id;
+  if (accounts.size === 0 && id === 'admin') return id; // 비상용
+  return null;
 }
+function loggedIn(req) { return !!userFromCookie(req); }
 function isHttps(req) {
   return (req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
 }
@@ -150,10 +193,13 @@ button { font: inherit; font-size: 15px; font-weight: 600; color: #fff; backgrou
 <body>
 <form method="post" action="/login">
   <h1>FJ 매출 현황</h1>
-  <p>팀원 전용 페이지입니다. 비밀번호를 입력해 주세요.</p>
+  <p>팀원 전용 페이지입니다. 아이디와 비밀번호를 입력해 주세요.</p>
   ${msg}
+  <label for="userid">아이디
+    <input id="userid" name="id" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" autofocus required>
+  </label>
   <label for="password">비밀번호
-    <input id="password" name="password" type="password" inputmode="numeric" autocomplete="current-password" autofocus required>
+    <input id="password" name="password" type="password" inputmode="numeric" autocomplete="current-password" required>
   </label>
   <button type="submit">들어가기</button>
 </form>
@@ -175,13 +221,14 @@ function handleLogin(req, res) {
     if (body.length > 2048) req.destroy();
   });
   req.on('end', () => {
-    const given = new URLSearchParams(body).get('password') || '';
-    if (!same(given, password)) {
+    const q = new URLSearchParams(body);
+    const id = (q.get('id') || '').trim(), given = q.get('password') || '';
+    if (!checkCredentials(id, given)) {
       recordFailure(ip);
-      return send(res, 401, loginPage('비밀번호가 맞지 않습니다. 다시 입력해 주세요.'));
+      return send(res, 401, loginPage('아이디 또는 비밀번호가 맞지 않습니다. 다시 입력해 주세요.'));
     }
     failures.delete(ip);
-    const cookie = `${COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${isHttps(req) ? '; Secure' : ''}`;
+    const cookie = `${COOKIE}=${makeCookieVal(id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${MAX_AGE}${isHttps(req) ? '; Secure' : ''}`;
     res.writeHead(303, { 'Set-Cookie': cookie, Location: '/', 'Cache-Control': 'no-store' });
     res.end();
   });
