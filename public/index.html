@@ -63,7 +63,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
-  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '' };
+  const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2' };
   let params = { ...defaults }, memo = {}, scheduled = false;
   function load(id) {
     if (pending[id]) return;
@@ -184,6 +184,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .rt-pick-q { font-weight: var(--cds-font-weight-medium); white-space: nowrap; margin-left: auto; }
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
 .rt-ret-head { font-size: var(--cds-font-size-caption); font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); padding: 10px 0 2px; border-top: 1px solid var(--color-border-line); margin-top: 4px; }
 .rt-ret-head:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
@@ -896,7 +897,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   <section class="fj-section" id="rotation">
     <div class="fj-sec-title">
       <h2>주간 로테이션 (재고 이동 · 색상·사이즈)</h2>
-      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. 품번 주판매를 사이즈 판매 비중으로 배분해 <b>잘 팔리는데 그 사이즈가 없는 매장</b>으로, <b>그 품번이 안 팔리는 매장</b>의 같은 SKU 재고를 보냅니다. 위 담당자·유통 형태 필터는 받을 매장 기준입니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
+      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. <b>잘 팔리는데 그 사이즈가 없는 매장</b>(목표 2주치)으로, <b>안 팔리거나 과잉(6주치 초과)인 매장</b>의 같은 SKU 재고를 보냅니다. 백화점·아울렛은 같은 채널끼리(교차는 체크), 폐점 매장은 보내기만. 위 담당자·유통 형태 필터는 받을 매장 기준입니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
     </div>
     <div class="fj-controls" style="margin:2px 0 10px">
       <label class="fj-ctl"><span class="fj-label">우리 매장 선택 (나가는 것·들어오는 것 함께)</span>
@@ -911,6 +912,10 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <label class="fj-ctl"><span class="fj-label">시즌</span>
         <select class="dash-select" data-draw="rt-season-select" data-source="rt_moves"></select>
       </label>
+      <label class="fj-ctl"><span class="fj-label">최소 이동(매장쌍 합계)</span>
+        <select class="dash-select" data-draw="rt-min-select"></select>
+      </label>
+      <label class="fj-ctl" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" data-draw="rt-cross-chk"><span class="fj-label">백화점↔아울렛 교차 포함</span></label>
     </div>
     <div class="fj-kpis" data-draw="rt-kpis" data-source="rt_view"></div>
     <div class="fj-tablewrap tall">
@@ -1936,14 +1941,19 @@ dash.calc('rt_view', {
   title: '주간 로테이션 재고이동 (색상·사이즈)',
   description: '매장별 재고와 최근 4주 판매로 계산한 색상(ITEM번호)·사이즈(규격)별 재고 이동 추천. 품번 주판매를 사이즈 판매 비중으로 배분해 받을 매장의 부족 사이즈를 산출하고, 그 품번이 안 팔리는 매장의 같은 SKU 재고를 보냅니다.',
   fn: (moves, managers) => {
-    const { type = '', mgr = '', rtcat = '', rtitem = '', rtseason = '' } = dash.params();
+    const { type = '', mgr = '', rtcat = '', rtitem = '', rtseason = '', rtcross = '', rtmin = '2' } = dash.params();
     const mgrOf = new Map((managers || []).map((r) => [r.store_code, r.manager]));
-    let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, cat: m.cat, item: m.item, season: m.season, item_no: m.item_no, color: m.color, size: m.size, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
+    const yy = (s) => { const n = parseInt(String(s || '').slice(0, 2), 10); return isNaN(n) ? -1 : n; };
+    const maxYY = moves.reduce((m, r) => Math.max(m, yy(r.season)), -1); // 과거 시즌(이월) 판정용: 전체 최신 연도
+    let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, cat: m.cat, item: m.item, season: m.season, old: yy(m.season) >= 0 && yy(m.season) < maxYY, item_no: m.item_no, color: m.color, size: m.size, cross: +m.cross || 0, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
+    if (!(rtcross === '1')) out = out.filter((m) => m.cross !== 1);              // Q8: 백화점↔아울렛 교차는 기본 제외
     if (type) out = out.filter((m) => m.to_type === type);
     if (mgr) out = out.filter((m) => m.to_mgr === mgr);
     if (rtcat) out = out.filter((m) => m.cat === rtcat);
     if (rtcat === '어패럴' && rtitem) out = out.filter((m) => m.item === rtitem);
     if (rtseason) out = out.filter((m) => m.season === rtseason);
+    const minN = +rtmin || 1;                                                    // Q9: 매장쌍 합계 최소 수량
+    if (minN > 1) { const ps = new Map(); out.forEach((m) => ps.set(m.from_sc + '>' + m.to_sc, (ps.get(m.from_sc + '>' + m.to_sc) || 0) + m.qty)); out = out.filter((m) => (ps.get(m.from_sc + '>' + m.to_sc) || 0) >= minN); }
     return out.sort((a, b) => (b.to_wk * b.qty) - (a.to_wk * a.qty));
   },
 });
@@ -4676,6 +4686,15 @@ dash.draw('rt-season-select', (sel) => {
   sel.value = dash.params().rtseason && seasons.includes(dash.params().rtseason) ? dash.params().rtseason : '';
   sel.onchange = () => dash.setParams({ rtseason: sel.value });
 });
+dash.draw('rt-min-select', (sel) => {
+  sel.replaceChildren(...['1', '2', '3', '5'].map((v) => new Option(`${v}개 이상`, v)));
+  sel.value = dash.params().rtmin || '2';
+  sel.onchange = () => dash.setParams({ rtmin: sel.value });
+});
+dash.draw('rt-cross-chk', (chk) => {
+  chk.checked = dash.params().rtcross === '1';
+  chk.onchange = () => dash.setParams({ rtcross: chk.checked ? '1' : '' });
+});
 dash.draw('rt-kpis', (el) => {
   const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(); return; }
@@ -4689,7 +4708,7 @@ dash.draw('rt-kpis', (el) => {
     card('추천 이동 건수', FJ.int(m.length), `품번 ${prods}개 · 색상·사이즈 ${skus}종`),
     card('총 이동 수량', FJ.int(qty) + '개', '받을 매장 부족 사이즈 보충'),
     card('받을 매장(품절 임박)', FJ.int(recv) + '곳', '잘 팔리는데 그 사이즈 없음'),
-    card('보낼 매장(안 팔림)', FJ.int(donor) + '곳', '그 품번이 안 팔리는 매장'),
+    card('보낼 매장(안 팔림·과잉)', FJ.int(donor) + '곳', '판매 0 또는 6주치 초과 매장'),
   );
 });
 dash.draw('rt-rows', (tb) => {
@@ -4699,7 +4718,7 @@ dash.draw('rt-rows', (tb) => {
   tb.replaceChildren(...d.data.slice(0, 400).map((m) => {
     const tr = document.createElement('tr');
     const prod = document.createElement('td');
-    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', `${m.product_code}${m.season ? ' · ' + m.season : ''}${m.cat === '어패럴' && m.item ? ' · ' + m.item : ''}`));
+    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', `${m.product_code}${m.season ? ' · ' + m.season + (m.old ? ' 이월' : '') : ''}${m.cat === '어패럴' && m.item ? ' · ' + m.item : ''}`));
     const cs = document.createElement('td');
     cs.append(rtMk('div', '', m.size || '-'), rtMk('div', 'm', `${m.color || ''}${m.item_no ? ' · 아이템 ' + m.item_no : ''}`));
     const from = document.createElement('td');
@@ -4727,7 +4746,7 @@ function rtMergeSizes(list, otherKey) {
     const osc = otherKey === 'to' ? m.to_sc : m.from_sc, os = otherKey === 'to' ? m.to : m.from, ot = otherKey === 'to' ? m.to_type : m.from_type;
     const k = m.product_code + '\u0001' + (m.color || '') + '\u0001' + osc;
     let g = map.get(k);
-    if (!g) map.set(k, g = { name: m.name, product_code: m.product_code, item_no: m.item_no, color: m.color, season: m.season, item: m.item, cat: m.cat, other: os, retailer: rtRetailer(os, ot), sizes: [], qty: 0 });
+    if (!g) map.set(k, g = { name: m.name, product_code: m.product_code, item_no: m.item_no, color: m.color, season: m.season, old: m.old, item: m.item, cat: m.cat, other: os, retailer: rtRetailer(os, ot), sizes: [], qty: 0 });
     g.sizes.push({ size: m.size, qty: m.qty }); g.qty += m.qty;
   }
   const out = [...map.values()];
@@ -4740,7 +4759,7 @@ function rtSkuCell(x) {
   sku.append(rtMk('div', '', `${rtClean(x.name)} · ${x.color || ''}`), rtMk('div', 'm', rtSizeTxt(x)));
   const bd = rtMk('div', 'rt-badges');
   bd.append(rtMk('span', 'rt-badge', `품번 ${x.product_code}`), rtMk('span', 'rt-badge', `아이템 ${x.item_no || '-'}`));
-  if (x.season) bd.append(rtMk('span', 'rt-badge', x.season));
+  if (x.season) bd.append(rtMk('span', 'rt-badge' + (x.old ? ' rt-badge-old' : ''), x.season + (x.old ? ' 이월' : '')));
   if (x.cat === '어패럴' && x.item) bd.append(rtMk('span', 'rt-badge', x.item));
   sku.append(bd);
   return sku;

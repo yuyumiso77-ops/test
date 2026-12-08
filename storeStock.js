@@ -77,46 +77,66 @@ function loadCatMap(productsFile) {
 }
 
 function buildMoves(skuRows, vel, catMap = new Map(), TARGET = 2) {
-  // 매장코드 → 매장명/유통형태 (받을 매장은 그 SKU 재고가 0이라 행이 없을 수 있어 전역 맵으로)
   const sName = new Map(), sType = new Map();
   for (const a of skuRows) { if (a.store) sName.set(a.sc, a.store); if (a.type) sType.set(a.sc, a.type); }
+  const isClosed = (sc) => /폐점|사용중지/.test(sName.get(sc) || '');   // Q10: 폐점·사용중지 = 보내기만
+  const isDept = (t) => t === '백화점' || t === '아울렛';
+  const KEEP_WK = 4, OVER_WK = 6;                                        // Q7: 과잉=6주치 초과, 사이즈당 1개는 남김
   const byPc = new Map();
   for (const a of skuRows) { let l = byPc.get(a.pc); if (!l) byPc.set(a.pc, (l = [])); l.push(a); }
   const moves = [];
   for (const [pc, lst] of byPc) {
-    const netSku = new Map(); let netPc = 0; const stores = new Set();
-    for (const a of lst) { const k = a.it + '\u0001' + a.sz; netSku.set(k, (netSku.get(k) || 0) + a.sold); netPc += a.sold; stores.add(a.sc); }
+    const netSku = new Map(), netStock = new Map(), stockTot = new Map(), stk = new Map();
+    let netPc = 0; const stores = new Set(), sizes = new Set();
+    for (const a of lst) {
+      const k = a.it + '\u0001' + a.sz, st = Math.max(0, a.stock);
+      netSku.set(k, (netSku.get(k) || 0) + a.sold); netPc += a.sold;
+      netStock.set(k, (netStock.get(k) || 0) + st);
+      stockTot.set(a.sc, (stockTot.get(a.sc) || 0) + st);
+      stk.set(a.sc + '\u0001' + k, a); stores.add(a.sc); sizes.add(k);
+    }
     if (netPc <= 0) continue; // 판매 전혀 없는 품번은 로테이션 대상 아님
-    const stk = new Map(); for (const a of lst) stk.set(a.sc + '\u0001' + a.it + '\u0001' + a.sz, a);
-    for (const [isz, nsold] of netSku) {
-      if (nsold <= 0) continue;
-      const [it, sz] = isz.split('\u0001'), share = nsold / netPc;
+    // Q6: 사이즈 수요 = 판매수량 우선. 안 팔린 사이즈는 전사 재고 비중으로 '소량(품번 판매의 5%)'만 보완(핵심 사이즈 품절 포착)
+    let neverStock = 0; for (const k of sizes) if ((netSku.get(k) || 0) <= 0) neverStock += (netStock.get(k) || 0);
+    const FB = netPc * 0.05;
+    const weight = new Map(); let wsum = 0;
+    for (const k of sizes) { const s = netSku.get(k) || 0; const w = s > 0 ? s : (neverStock > 0 ? FB * ((netStock.get(k) || 0) / neverStock) : 0); weight.set(k, w); wsum += w; }
+    if (wsum <= 0) continue;
+    const ci = catMap.get(pc) || {}, name = lst[0].name;
+    for (const k of sizes) {
+      const w = weight.get(k); if (w <= 0) continue;
+      const share = w / wsum, [it, sz] = k.split('\u0001');
       const recv = [];
       for (const sc of stores) {
-        const w = vel.get(sc + '\u0001' + pc) || 0; if (w <= 0) continue;
-        const cur = (stk.get(sc + '\u0001' + isz) || {}).stock || 0;
-        const need = Math.ceil(TARGET * w * share) - Math.max(0, cur);
-        if (need > 0) recv.push({ sc, need, w, cur });
+        if (isClosed(sc)) continue;
+        const wkv = vel.get(sc + '\u0001' + pc) || 0; if (wkv <= 0) continue;
+        const cur = (stk.get(sc + '\u0001' + k) || {}).stock || 0;
+        const need = Math.ceil(TARGET * wkv * share) - Math.max(0, cur);
+        if (need > 0) recv.push({ sc, need, wkv, cur, type: sType.get(sc) || '' });
       }
       if (!recv.length) continue;
-      recv.sort((a, b) => b.w - a.w);
+      recv.sort((a, b) => b.wkv - a.wkv);
       const donors = [];
       for (const sc of stores) {
-        if ((vel.get(sc + '\u0001' + pc) || 0) > 0) continue;
-        const cur = (stk.get(sc + '\u0001' + isz) || {}).stock || 0;
-        if (cur > 0) donors.push({ sc, surplus: cur });
+        const cur = (stk.get(sc + '\u0001' + k) || {}).stock || 0; if (cur <= 0) continue;
+        const wkv = vel.get(sc + '\u0001' + pc) || 0; let surplus = 0;
+        if (wkv <= 0) surplus = cur;                                      // 데드: 전량
+        else if ((stockTot.get(sc) || 0) > OVER_WK * wkv) surplus = Math.max(0, cur - 1); // 과잉: 사이즈당 1 남김
+        if (surplus > 0) donors.push({ sc, surplus, type: sType.get(sc) || '' });
       }
       if (!donors.length) continue;
-      donors.sort((a, b) => b.surplus - a.surplus);
-      const name = lst[0].name;
       for (const rc of recv) {
+        // Q8: 같은 채널·대리점 우선, 백화점↔아울렛 교차는 뒤로
+        const rank = (d) => (d.type === rc.type ? 0 : (d.type === '대리점' || rc.type === '대리점') ? 1 : 2);
+        const ds = donors.slice().sort((a, b) => rank(a) - rank(b) || b.surplus - a.surplus);
         let need = rc.need;
-        for (const dn of donors) {
+        for (const dn of ds) {
           if (need <= 0) break;
           if (dn.surplus <= 0 || dn.sc === rc.sc) continue;
-          const q = Math.min(need, dn.surplus);
-          const da = stk.get(dn.sc + '\u0001' + isz) || {}, ra = stk.get(rc.sc + '\u0001' + isz) || {}, ci = catMap.get(pc) || {};
-          moves.push({ product_code: pc, name, cat: ci.cat || '어패럴', item: ci.item || '', season: ci.season || '', item_no: it, color: da.color || ra.color || '', size: sz, from_sc: dn.sc, from_store: sName.get(dn.sc) || da.store || dn.sc, from_type: sType.get(dn.sc) || da.type || '', from_stock: dn.surplus, to_sc: rc.sc, to_store: sName.get(rc.sc) || ra.store || rc.sc, to_type: sType.get(rc.sc) || ra.type || '', to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.w * 100) / 100, qty: q });
+          const q = Math.min(need, dn.surplus); if (q <= 0) continue;
+          const cross = isDept(dn.type) && isDept(rc.type) && dn.type !== rc.type ? 1 : 0;
+          const da = stk.get(dn.sc + '\u0001' + k) || {}, ra = stk.get(rc.sc + '\u0001' + k) || {};
+          moves.push({ product_code: pc, name, cat: ci.cat || '어패럴', item: ci.item || '', season: ci.season || '', item_no: it, color: da.color || ra.color || '', size: sz, cross, from_sc: dn.sc, from_store: sName.get(dn.sc) || dn.sc, from_type: dn.type, from_stock: dn.surplus, to_sc: rc.sc, to_store: sName.get(rc.sc) || rc.sc, to_type: rc.type, to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.wkv * 100) / 100, qty: q });
           dn.surplus -= q; need -= q;
         }
       }
@@ -149,7 +169,7 @@ function toStockCsv(skuRows, vel) {
 }
 
 function toMovesCsv(moves) {
-  const head = ['product_code', 'name', 'cat', 'item', 'season', 'item_no', 'color', 'size', 'from_sc', 'from_store', 'from_type', 'from_stock', 'to_sc', 'to_store', 'to_type', 'to_stock', 'to_wk', 'qty'];
+  const head = ['product_code', 'name', 'cat', 'item', 'season', 'item_no', 'color', 'size', 'cross', 'from_sc', 'from_store', 'from_type', 'from_stock', 'to_sc', 'to_store', 'to_type', 'to_stock', 'to_wk', 'qty'];
   const lines = [head.join(',')];
   for (const m of moves) lines.push(head.map((h) => csvEsc(m[h])).join(','));
   return lines.join('\n') + '\n';
