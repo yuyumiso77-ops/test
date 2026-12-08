@@ -129,6 +129,13 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
 .fj-head { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
 .fj-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; text-wrap: balance; }
+.fj-brand { display: flex; align-items: center; gap: 13px; }
+.fj-logo-mark { height: 1.15em; width: auto; flex: 0 0 auto; font-size: var(--cds-font-size-title); }
+.fj-logo-mark.fj-logo-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .fj-logo-mark.fj-logo-light { display: none; }
+  .fj-logo-mark.fj-logo-dark { display: inline-block; }
+}
 .fj-lede { margin: 0; font-size: var(--cds-font-size-heading); line-height: 1.55; max-width: 62ch; }
 .fj-lede b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
@@ -312,7 +319,11 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 
 <div class="fj">
   <header class="fj-head" id="overview">
-    <h1 class="fj-title">FJ Sales Operations</h1>
+    <div class="fj-brand">
+      <img class="fj-logo-mark fj-logo-light" src="/fj-logo-dark.png" alt="FJ">
+      <img class="fj-logo-mark fj-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true">
+      <h1 class="fj-title">FJ Sales Operations</h1>
+    </div>
     <p class="fj-note">ERP 판매정보현황 엑셀을 매장·일자·상품별로 합산했습니다. 순매출은 판매금액에서 반품을 뺀 금액입니다.</p>
   </header>
 
