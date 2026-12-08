@@ -93,6 +93,19 @@
     ['오늘 현장 점검', '오늘 가볼 매장, 부진 매장 목록, 점검 체크리스트', 'tab-weak'],
     ['담당자 성과', '담당자별 매출 실적', 'tab-mgr'],
   ]);
+  // 재고 로테이션(RT) 섹션을 '매장 관리' 탭으로 옮김 (당월 매출 현황 → 매장 관리)
+  const rot = document.getElementById('rotation');
+  const storeSec = document.getElementById('tab-store');
+  if (rot && storeSec) {
+    const sInner = storeSec.querySelector('.fj');
+    const g = $('div', 'fj-ngroup'); g.id = 'tab-store-g3';
+    const hd = $('div', 'fj-ngroup-h');
+    hd.append($('span', 'fj-ngroup-n', '3'), $('b', '', '재고 로테이션'), $('span', 'fj-label', '매주 화요일 · 재고와 주간 판매로 재고 이동 추천(RT)'));
+    g.append(hd, rot);
+    sInner.append(g);
+    const snav = sInner.querySelector('.fj-gnav');
+    if (snav) { const b = $('button', '', '재고 로테이션'); b.type = 'button'; b.onclick = () => g.scrollIntoView({ behavior: 'smooth', block: 'start' }); snav.append(b); }
+  }
 
   // ── 옛 해시 → 새 탭 매핑, 새 탭 해시 처리 ──
   const h = location.hash.slice(1);

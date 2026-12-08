@@ -5,7 +5,6 @@
   const GROUPS = [
     ['요약', '어제 실적, 월 마감 예상, 목표, 유통사별 합계', ['retailer-mix', 'brief', 'forecast', 'targets']],
     ['매장·유통', '매장별 매출, 유통사별 베스트·워스트 매장, 유통·판매 형태', ['stores-section', 'retailers', '@types']],
-    ['로테이션(RT)', '매주 화요일 · 재고와 주간 판매로 재고 이동 추천', ['rotation']],
     ['일별·주별 흐름', '일별 매출과 실적표, 주별 매출, 시간대', ['daily', 'daily-table-section', 'weekly', 'hours']],
     ['고객', '회원·비회원, 남성·여성', ['members-section', 'gender-section']],
   ];
