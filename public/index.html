@@ -60,7 +60,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     ly_store_daily: 'ly_store_daily', ly_gender_item_daily: 'ly_gender_item_daily', ly_month_item: 'ly_month_item',
     hist_store_daily: 'hist_store_daily', month_item: 'month_item', month_member: 'month_member', ly_month_member: 'ly_month_member',
     month_saletype: 'month_saletype', ly_month_saletype: 'ly_month_saletype', month_product: 'month_product', month_product_store: 'month_product_store', targets: 'targets', managers: 'managers', competitors: 'competitors',
-    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map',
+    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
   const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '' };
@@ -874,6 +874,27 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
       <div class="fj-legend" data-draw="strip-legend"></div>
     </div>
     <div class="fj-chart" id="retailer-strip" data-draw="retailer-strip" data-source="retailer_stores"></div>
+  </section>
+
+  <section class="fj-section" id="rotation">
+    <div class="fj-sec-title">
+      <h2>주간 로테이션 (재고 이동)</h2>
+      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 <b>품번</b> 단위로 비교해, <b>잘 팔리는데 재고가 부족한 매장</b>으로 <b>안 팔리거나 과잉인 매장</b>의 재고를 옮기는 추천입니다. 받을 매장은 목표 3주치까지, 보낼 매장은 최근 4주 판매 0(데드)이거나 4주치 초과분. 위 담당자·유통 형태 필터는 받을 매장 기준으로 적용됩니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
+    </div>
+    <div class="fj-kpis" data-draw="rt-kpis" data-source="rt_moves"></div>
+    <div class="fj-tablewrap tall">
+      <table class="fj-table" id="rt-table" data-source="rt_moves">
+        <thead><tr>
+          <th>품번 · 상품</th>
+          <th>보낼 매장 <small class="fj-th-note">재고</small></th>
+          <th class="n"></th>
+          <th>받을 매장 <small class="fj-th-note">재고 · 주판매</small></th>
+          <th class="n">추천 이동</th>
+          <th>담당자(받을)</th>
+        </tr></thead>
+        <tbody data-draw="rt-rows"></tbody>
+      </table>
+    </div>
   </section>
 
   <div class="fj-grid2">
@@ -1864,6 +1885,43 @@ dash.calc('stores_ly', {
       const lyNet = by.get(r.store_code);
       return { store_code: r.store_code, ly_net: lyNet ?? null, yoy: lyNet > 0 ? r.net / lyNet - 1 : null };
     });
+  },
+});
+
+// 주간 로테이션(RT): 매장별 재고 vs 최근 4주 판매 → 재고 이동 추천
+dash.calc('rt_moves', {
+  inputs: ['store_stock', 'managers'],
+  title: '주간 로테이션 재고이동',
+  description: '매장별 재고와 최근 4주 판매(sku_week)를 품번 단위로 비교. 잘 팔리는데 재고가 부족한 매장(받을)으로, 안 팔리거나 과잉인 매장(보낼)의 재고를 옮기는 추천. 받을 매장은 목표 3주치까지, 보낼 매장은 최근 4주 판매 0(데드) 또는 4주치 초과분.',
+  fn: (stock, managers) => {
+    const { type = '', mgr = '' } = dash.params();
+    const mgrOf = new Map((managers || []).map((r) => [r.store_code, r.manager]));
+    const TARGET = 3, LOW = 2, KEEP = 4;
+    const byP = d3.group(stock, (r) => r.product_code);
+    const moves = [];
+    for (const [pc, lst] of byP) {
+      const rows = lst.map((r) => ({ sc: r.store_code, store: r.store, type: r.type, stock: Math.max(0, +r.stock || 0), wk: +r.wk_avg || 0, name: r.name }));
+      const receivers = rows.map((r) => ({ ...r, need: r.wk >= 1 && r.stock < LOW * r.wk ? Math.max(0, Math.ceil(TARGET * r.wk - r.stock)) : 0 })).filter((r) => r.need > 0).sort((a, b) => b.wk - a.wk);
+      if (!receivers.length) continue;
+      const donors = rows.map((r) => ({ ...r, surplus: r.wk === 0 ? r.stock : Math.max(0, r.stock - Math.ceil(KEEP * r.wk)) })).filter((r) => r.surplus > 0).sort((a, b) => b.surplus - a.surplus);
+      if (!donors.length) continue;
+      const name = rows[0].name;
+      for (const rc of receivers) {
+        let need = rc.need;
+        for (const dn of donors) {
+          if (need <= 0) break;
+          if (dn.sc === rc.sc || dn.surplus <= 0) continue;
+          const q = Math.min(need, dn.surplus);
+          if (q <= 0) continue;
+          moves.push({ product_code: pc, name, from: dn.store, from_sc: dn.sc, from_type: dn.type, from_stock: dn.stock, to: rc.store, to_sc: rc.sc, to_type: rc.type, to_stock: rc.stock, to_wk: rc.wk, qty: q, to_mgr: mgrOf.get(rc.sc) || '' });
+          dn.surplus -= q; need -= q;
+        }
+      }
+    }
+    let out = moves;
+    if (type) out = out.filter((m) => m.to_type === type);
+    if (mgr) out = out.filter((m) => m.to_mgr === mgr);
+    return out.sort((a, b) => (b.to_wk * b.qty) - (a.to_wk * a.qty));
   },
 });
 
@@ -4560,6 +4618,46 @@ dash.draw('store-day-select', (sel) => {
   sel.onchange = () => dash.setParams({ sday: sel.value === last ? '' : sel.value });
   const th = document.getElementById('store-day-th');
   if (th) th.innerHTML = `일매출 <small class="fj-th-note">${+cur.slice(5, 7)}/${+cur.slice(8, 10)}(${dow(cur)})${cur === last ? ' 어제 마감' : ''}</small>`;
+});
+
+// ── 주간 로테이션(RT) ──
+const rtMk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+dash.draw('rt-asof', (el) => {
+  const s = dash.data('store_stock');
+  if (s.status !== 'ok') { el.textContent = ''; return; }
+  const stores = new Set(s.data.map((r) => r.store_code)), prods = new Set(s.data.map((r) => r.product_code));
+  el.textContent = `· 재고 자료: 매장 ${stores.size}곳 · 품번 ${prods.size.toLocaleString('ko-KR')}개`;
+});
+dash.draw('rt-kpis', (el) => {
+  const d = dash.data('rt_moves');
+  if (d.status !== 'ok') { el.replaceChildren(); return; }
+  const m = d.data;
+  const prods = new Set(m.map((x) => x.product_code)).size;
+  const qty = d3.sum(m, (x) => x.qty);
+  const recv = new Set(m.map((x) => x.to_sc)).size, donor = new Set(m.map((x) => x.from_sc)).size;
+  const card = (lab, big, sub) => { const c = document.createElement('div'); c.className = 'fj-card'; c.append(rtMk('span', 'fj-label', lab), rtMk('span', 'fj-big', big), rtMk('span', 'fj-sub', sub)); return c; };
+  el.replaceChildren(
+    card('추천 이동 건수', FJ.int(m.length), `품번 ${prods}개`),
+    card('총 이동 수량', FJ.int(qty) + '개', '받을 매장 3주치 목표'),
+    card('받을 매장(품절 임박)', FJ.int(recv) + '곳', '잘 팔리는데 재고 부족'),
+    card('보낼 매장(과잉·데드)', FJ.int(donor) + '곳', '안 팔리거나 4주치 초과'),
+  );
+});
+dash.draw('rt-rows', (tb) => {
+  const d = dash.data('rt_moves');
+  if (d.status !== 'ok') return FJ.rowsMsg(tb, 6, d.status === 'error' ? '매장 재고 자료를 불러오지 못했습니다.' : '매장별 재고 자료를 올리면 재고이동 추천이 나옵니다.');
+  if (!d.data.length) return FJ.rowsMsg(tb, 6, '지금은 옮길 만한 재고이동이 없습니다. (잘 팔리는데 재고 부족한 매장이 없음)');
+  tb.replaceChildren(...d.data.slice(0, 300).map((m) => {
+    const tr = document.createElement('tr');
+    const prod = document.createElement('td');
+    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', m.product_code));
+    const from = document.createElement('td');
+    from.append(rtMk('div', '', m.from), rtMk('div', 'm', `재고 ${FJ.int(m.from_stock)}개`));
+    const to = document.createElement('td');
+    to.append(rtMk('div', '', m.to), rtMk('div', 'm', `재고 ${FJ.int(m.to_stock)}개 · 주 ${m.to_wk}개`));
+    tr.append(prod, from, FJ.td('→', 'n m'), to, FJ.td(FJ.int(m.qty) + '개', 'n'), FJ.td(m.to_mgr || '—', 'm'));
+    return tr;
+  }));
 });
 
 dash.draw('types', (el) => {
