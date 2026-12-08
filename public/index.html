@@ -160,6 +160,12 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-table tbody tr.pick { cursor: pointer; }
 .fj-table tbody tr.pick:hover td { background: var(--color-panel); }
 .fj-table tr.is-picked td { background: var(--color-panel); font-weight: var(--cds-font-weight-medium); }
+/* 매장별 매출: 순위·매장 열을 가로 스크롤에도 왼쪽 고정 */
+#store-table thead th:nth-child(1), #store-table tbody tr:not(.fj-group) td:nth-child(1) { position: sticky; left: 0; z-index: 2; background: var(--color-bg); width: 46px; min-width: 46px; }
+#store-table thead th:nth-child(2), #store-table tbody tr:not(.fj-group) td:nth-child(2) { position: sticky; left: 46px; z-index: 2; background: var(--color-bg); box-shadow: 1px 0 0 var(--color-border-line); }
+#store-table thead th:nth-child(1), #store-table thead th:nth-child(2) { z-index: 3; }
+#store-table tbody tr.fj-group td { position: sticky; left: 0; z-index: 2; background: var(--color-bg); }
+#store-table tbody tr.pick:hover td:nth-child(1), #store-table tbody tr.pick:hover td:nth-child(2), #store-table tbody tr.is-picked td:nth-child(1), #store-table tbody tr.is-picked td:nth-child(2) { background: var(--color-panel); }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
 .fj-hbar { display: grid; grid-template-columns: 112px 1fr; gap: 4px var(--cds-gap-md); align-items: center; }
 .fj-hbar-name { font-size: var(--cds-font-size-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1428,26 +1434,29 @@ dash.calc('stores', {
     // 최근 주(일~토)와 전주의 같은 요일들
     const dates = new Set(storeDaily.map((r) => r.date));
     const last = d3.max(storeDaily, (r) => r.date);
+    const allDates = new Set([...dates, ...histDaily.map((r) => r.date)]);
+    // 특정 날짜의 매장별 순매출 (당월은 store_daily, 지난주·과거는 hist에서)
+    const dayNetMap = (dt) => { const m = new Map(); if (!allDates.has(dt)) return m; const src = dates.has(dt) ? storeDaily : histDaily; for (const r of src) { if (r.date === dt && (!type || r.type === type)) m.set(r.store_code, (m.get(r.store_code) || 0) + +r.net); } return m; };
+    // 최근 주(일~토)와 전주의 같은 요일들 — 전주가 당월 자료에 없으면 과거 자료(hist)에서 찾음
     const cur = Array.from(dates).filter((d) => d >= window.FJ.weekStart(last));
     const prev = cur.map((d) => window.FJ.shiftDays(d, -7));
-    const hasPrev = prev.every((d) => dates.has(d));
-    const curSet = new Set(cur), prevSet = new Set(prev);
-    // 선택일(기본: 마지막 판매일=어제 마감) 하루 일매출. 당월(store_daily)에 없으면 과거 자료(hist)에서. 전주 같은 요일과 비교.
-    const allDates = new Set([...dates, ...histDaily.map((r) => r.date)]);
+    const prevHas = prev.every((d) => allDates.has(d)), curSet = new Set(cur);
+    const prevWeekMap = new Map();
+    prev.forEach((dt) => { for (const [sc, nt] of dayNetMap(dt)) prevWeekMap.set(sc, (prevWeekMap.get(sc) || 0) + nt); });
+    // 선택일(기본: 마지막 판매일=어제 마감) 하루 일매출. 전주 같은 요일과 비교.
     const sday = dash.params().sday, day = sday && allDates.has(sday) ? sday : last, dayPrev = window.FJ.shiftDays(day, -7);
-    const dayNetMap = (dt) => { const m = new Map(); if (!allDates.has(dt)) return m; const src = dates.has(dt) ? storeDaily : histDaily; for (const r of src) { if (r.date === dt && (!type || r.type === type)) m.set(r.store_code, (m.get(r.store_code) || 0) + +r.net); } return m; };
     const dayMap = dayNetMap(day), dayPrevMap = dayNetMap(dayPrev), dayPrevHas = allDates.has(dayPrev);
     const mem = d3.rollup(memberDaily, (v) => ({ ms: d3.sum(v, (r) => +r.member_sales), ns: d3.sum(v, (r) => +r.nonmember_sales), fresh: d3.sum(v, (r) => +r.new_members) }), (r) => r.store_code);
     const out = Array.from(d3.group(rows, (r) => r.store_code), ([store_code, v]) => {
       const s = (k) => d3.sum(v, (r) => +r[k]);
       const sales = s('sales'), receipts = s('receipts');
       const weekNet = d3.sum(v.filter((r) => curSet.has(r.date)), (r) => +r.net);
-      const prevNet = d3.sum(v.filter((r) => prevSet.has(r.date)), (r) => +r.net);
+      const prevNet = prevWeekMap.get(store_code) || 0;
       const dayNet = dayMap.get(store_code) || 0, dayPrevNet = dayPrevMap.get(store_code) || 0;
       return { store_code, store: v[0].store, type: v[0].type, net: s('net'), confirmed: s('confirmed'), qty: s('qty'),
         aov: receipts ? sales / receipts : null, return_rate: sales ? s('returns') / sales : null,
         day_net: dayNet, day_wow: dayPrevHas && dayPrevNet > 0 ? dayNet / dayPrevNet - 1 : null,
-        week_net: weekNet, wow: hasPrev && prevNet > 0 ? weekNet / prevNet - 1 : null,
+        week_net: weekNet, wow: prevHas && prevNet > 0 ? weekNet / prevNet - 1 : null,
         member_share: (() => { const o = mem.get(store_code) || {}; return o.ms + o.ns > 0 ? o.ms / (o.ms + o.ns) : null; })(), // 반품 전 판매금액 기준
         new_members: (mem.get(store_code) || {}).fresh || 0 };
     }).filter((r) => r.net !== 0 || r.qty !== 0);
