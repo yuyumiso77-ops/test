@@ -605,16 +605,16 @@ function handleUpload(req, res, by, kind = 'sales') {
       }
       if (kind === 'stock') {
         const SS = require('./storeStock');
-        const agg = await SS.parseStoreStock(tmp);
-        const { weeks, map } = SS.recentWeekSales(currentFile('sku_week.csv'), currentFile('hist_sku_week.csv'));
-        const { csv, rows } = SS.toCsv(agg, map);
+        const sku = await SS.parseSku(tmp);
+        const { weeks, vel } = SS.recentWeekVel(currentFile('sku_week.csv'), currentFile('hist_sku_week.csv'));
+        const { csv, rows, stores } = SS.toStockCsv(sku, vel);
+        const moves = SS.buildMoves(sku, vel);
         fs.mkdirSync(dataDir, { recursive: true });
-        const dest = path.join(dataDir, 'store_stock.csv');
-        const t = path.join(dataDir, `.store_stock-${Date.now()}.csv`);
-        fs.writeFileSync(t, csv); fs.renameSync(t, dest);
-        const stores = new Set([...agg.values()].map((a) => a.sc)).size;
-        console.log(`매장별 재고 갱신: ${rows}줄 · 매장 ${stores}곳 (최근주 ${weeks.join('·')}) (${by})`);
-        return done(200, { ok: true, kind, items: rows, stores, weeks, uploaded_at: new Date().toISOString(), persistent: !!volumeDir });
+        const writeAtomic = (name, body) => { const t = path.join(dataDir, `.${name}-${Date.now()}.csv`); fs.writeFileSync(t, body); fs.renameSync(t, path.join(dataDir, name + '.csv')); };
+        writeAtomic('store_stock', csv);
+        writeAtomic('rt_moves', SS.toMovesCsv(moves));
+        console.log(`매장별 재고 갱신: ${rows}줄 · 매장 ${stores}곳 · 이동추천 ${moves.length}건 (최근주 ${weeks.join('·')}) (${by})`);
+        return done(200, { ok: true, kind, items: rows, stores, moves: moves.length, weeks, uploaded_at: new Date().toISOString(), persistent: !!volumeDir });
       }
       const { files, meta } = await aggregate(tmp);
       fs.mkdirSync(dataDir, { recursive: true });
@@ -900,7 +900,7 @@ $('ksend').addEventListener('click', async () => {
     const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'stock', 'X-File-Name': encodeURIComponent(kpicked.name) }, body: kpicked });
     const d = await r.json().catch(() => ({ ok: false, message: '서버 응답을 읽지 못했습니다.' }));
     const head = document.createElement('span'); head.className = d.ok ? 'ok' : 'bad';
-    head.textContent = d.ok ? '매장별 재고를 올렸습니다. ' + d.items.toLocaleString('ko-KR') + '줄 · 매장 ' + d.stores + '곳 · 최근 4주 ' + (d.weeks || []).join('·') : (d.message || '올리지 못했습니다.');
+    head.textContent = d.ok ? '매장별 재고를 올렸습니다. ' + d.items.toLocaleString('ko-KR') + '줄 · 매장 ' + d.stores + '곳 · 이동추천 ' + (d.moves || 0).toLocaleString('ko-KR') + '건' : (d.message || '올리지 못했습니다.');
     box.appendChild(head);
     if (d.ok && !d.persistent) { const w = document.createElement('span'); w.className = 'muted'; w.textContent = '주의: 저장 공간(Volume)이 연결되지 않아, 다시 배포되면 이 자료가 사라집니다.'; box.appendChild(w); }
   } catch (e) { box.textContent = '연결이 끊겼습니다. 다시 올려 주세요.'; }

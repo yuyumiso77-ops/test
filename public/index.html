@@ -60,7 +60,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     ly_store_daily: 'ly_store_daily', ly_gender_item_daily: 'ly_gender_item_daily', ly_month_item: 'ly_month_item',
     hist_store_daily: 'hist_store_daily', month_item: 'month_item', month_member: 'month_member', ly_month_member: 'ly_month_member',
     month_saletype: 'month_saletype', ly_month_saletype: 'ly_month_saletype', month_product: 'month_product', month_product_store: 'month_product_store', targets: 'targets', managers: 'managers', competitors: 'competitors',
-    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock',
+    cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
   const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '' };
@@ -878,14 +878,15 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 
   <section class="fj-section" id="rotation">
     <div class="fj-sec-title">
-      <h2>주간 로테이션 (재고 이동)</h2>
-      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 <b>품번</b> 단위로 비교해, <b>잘 팔리는데 재고가 부족한 매장</b>으로 <b>안 팔리거나 과잉인 매장</b>의 재고를 옮기는 추천입니다. 받을 매장은 목표 3주치까지, 보낼 매장은 최근 4주 판매 0(데드)이거나 4주치 초과분. 위 담당자·유통 형태 필터는 받을 매장 기준으로 적용됩니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
+      <h2>주간 로테이션 (재고 이동 · 색상·사이즈)</h2>
+      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. 품번 주판매를 사이즈 판매 비중으로 배분해 <b>잘 팔리는데 그 사이즈가 없는 매장</b>으로, <b>그 품번이 안 팔리는 매장</b>의 같은 SKU 재고를 보냅니다. 위 담당자·유통 형태 필터는 받을 매장 기준입니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
     </div>
-    <div class="fj-kpis" data-draw="rt-kpis" data-source="rt_moves"></div>
+    <div class="fj-kpis" data-draw="rt-kpis" data-source="rt_view"></div>
     <div class="fj-tablewrap tall">
-      <table class="fj-table" id="rt-table" data-source="rt_moves">
+      <table class="fj-table" id="rt-table" data-source="rt_view">
         <thead><tr>
           <th>품번 · 상품</th>
+          <th>색상 · 사이즈</th>
           <th>보낼 매장 <small class="fj-th-note">재고</small></th>
           <th class="n"></th>
           <th>받을 매장 <small class="fj-th-note">재고 · 주판매</small></th>
@@ -1888,37 +1889,15 @@ dash.calc('stores_ly', {
   },
 });
 
-// 주간 로테이션(RT): 매장별 재고 vs 최근 4주 판매 → 재고 이동 추천
-dash.calc('rt_moves', {
-  inputs: ['store_stock', 'managers'],
-  title: '주간 로테이션 재고이동',
-  description: '매장별 재고와 최근 4주 판매(sku_week)를 품번 단위로 비교. 잘 팔리는데 재고가 부족한 매장(받을)으로, 안 팔리거나 과잉인 매장(보낼)의 재고를 옮기는 추천. 받을 매장은 목표 3주치까지, 보낼 매장은 최근 4주 판매 0(데드) 또는 4주치 초과분.',
-  fn: (stock, managers) => {
+// 주간 로테이션(RT): 서버에서 미리 계산한 색상·사이즈별 이동안(rt_moves.csv)을 읽어 담당자/유통형태 필터 적용
+dash.calc('rt_view', {
+  inputs: ['rt_moves', 'managers'],
+  title: '주간 로테이션 재고이동 (색상·사이즈)',
+  description: '매장별 재고와 최근 4주 판매로 계산한 색상(ITEM번호)·사이즈(규격)별 재고 이동 추천. 품번 주판매를 사이즈 판매 비중으로 배분해 받을 매장의 부족 사이즈를 산출하고, 그 품번이 안 팔리는 매장의 같은 SKU 재고를 보냅니다.',
+  fn: (moves, managers) => {
     const { type = '', mgr = '' } = dash.params();
     const mgrOf = new Map((managers || []).map((r) => [r.store_code, r.manager]));
-    const TARGET = 3, LOW = 2, KEEP = 4;
-    const byP = d3.group(stock, (r) => r.product_code);
-    const moves = [];
-    for (const [pc, lst] of byP) {
-      const rows = lst.map((r) => ({ sc: r.store_code, store: r.store, type: r.type, stock: Math.max(0, +r.stock || 0), wk: +r.wk_avg || 0, name: r.name }));
-      const receivers = rows.map((r) => ({ ...r, need: r.wk >= 1 && r.stock < LOW * r.wk ? Math.max(0, Math.ceil(TARGET * r.wk - r.stock)) : 0 })).filter((r) => r.need > 0).sort((a, b) => b.wk - a.wk);
-      if (!receivers.length) continue;
-      const donors = rows.map((r) => ({ ...r, surplus: r.wk === 0 ? r.stock : Math.max(0, r.stock - Math.ceil(KEEP * r.wk)) })).filter((r) => r.surplus > 0).sort((a, b) => b.surplus - a.surplus);
-      if (!donors.length) continue;
-      const name = rows[0].name;
-      for (const rc of receivers) {
-        let need = rc.need;
-        for (const dn of donors) {
-          if (need <= 0) break;
-          if (dn.sc === rc.sc || dn.surplus <= 0) continue;
-          const q = Math.min(need, dn.surplus);
-          if (q <= 0) continue;
-          moves.push({ product_code: pc, name, from: dn.store, from_sc: dn.sc, from_type: dn.type, from_stock: dn.stock, to: rc.store, to_sc: rc.sc, to_type: rc.type, to_stock: rc.stock, to_wk: rc.wk, qty: q, to_mgr: mgrOf.get(rc.sc) || '' });
-          dn.surplus -= q; need -= q;
-        }
-      }
-    }
-    let out = moves;
+    let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, item_no: m.item_no, color: m.color, size: m.size, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
     if (type) out = out.filter((m) => m.to_type === type);
     if (mgr) out = out.filter((m) => m.to_mgr === mgr);
     return out.sort((a, b) => (b.to_wk * b.qty) - (a.to_wk * a.qty));
@@ -4629,33 +4608,36 @@ dash.draw('rt-asof', (el) => {
   el.textContent = `· 재고 자료: 매장 ${stores.size}곳 · 품번 ${prods.size.toLocaleString('ko-KR')}개`;
 });
 dash.draw('rt-kpis', (el) => {
-  const d = dash.data('rt_moves');
+  const d = dash.data('rt_view');
   if (d.status !== 'ok') { el.replaceChildren(); return; }
   const m = d.data;
   const prods = new Set(m.map((x) => x.product_code)).size;
+  const skus = new Set(m.map((x) => x.item_no + '\u0001' + x.size)).size;
   const qty = d3.sum(m, (x) => x.qty);
   const recv = new Set(m.map((x) => x.to_sc)).size, donor = new Set(m.map((x) => x.from_sc)).size;
   const card = (lab, big, sub) => { const c = document.createElement('div'); c.className = 'fj-card'; c.append(rtMk('span', 'fj-label', lab), rtMk('span', 'fj-big', big), rtMk('span', 'fj-sub', sub)); return c; };
   el.replaceChildren(
-    card('추천 이동 건수', FJ.int(m.length), `품번 ${prods}개`),
-    card('총 이동 수량', FJ.int(qty) + '개', '받을 매장 3주치 목표'),
-    card('받을 매장(품절 임박)', FJ.int(recv) + '곳', '잘 팔리는데 재고 부족'),
-    card('보낼 매장(과잉·데드)', FJ.int(donor) + '곳', '안 팔리거나 4주치 초과'),
+    card('추천 이동 건수', FJ.int(m.length), `품번 ${prods}개 · 색상·사이즈 ${skus}종`),
+    card('총 이동 수량', FJ.int(qty) + '개', '받을 매장 부족 사이즈 보충'),
+    card('받을 매장(품절 임박)', FJ.int(recv) + '곳', '잘 팔리는데 그 사이즈 없음'),
+    card('보낼 매장(안 팔림)', FJ.int(donor) + '곳', '그 품번이 안 팔리는 매장'),
   );
 });
 dash.draw('rt-rows', (tb) => {
-  const d = dash.data('rt_moves');
-  if (d.status !== 'ok') return FJ.rowsMsg(tb, 6, d.status === 'error' ? '매장 재고 자료를 불러오지 못했습니다.' : '매장별 재고 자료를 올리면 재고이동 추천이 나옵니다.');
-  if (!d.data.length) return FJ.rowsMsg(tb, 6, '지금은 옮길 만한 재고이동이 없습니다. (잘 팔리는데 재고 부족한 매장이 없음)');
-  tb.replaceChildren(...d.data.slice(0, 300).map((m) => {
+  const d = dash.data('rt_view');
+  if (d.status !== 'ok') return FJ.rowsMsg(tb, 7, d.status === 'error' ? '매장 재고 자료를 불러오지 못했습니다.' : '매장별 재고 자료를 올리면 재고이동 추천이 나옵니다.');
+  if (!d.data.length) return FJ.rowsMsg(tb, 7, '지금은 옮길 만한 재고이동이 없습니다.');
+  tb.replaceChildren(...d.data.slice(0, 400).map((m) => {
     const tr = document.createElement('tr');
     const prod = document.createElement('td');
     prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', m.product_code));
+    const cs = document.createElement('td');
+    cs.append(rtMk('div', '', m.size || '-'), rtMk('div', 'm', m.color || ''));
     const from = document.createElement('td');
     from.append(rtMk('div', '', m.from), rtMk('div', 'm', `재고 ${FJ.int(m.from_stock)}개`));
     const to = document.createElement('td');
     to.append(rtMk('div', '', m.to), rtMk('div', 'm', `재고 ${FJ.int(m.to_stock)}개 · 주 ${m.to_wk}개`));
-    tr.append(prod, from, FJ.td('→', 'n m'), to, FJ.td(FJ.int(m.qty) + '개', 'n'), FJ.td(m.to_mgr || '—', 'm'));
+    tr.append(prod, cs, from, FJ.td('→', 'n m'), to, FJ.td(FJ.int(m.qty) + '개', 'n'), FJ.td(m.to_mgr || '—', 'm'));
     return tr;
   }));
 });
