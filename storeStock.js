@@ -63,6 +63,9 @@ function recentWeekVel(swFile, hwFile) {
 
 // 색상·사이즈(SKU)별 이동 추천: 품번 주판매(vel)를 사이즈 판매 비중으로 배분해 받을 매장의 부족분 산출
 function buildMoves(skuRows, vel, TARGET = 2) {
+  // 매장코드 → 매장명/유통형태 (받을 매장은 그 SKU 재고가 0이라 행이 없을 수 있어 전역 맵으로)
+  const sName = new Map(), sType = new Map();
+  for (const a of skuRows) { if (a.store) sName.set(a.sc, a.store); if (a.type) sType.set(a.sc, a.type); }
   const byPc = new Map();
   for (const a of skuRows) { let l = byPc.get(a.pc); if (!l) byPc.set(a.pc, (l = [])); l.push(a); }
   const moves = [];
@@ -99,7 +102,7 @@ function buildMoves(skuRows, vel, TARGET = 2) {
           if (dn.surplus <= 0 || dn.sc === rc.sc) continue;
           const q = Math.min(need, dn.surplus);
           const da = stk.get(dn.sc + '\u0001' + isz) || {}, ra = stk.get(rc.sc + '\u0001' + isz) || {};
-          moves.push({ product_code: pc, name, item_no: it, color: da.color || ra.color || '', size: sz, from_sc: dn.sc, from_store: da.store || '', from_type: da.type || '', from_stock: dn.surplus, to_sc: rc.sc, to_store: ra.store || '', to_type: ra.type || '', to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.w * 100) / 100, qty: q });
+          moves.push({ product_code: pc, name, item_no: it, color: da.color || ra.color || '', size: sz, from_sc: dn.sc, from_store: sName.get(dn.sc) || da.store || dn.sc, from_type: sType.get(dn.sc) || da.type || '', from_stock: dn.surplus, to_sc: rc.sc, to_store: sName.get(rc.sc) || ra.store || rc.sc, to_type: sType.get(rc.sc) || ra.type || '', to_stock: Math.max(0, rc.cur), to_wk: Math.round(rc.w * 100) / 100, qty: q });
           dn.surplus -= q; need -= q;
         }
       }
