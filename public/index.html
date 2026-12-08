@@ -897,7 +897,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   <section class="fj-section" id="rotation">
     <div class="fj-sec-title">
       <h2>주간 로테이션 (재고 이동 · 색상·사이즈)</h2>
-      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. <b>잘 팔리는데 그 사이즈가 없는 매장</b>(목표 2주치)으로, <b>안 팔리거나 과잉(6주치 초과)인 매장</b>의 같은 SKU 재고를 보냅니다. 백화점·아울렛은 같은 채널끼리(교차는 체크), 폐점 매장은 보내기만. 위 담당자·유통 형태 필터는 받을 매장 기준입니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
+      <span class="fj-label">매주 화요일 · 매장별 재고와 최근 4주 판매를 비교해 <b>색상(ITEM번호)·사이즈(규격)</b>별로 재고 이동을 추천합니다. <b>잘 팔리는데 그 사이즈가 없는 매장</b>(목표 2주치)으로, <b>안 팔리거나 과잉(6주치 초과)인 매장</b>의 같은 SKU 재고를 보냅니다. 백화점·아울렛은 같은 채널끼리(교차는 체크), 폐점 매장은 보내기만. <b>우리 매장을 고르면 그 매장이 보내거나 받는 것만</b> 아래 표·요약·리스트에 모두 적용됩니다. <span data-draw="rt-asof" data-source="store_stock"></span></span>
     </div>
     <div class="fj-controls" style="margin:2px 0 10px">
       <label class="fj-ctl"><span class="fj-label">우리 매장 선택 (나가는 것·들어오는 것 함께)</span>
@@ -1947,6 +1947,8 @@ dash.calc('rt_view', {
     const maxYY = moves.reduce((m, r) => Math.max(m, yy(r.season)), -1); // 과거 시즌(이월) 판정용: 전체 최신 연도
     let out = moves.map((m) => ({ product_code: m.product_code, name: m.name, cat: m.cat, item: m.item, season: m.season, old: yy(m.season) >= 0 && yy(m.season) < maxYY, item_no: m.item_no, color: m.color, size: m.size, cross: +m.cross || 0, from: m.from_store, from_sc: m.from_sc, from_type: m.from_type, from_stock: +m.from_stock || 0, to: m.to_store, to_sc: m.to_sc, to_type: m.to_type, to_stock: +m.to_stock || 0, to_wk: +m.to_wk || 0, qty: +m.qty || 0, to_mgr: mgrOf.get(m.to_sc) || '' }));
     if (!(rtcross === '1')) out = out.filter((m) => m.cross !== 1);              // Q8: 백화점↔아울렛 교차는 기본 제외
+    const rtstore = dash.params().rtstore;
+    if (rtstore) out = out.filter((m) => m.from_sc === rtstore || m.to_sc === rtstore); // 우리 매장: 보내거나 받는 것만(표·KPI·리스트 전체 적용)
     if (type) out = out.filter((m) => m.to_type === type);
     if (mgr) out = out.filter((m) => m.to_mgr === mgr);
     if (rtcat) out = out.filter((m) => m.cat === rtcat);
