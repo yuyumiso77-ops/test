@@ -658,6 +658,20 @@ ol { margin: 0; padding-left: 1.3em; }
 <main>
   <h1>자료 올리기</h1>
   <p class="muted">ERP에서 내려받은 <b>판매정보현황 엑셀(이번 달 1일부터 어제까지)</b>을 올리면 대시보드가 바로 바뀝니다. 고객번호 같은 원본 값은 저장하지 않고 합계만 남깁니다.</p>
+  <details class="box" id="todo" open>
+    <summary style="cursor:pointer;font-weight:700;list-style:none">📋 업로드 체크리스트 — 뭘 언제 올리나</summary>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
+      <div><span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--bad);border-radius:999px;padding:2px 9px">매일</span>
+        <div style="margin-top:4px"><b>판매정보현황 엑셀</b> — 영업일마다(어제 마감분). 당월 매출·일매출·매장별 매출이 갱신됩니다.</div></div>
+      <div><span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#e08600;border-radius:999px;padding:2px 9px">매주 화요일</span>
+        <div style="margin-top:4px"><b>주간 로테이션(RT) 준비</b> — ① 판매정보현황(최신) ② 본사 창고 재고(ATP) ③ <b>매장별 재고</b>. 주간 판매와 매장 재고를 비교해 재고이동을 판단합니다. <span class="muted">(③ 매장별 재고는 자료가 준비되면 추가)</span></div></div>
+      <div><span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:#b08900;border-radius:999px;padding:2px 9px">매월</span>
+        <div style="margin-top:4px"><b>경쟁 브랜드(동업계) 자료</b> — 월 1회, 백화점 동업계 매출. 브랜드 순위·점유율에 쓰입니다.</div></div>
+      <div><span style="display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--ok);border-radius:999px;padding:2px 9px">수시(바뀔 때만)</span>
+        <div style="margin-top:4px"><b>담당자 매핑</b>(인사 변동 시) · <b>상품 마스터</b>(신상·새 시즌) · <b>제품 사진</b>(신상) · <b>상품 평가</b>(매장 조사 시)</div></div>
+      <p class="muted" style="margin-top:2px">아래에서 각 자료를 올립니다. 모르면 "판매정보현황"만 매일 올려도 핵심 대시보드는 돌아갑니다.</p>
+    </div>
+  </details>
   <div class="box" id="current"><span class="muted">지금 대시보드 자료</span><span id="current-text">확인하는 중…</span></div>
   <label class="drop" id="drop" for="file">
     <b id="drop-title">엑셀 파일을 여기로 끌어다 놓거나 눌러서 고르세요</b>
