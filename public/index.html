@@ -179,7 +179,13 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .rt-copy { margin-left: auto; font: inherit; font-size: var(--cds-font-size-caption); padding: 5px 12px; border: 1px solid var(--color-border-line); border-radius: 8px; background: transparent; color: var(--color-fg); cursor: pointer; }
 .rt-pick-body { padding: 2px 14px 12px; display: flex; flex-direction: column; }
 .rt-pick-row { display: flex; gap: 10px 14px; align-items: baseline; font-size: var(--cds-font-size-body); flex-wrap: wrap; border-top: 1px solid var(--color-border-line); padding: 7px 0; }
-.rt-pick-sku { flex: 1; min-width: 200px; word-break: keep-all; }
+.rt-pick-sku { flex: 1; min-width: 200px; word-break: keep-all; display: flex; gap: 11px; align-items: flex-start; }
+.rt-sku-info { min-width: 0; }
+.rt-thumb { width: 48px; height: 48px; border-radius: 9px; object-fit: cover; background: var(--color-panel); border: 1px solid var(--color-border-line); flex: 0 0 auto; }
+.rt-thumb-x { display: inline-block; }
+.rt-thumb-sm { width: 34px; height: 34px; border-radius: 7px; object-fit: cover; background: var(--color-panel); border: 1px solid var(--color-border-line); flex: 0 0 auto; }
+.rt-thumb-sm.rt-thumb-x { display: inline-block; }
+.rt-prod { display: flex; gap: 9px; align-items: flex-start; }
 .rt-pick-to { color: var(--color-fg-muted); }
 .rt-pick-q { font-weight: var(--cds-font-weight-medium); white-space: nowrap; margin-left: auto; }
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
@@ -4720,7 +4726,9 @@ dash.draw('rt-rows', (tb) => {
   tb.replaceChildren(...d.data.slice(0, 400).map((m) => {
     const tr = document.createElement('tr');
     const prod = document.createElement('td');
-    prod.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', `${m.product_code}${m.season ? ' · ' + m.season + (m.old ? ' 이월' : '') : ''}${m.cat === '어패럴' && m.item ? ' · ' + m.item : ''}`));
+    const pwrap = rtMk('div', 'rt-prod'), pinfo = rtMk('div', 'rt-sku-info');
+    pinfo.append(rtMk('div', '', (m.name || '').replace(/^KR\s*/, '')), rtMk('div', 'm', `${m.product_code}${m.season ? ' · ' + m.season + (m.old ? ' 이월' : '') : ''}${m.cat === '어패럴' && m.item ? ' · ' + m.item : ''}`));
+    pwrap.append(rtThumb(m.item_no, 'rt-thumb-sm'), pinfo); prod.append(pwrap);
     const cs = document.createElement('td');
     cs.append(rtMk('div', '', m.size || '-'), rtMk('div', 'm', `${m.color || ''}${m.item_no ? ' · 아이템 ' + m.item_no : ''}`));
     const from = document.createElement('td');
@@ -4756,14 +4764,24 @@ function rtMergeSizes(list, otherKey) {
   return out.sort((a, b) => rtRetRank(a.retailer) - rtRetRank(b.retailer) || (a.retailer || '').localeCompare(b.retailer || '', 'ko') || (a.other || '').localeCompare(b.other || '', 'ko') || (a.name || '').localeCompare(b.name || '', 'ko'));
 }
 const rtSizeTxt = (g) => g.sizes.map((s) => `${s.size || '-'}×${FJ.int(s.qty)}`).join(', ');
+// 제품 사진: 아이템넘버(색상) 기준 /photos/<아이템넘버>.jpg, 없으면 자동 숨김
+function rtThumb(itemNo, cls) {
+  const key = String(itemNo || '').split('-')[0].trim();
+  if (!key) return rtMk('span', (cls || 'rt-thumb') + ' rt-thumb-x');
+  const img = document.createElement('img'); img.className = cls || 'rt-thumb'; img.loading = 'lazy'; img.alt = ''; img.src = '/photos/' + encodeURIComponent(key) + '.jpg';
+  img.onerror = function () { const s = rtMk('span', (cls || 'rt-thumb') + ' rt-thumb-x'); if (this.parentNode) this.replaceWith(s); };
+  return img;
+}
 function rtSkuCell(x) {
   const sku = rtMk('span', 'rt-pick-sku');
-  sku.append(rtMk('div', '', `${rtClean(x.name)} · ${x.color || ''}`), rtMk('div', 'm', rtSizeTxt(x)));
+  const info = rtMk('span', 'rt-sku-info');
+  info.append(rtMk('div', '', `${rtClean(x.name)} · ${x.color || ''}`), rtMk('div', 'm', rtSizeTxt(x)));
   const bd = rtMk('div', 'rt-badges');
   bd.append(rtMk('span', 'rt-badge', `품번 ${x.product_code}`), rtMk('span', 'rt-badge', `아이템 ${x.item_no || '-'}`));
   if (x.season) bd.append(rtMk('span', 'rt-badge' + (x.old ? ' rt-badge-old' : ''), x.season + (x.old ? ' 이월' : '')));
   if (x.cat === '어패럴' && x.item) bd.append(rtMk('span', 'rt-badge', x.item));
-  sku.append(bd);
+  info.append(bd);
+  sku.append(rtThumb(x.item_no), info);
   return sku;
 }
 function rtPickGroups(data, mode) { // mode: 'out'(보낼, from 기준) / 'in'(받을, to 기준)
