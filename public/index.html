@@ -155,6 +155,11 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-table th { position: sticky; top: 0; background: var(--color-bg); text-align: left; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding: 6px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; z-index: 1; }
 .fj-table td { padding: 8px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
 .fj-th-note { font-size: 0.78em; font-weight: 400; opacity: 0.55; letter-spacing: 0; }
+/* 일매출 칸: 금액은 오른쪽 정렬, 괄호(신장율)는 고정폭 자리로 빼서 금액 끝선을 맞춤 */
+td.fj-day { white-space: nowrap; }
+td.fj-day .fj-day-in { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 5px; width: 100%; }
+td.fj-day .fj-day-amt { font-variant-numeric: tabular-nums; }
+td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .fj-table .n { text-align: right; }
 .fj-table .m { color: var(--color-fg-muted); }
 .fj-table tbody tr.pick { cursor: pointer; }
@@ -1416,6 +1421,16 @@ window.FJ = (() => {
     tr.appendChild(td); tb.replaceChildren(tr);
   }
   function td(v, c) { const x = document.createElement('td'); x.textContent = v; x.className = c || ''; return x; }
+  // 일매출 칸: 금액(오른쪽 정렬) + 신장율 괄호(고정폭). 전주 같은 요일 매출이 없으면 (신규)
+  function dayCell(amount, wow) {
+    const x = document.createElement('td'); x.className = 'n fj-day';
+    const inn = document.createElement('span'); inn.className = 'fj-day-in';
+    const amt = document.createElement('span'); amt.className = 'fj-day-amt'; amt.textContent = won(amount);
+    const chg = document.createElement('span'); chg.className = 'fj-day-chg m';
+    if (wow != null && isFinite(wow)) { const b = document.createElement('b'); b.className = tone(wow); b.style.fontWeight = '500'; b.textContent = signed(wow); chg.append('(', b, ')'); }
+    else if (amount > 0) { chg.textContent = '(신규)'; }
+    inn.append(amt, chg); x.append(inn); return x;
+  }
   // 유통사 순서: 백화점(롯데·현대·신세계·갤러리아·AK) → 아울렛(롯데·현대·신세계) → 가두점 → 기타
   // 상품 카테고리: 라인으로 나눔 (Shoes·S(임시) = 골프화, Glove = 장갑, J line·Socks = 어패럴)
   const CAT_ORDER = ['어패럴', '골프화', '장갑', '기타'];
@@ -1470,7 +1485,7 @@ window.FJ = (() => {
     });
     tb.replaceChildren(...out);
   }
-  return { groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td };
+  return { groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td, dayCell };
 })();
 </script>
 
@@ -4658,9 +4673,7 @@ dash.draw('store-rows', (tb) => {
     tr.addEventListener('click', go);
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     const ly = lyStores.get(r.store_code) || {};
-    const dayTd = document.createElement('td'); dayTd.className = 'n';
-    dayTd.append(document.createTextNode(FJ.won(r.day_net)));
-    if (r.day_wow != null) { const sp = document.createElement('span'); sp.className = 'm'; sp.style.marginLeft = '5px'; sp.style.fontSize = '0.85em'; const w = document.createElement('b'); w.className = FJ.tone(r.day_wow); w.style.fontWeight = '500'; w.textContent = FJ.signed(r.day_wow); sp.append('(', w, ')'); dayTd.append(sp); }
+    const dayTd = FJ.dayCell(r.day_net, r.day_wow);
     tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.td(FJ.won(r.net), 'n'), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
       FJ.td(ly.ly_net > 0 ? FJ.signed(ly.yoy) : '신규', 'n ' + (ly.ly_net > 0 ? FJ.tone(ly.yoy) : 'm')), FJ.td(FJ.won(r.confirmed), 'n'),
       FJ.td(FJ.int(r.qty), 'n'), FJ.td(FJ.won(r.aov), 'n'), FJ.td(FJ.pct(r.return_rate), 'n'), FJ.td(FJ.pct(r.member_share), 'n'), FJ.td(FJ.int(r.new_members), 'n'), FJ.td(FJ.pct(r.share), 'n'));
@@ -4677,9 +4690,7 @@ dash.draw('store-rows', (tb) => {
   const tDayWow = anyDayPrev && tDayPrev > 0 ? tDay / tDayPrev - 1 : null;
   const tAov = tRec ? tSales / tRec : null, tRr = tSales ? tRet / tSales : null, tMsh = tMs + tNs > 0 ? tMs / (tMs + tNs) : null;
   const total = document.createElement('tr'); total.className = 'fj-total fj-grand';
-  const gDay = document.createElement('td'); gDay.className = 'n';
-  gDay.append(document.createTextNode(FJ.won(tDay)));
-  if (tDayWow != null) { const sp = document.createElement('span'); sp.className = 'm'; sp.style.marginLeft = '5px'; sp.style.fontSize = '0.85em'; const w = document.createElement('b'); w.className = FJ.tone(tDayWow); w.style.fontWeight = '500'; w.textContent = FJ.signed(tDayWow); sp.append('(', w, ')'); gDay.append(sp); }
+  const gDay = FJ.dayCell(tDay, tDayWow);
   total.append(FJ.td('', 'n'), FJ.td(`합계 · ${D.length}개 매장`), FJ.td('', 'm'), FJ.td(FJ.won(tNet), 'n'), gDay, FJ.td(FJ.signed(tWow), 'n ' + FJ.tone(tWow)),
     FJ.td(tLy > 0 ? FJ.signed(tNet / tLy - 1) : '—', 'n ' + (tLy > 0 ? FJ.tone(tNet / tLy - 1) : 'm')), FJ.td(FJ.won(sum('confirmed')), 'n'),
     FJ.td(FJ.int(sum('qty')), 'n'), FJ.td(FJ.won(tAov), 'n'), FJ.td(FJ.pct(tRr), 'n'), FJ.td(FJ.pct(tMsh), 'n'), FJ.td(FJ.int(sum('new_members')), 'n'), FJ.td(FJ.pct(1), 'n'));
