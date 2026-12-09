@@ -237,9 +237,12 @@
     totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v)))); tb.append(tr0);
     for (const r of rows.slice(0, N)) {
       const tr = $('tr'), sc = $('td', 'fj-skuc'), w2 = $('div', 'fj-skucell');
-      if (window.FJPhoto) w2.append(window.FJPhoto.img(r.pc, 30));
+      // 품번·아이템넘버 칸으로 특정 아이템넘버를 검색했으면 그 색상 사진·라벨을 보여줌 (아니면 대표 사진)
+      const si = (CF.fpc && !r.pc.toLowerCase().includes(fpcL)) ? (imap.get(r.pc) || []).find((it) => it.toLowerCase().includes(fpcL)) : null;
+      const siPhoto = si && window.FJPhoto && window.FJPhoto.hasKey(si) ? si : null;
+      if (window.FJPhoto) w2.append(siPhoto ? window.FJPhoto.imgKey(siPhoto, 30, r.pc) : window.FJPhoto.img(r.pc, 30));
       const tx = $('div', 'tx'), nm = $('div', 'nm', r.nm); nm.title = r.nm;
-      tx.append(nm, $('div', 'cd', [r.pc, r.item, (yrOf(r) !== '—' ? yrOf(r) : '') + (seOf(r) !== '—' ? seOf(r).replace('사계절', ' 사계절') : ''), geOf(r) !== '—' ? geOf(r) : ''].filter(Boolean).join(' · ')));
+      tx.append(nm, $('div', 'cd', [r.pc, si ? '아이템 ' + si : '', r.item, (yrOf(r) !== '—' ? yrOf(r) : '') + (seOf(r) !== '—' ? seOf(r).replace('사계절', ' 사계절') : ''), geOf(r) !== '—' ? geOf(r) : ''].filter(Boolean).join(' · ')));
       w2.append(tx); sc.append(w2); tr.append(sc);
       const chg = $('td', 'n ' + (r.chg == null ? '' : r.chg >= 0 ? 'fj-up' : 'fj-down'), r.chg === Infinity ? '새로' : sgn(r.chg));
       const sp = $('td'); sp.append(spark(r.vals));

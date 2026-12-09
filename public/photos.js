@@ -18,6 +18,15 @@
     }
   });
   const key = (pc) => (byPc.get(pc) || {}).k || null;
+  const hasKey = (itemNo) => !!(itemNo && photos.has(String(itemNo).toUpperCase()));
+  // 특정 아이템넘버(색상)의 사진을 직접 렌더 (pc는 평가 툴팁용)
+  function imgKey(itemNo, size = 40, pc = '', blank = true) {
+    const k = hasKey(itemNo) ? String(itemNo).toUpperCase() : null;
+    if (!k) { if (!blank) return null; const s = document.createElement('span'); s.className = 'fj-ph fj-ph-none'; s.style.width = s.style.height = size + 'px'; if (pc) s.dataset.pc = pc; return s; }
+    const a = document.createElement('a'); a.className = 'fj-ph'; a.href = 'photos/' + k + '.jpg'; a.target = '_blank'; a.rel = 'noopener'; a.title = (pc ? pc + ' · ' : '') + 'ITEM ' + k; if (pc) a.dataset.pc = pc;
+    const i = document.createElement('img'); i.src = 'photos/' + k + '.jpg'; i.alt = pc || k; i.loading = 'lazy'; i.width = i.height = size; a.append(i);
+    return a;
+  }
   // 작은 사진(누르면 큰 사진). 사진이 없으면 빈 칸(같은 너비) 또는 null
   function img(pc, size = 40, blank = true) {
     const k = key(pc);
@@ -121,5 +130,5 @@
     body.innerHTML = h; body.scrollTop = 0; m.classList.add('on');
   }
 
-  window.FJPhoto = { ready, key, img, count: () => byPc.size, evReady, markHas };
+  window.FJPhoto = { ready, key, hasKey, img, imgKey, count: () => byPc.size, evReady, markHas };
 })();
