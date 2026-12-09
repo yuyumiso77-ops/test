@@ -142,7 +142,8 @@
     const list = stores(D, P), sd = D.data('store_daily');
     if (!list || sd.status !== 'ok') { el.replaceChildren($('p', 'fj-empty', '자료를 불러오는 중…')); return; }
     const last = sd.data.reduce((a, r) => (r.date > a ? r.date : a), '');
-    const pick = P.store && list.some((s) => s.sc === P.store) ? P.store : ''; // 맨 위 '매장' 필터를 그대로 씀
+    const sp = P.skustore && list.some((s) => s.sc === P.skustore) ? P.skustore : ''; // 이 섹션 자체 매장(독립)
+    const pick = sp || (P.store && list.some((s) => s.sc === P.store) ? P.store : ''); // 비우면 맨 위 전역 '매장'으로 폴백
     const key = pick || list.map((s) => s.sc).join(',');
     const O = { scat: ['전체', '어패럴', '골프화', '장갑'], sper: ['8', '13', '26', '전체'], sval: ['수량', '순매출'], ssort: ['기간 합계', '최근 주', '늘어난 순', '줄어든 순'], sn: ['50', '100', '300', '전체'] };
     const F = Object.fromEntries(Object.keys(O).map((k) => [k, O[k].includes(P[k]) ? P[k] : O[k][0]]));
@@ -150,9 +151,17 @@
     const VL = { sper: (v) => (v === '전체' ? '올해 전체' : `최근 ${v}주`), sn: (v) => (v === '전체' ? '전체' : `${v}개`) };
 
     const head = $('section', 'fj-section'), tt = $('div', 'fj-sec-title');
-    tt.append($('h2', '', '매장 SKU 주간 판매'), $('span', 'fj-label', `매장의 상품코드(SKU)별 주간 판매 추이입니다. 주는 일요일~토요일, 맨 오른쪽 주는 ${+last.slice(5, 7)}/${+last.slice(8)}까지라 덜 끝난 주일 수 있습니다(*). 매장은 맨 위 '매장' 필터에서 고릅니다. 고르지 않으면 유통 형태·담당자 필터 범위 매장의 합계입니다. 칸 색이 진할수록 그 SKU의 기간 중 많이 판 주입니다. 변화 = 마지막으로 끝난 주 ÷ 그 앞 4주 평균 − 1(정렬의 '최근 주'·'늘어난 순'·'줄어든 순'도 같은 기준). 0원 사은품·증정품은 뺐습니다.`));
+    tt.append($('h2', '', '매장 SKU 주간 판매'), $('span', 'fj-label', `매장의 상품코드(SKU)별 주간 판매 추이입니다. 주는 일요일~토요일, 맨 오른쪽 주는 ${+last.slice(5, 7)}/${+last.slice(8)}까지라 덜 끝난 주일 수 있습니다(*). 매장은 아래 '매장(검색)'에서 고르세요(맨 위 전역 필터도 반영). 고르지 않으면 유통 형태·담당자 필터 범위 매장의 합계입니다. 칸 색이 진할수록 그 SKU의 기간 중 많이 판 주입니다. 변화 = 마지막으로 끝난 주 ÷ 그 앞 4주 평균 − 1(정렬의 '최근 주'·'늘어난 순'·'줄어든 순'도 같은 기준). 0원 사은품·증정품은 뺐습니다.`));
     head.append(tt);
     const ctl = $('div', 'fj-controls');
+    // 매장 검색 선택 (이 섹션 독립 · 비우면 전역 매장으로 폴백)
+    { const sl = $('label', 'fj-ctl'); sl.append($('span', 'fj-label', '매장 (검색)'));
+      const inp = $('input', 'dash-select fj-sku-store'); inp.type = 'search'; inp.placeholder = '매장명 입력·선택'; inp.setAttribute('list', 'sku-store-dl'); inp.setAttribute('autocomplete', 'off'); inp.style.minWidth = '190px';
+      inp.value = sp ? ((list.find((s) => s.sc === sp) || {}).store || '') : '';
+      const dl = document.createElement('datalist'); dl.id = 'sku-store-dl'; list.forEach((s) => dl.append(new Option(s.store)));
+      const n2s = new Map(list.map((s) => [s.store, s.sc]));
+      inp.onchange = () => { const v = inp.value.trim(); let sc = n2s.get(v) || ''; if (!sc && v) { const f = list.find((s) => s.store.includes(v)); sc = f ? f.sc : ''; } D.setParams({ skustore: sc }); };
+      sl.append(inp, dl); ctl.append(sl); }
     for (const k of Object.keys(O)) {
       const l = $('label', 'fj-ctl'); l.append($('span', 'fj-label', LAB[k]));
       const se = $('select', 'dash-select'); O[k].forEach((v) => se.append(new Option(VL[k] ? VL[k](v) : v, v))); se.value = F[k]; se.onchange = () => D.setParams({ [k]: se.value });
@@ -160,7 +169,7 @@
     }
     head.append(ctl);
     if (pick) head.append(recSection(pick, last, P));
-    else head.append($('p', 'fj-skuhint', `맨 위 '매장' 필터에서 매장을 고르면 그 매장의 SKU 주간 판매와 매장 상품 진단(주력·이동·반품·입고 요청)이 나옵니다.`));
+    else head.append($('p', 'fj-skuhint', `위 '매장(검색)'에서 매장을 고르면 그 매장의 SKU 주간 판매와 매장 상품 진단(주력·이동·반품·입고 요청)이 나옵니다.`));
 
     const data = cache.get(key);
     if (!data) { load(key); head.append($('p', 'fj-empty', '자료를 불러오는 중…')); el.replaceChildren(head); return; }
