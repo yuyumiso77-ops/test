@@ -540,7 +540,7 @@ function promoBlock(fb, qdate) {
       : esc(last.message || '');
     const note = allEnded ? '<div class="pv-note">행사 기간이 모두 지났어요. 새 행사가 있으면 아래에서 변경해 주세요.</div>'
       : anyEnded ? '<div class="pv-note">기간이 지난 항목은 자동으로 종료 표시됩니다.</div>' : '';
-    return `<div class="qdiv">행사·프로모션</div><div class="qc done${allEnded ? ' allended' : ''}"><div class="qt">${allEnded ? '종료됨' : '진행 중'} · ${esc(when)} 등록</div><div class="qa">${qaHtml}</div>${note}</div><details class="promo-upd"${allEnded ? ' open' : ''}><summary>행사 내용 수정하기</summary><p class="muted" style="margin:8px 0 2px">지금 등록된 행사가 아래에 채워져 있어요. 내용·기간을 고치거나 체크를 바꾼 뒤 <b>수정 등록</b>을 누르면 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
+    return `<div class="qdiv"><span class="promo-sum-txt"><span class="promo-eyebrow">Event</span><span>행사·프로모션</span></span></div><div class="qc done${allEnded ? ' allended' : ''}"><div class="qt">${allEnded ? '종료됨' : '진행 중'} · ${esc(when)} 등록</div><div class="qa">${qaHtml}</div>${note}</div><details class="promo-upd"${allEnded ? ' open' : ''}><summary>행사 내용 수정하기</summary><p class="muted" style="margin:8px 0 2px">지금 등록된 행사가 아래에 채워져 있어요. 내용·기간을 고치거나 체크를 바꾼 뒤 <b>수정 등록</b>을 누르면 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
   }
   return `<details class="promo-sec"><summary class="qdiv promo-sum"><span class="promo-sum-txt"><span class="promo-eyebrow">Event</span><span class="promo-main">행사·프로모션 <span class="promo-hint">(해당 시에만 · 눌러서 펼치기)</span></span></span></summary>${form}</details>`;
 }
