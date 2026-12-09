@@ -185,7 +185,10 @@
     const yrOf = (r) => (/^\d\d/.test(r.season) ? r.season.slice(0, 2) : '—'), seOf = (r) => ({ FW: 'FW', SS: 'SS', ALL: '사계절' })[(r.season || '').slice(2)] || '—', geOf = (r) => (r.ge === 'Man' ? '남' : r.ge === 'Woman' ? '여' : '—');
     const base = data.rows.filter((r) => (F.scat === '전체' || CAT(r.line) === F.scat) && (!q || (r.pc + ' ' + r.nm + ' ' + r.item + ' ' + r.season).toLowerCase().includes(q)) && Math.abs(d3.sum(weeks, (w) => (r.w[w] ? r.w[w][1] : 0))) >= 1);
     const CF = { fpc: P.fpc || '', fnm: P.fnm || '', fit: P.fit || '', fyr: P.fyr || '', fse: P.fse || '', fge: P.fge || '' };
-    const colOk = (r) => (!CF.fpc || r.pc.toLowerCase().includes(CF.fpc.toLowerCase())) && (!CF.fnm || r.nm.toLowerCase().includes(CF.fnm.toLowerCase())) &&
+    // 품번 칸은 아이템넘버로도 검색 (item_map: 품번→아이템넘버, 한 품번에 여러 아이템넘버)
+    const imap = (() => { const d = D.data('item_map'), m = new Map(); if (d.status === 'ok') for (const r of d.data) { if (!r.product_code) continue; let a = m.get(r.product_code); if (!a) m.set(r.product_code, a = []); if (r.item_no) a.push(String(r.item_no)); } return m; })();
+    const fpcL = CF.fpc.toLowerCase();
+    const colOk = (r) => (!CF.fpc || r.pc.toLowerCase().includes(fpcL) || (imap.get(r.pc) || []).some((it) => it.toLowerCase().includes(fpcL))) && (!CF.fnm || r.nm.toLowerCase().includes(CF.fnm.toLowerCase())) &&
       (!CF.fit || r.item === CF.fit) && (!CF.fyr || yrOf(r) === CF.fyr) && (!CF.fse || seOf(r) === CF.fse) && (!CF.fge || geOf(r) === CF.fge);
     const rows = base.filter(colOk)
       .map((r) => {
@@ -221,7 +224,7 @@
       else { e = $('input'); e.type = 'search'; e.placeholder = '포함 글자'; e.value = CF[k]; e.onchange = () => D.setParams({ [k]: e.value.trim() }); }
       c.append(e); fbar.append(c);
     };
-    fctl('품번', 'fpc'); fctl('상품명', 'fnm'); fctl('아이템', 'fit', uniq((r) => r.item)); fctl('년도', 'fyr', uniq(yrOf).sort().reverse()); fctl('시즌', 'fse', uniq(seOf)); fctl('성별', 'fge', uniq(geOf));
+    fctl('품번·아이템넘버', 'fpc'); fctl('상품명', 'fnm'); fctl('아이템', 'fit', uniq((r) => r.item)); fctl('년도', 'fyr', uniq(yrOf).sort().reverse()); fctl('시즌', 'fse', uniq(seOf)); fctl('성별', 'fge', uniq(geOf));
     head.append(fbar);
     // 표: 왼쪽 SKU 칸(사진·상품명·품번·아이템·시즌·성별)은 가로로 밀어도 고정, 그 다음 합계·변화·추이, 그 뒤 주별
     const wrap = $('div', 'fj-tablewrap fj-skuw'), t = $('table', 'fj-table fj-skut'), th = $('thead'), hr = $('tr');
