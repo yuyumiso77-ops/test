@@ -345,6 +345,12 @@ details.q-allfold>summary.q-alldone::after{content:"▸";margin-left:auto;color:
 details.q-allfold[open]>summary.q-alldone::after{transform:rotate(90deg)}
 details.q-allfold[open]>summary.q-alldone{margin-bottom:12px}
 .q-foldbody{display:flex;flex-direction:column;gap:12px}
+details.voice-fold>summary.voice-head{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;letter-spacing:-.01em;padding:4px 0;-webkit-tap-highlight-color:transparent}
+details.voice-fold>summary.voice-head::-webkit-details-marker{display:none}
+details.voice-fold>summary.voice-head .m{font-weight:500;font-size:12.5px;color:var(--muted)}
+details.voice-fold>summary.voice-head::after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s;display:inline-block;font-size:14px}
+details.voice-fold[open]>summary.voice-head::after{transform:rotate(90deg)}
+details.voice-fold[open]>summary.voice-head{margin-bottom:10px}
 .promo-sum-txt{display:flex;flex-direction:column;gap:2px}
 .promo-eyebrow{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--accent)}
 .promo-main{color:var(--muted)}
@@ -582,7 +588,8 @@ function questionSec(fb) {
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   const items = fb.list.slice().reverse().slice(0, 10).map((x) => `<li class="vi"><div class="vh"><b>${esc(x.category)}</b> · ${esc(when(x.at))}${x.name ? ' · ' + esc(x.name) : ''} <span class="vs ${esc(x.status)}">${esc(fb.status[x.status] || '')}</span></div>${x.question ? `<div class="vh">Q. ${esc(x.question)}</div>` : ''}<div class="vm">${esc(x.message)}</div>${x.reply ? `<div class="vr"><b>본사 답변</b> ${esc(x.reply)}</div>` : ''}</li>`).join('');
-  return items ? `<section id="voice"><h2>지난 답변과 본사 답변</h2><ul class="vl">${items}</ul></section>` : '';
+  const n = Math.min(10, fb.list.length);
+  return items ? `<section id="voice"><details class="voice-fold"><summary class="voice-head">지난 답변과 본사 답변 <span class="m">· ${n}개 · 눌러서 보기</span></summary><ul class="vl">${items}</ul></details></section>` : '';
 }
 
 function rankSec(r) {
