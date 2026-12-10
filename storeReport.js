@@ -789,6 +789,14 @@ details.lgrp>summary{cursor:pointer;padding:13px 15px;font-weight:700;font-size:
 details.lgrp>summary::-webkit-details-marker{display:none}details.lgrp>summary::after{content:'▾';color:var(--muted);font-size:13px;transition:transform .15s;flex:0 0 auto}details.lgrp[open]>summary::after{transform:rotate(180deg)}
 .gc{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}.gc b{color:var(--accent)}
 .lgrp-body{padding:0 11px 8px}
+#dpGroups{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:start}
+#dpGroups .dp-empty{grid-column:1/-1}
+details.lgrp{margin:0}
+details.lgrp[open]{grid-column:1/-1}
+details.lgrp>summary{flex-direction:column;align-items:flex-start;gap:5px;padding:11px 11px;position:relative;font-size:14px;word-break:keep-all;line-height:1.3}
+details.lgrp>summary::after{position:absolute;top:11px;right:11px}
+details.lgrp>summary .gc{white-space:nowrap;font-size:12.5px}
+@media(max-width:600px){#dpGroups{gap:5px}details.lgrp>summary{padding:9px 7px;font-size:12px;gap:4px}details.lgrp>summary::after{top:8px;right:7px;font-size:11px}details.lgrp>summary .gc{font-size:11px}}
 details.igrp{border-top:1px solid var(--line-soft)}details.igrp>summary{cursor:pointer;padding:10px 5px;font-size:13.5px;font-weight:600;color:var(--fg);display:flex;justify-content:space-between;align-items:center;gap:10px;list-style:none}details.igrp>summary::-webkit-details-marker{display:none}details.igrp>summary::after{content:'＋';color:var(--muted);font-size:14px;flex:0 0 auto}details.igrp[open]>summary::after{content:'－'}
 .dp-rows{padding:0 0 4px}
 .dp-row{display:flex;align-items:center;gap:12px;padding:9px 4px;border-top:1px solid var(--line-soft)}
@@ -823,7 +831,7 @@ details.igrp{border-top:1px solid var(--line-soft)}details.igrp>summary{cursor:p
 <script>
 (function(){
 var P=${JSON.stringify(products)},D=new Set(${JSON.stringify(displayed.filter((c) => DISP_CODE.test(c)))}),SAVE=${JSON.stringify(action)},WK=${JSON.stringify(weeks)},S=${JSON.stringify(sales)};
-var LKO={'Shoes':'골프화','S(임시)':'골프화(이관)','J line':'어패럴','Glove':'장갑','Socks':'양말','기타':'기타·액세서리'},LORD=['Shoes','S(임시)','J line','Glove','Socks','기타'];
+var LKO={'Shoes':'골프화','S(임시)':'골프화(이관)','J line':'어패럴','Glove':'장갑','Socks':'양말','기타':'기타·액세서리'},LORD=['J line','Shoes','S(임시)','Glove','Socks','기타'];
 var season=document.getElementById('dpSeason'),gender=document.getElementById('dpGender'),search=document.getElementById('dpSearch'),groups=document.getElementById('dpGroups'),dpN=document.getElementById('dpN'),dpSave=document.getElementById('dpSave');
 var status='all',refs=[],st,saveT;
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
