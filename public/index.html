@@ -17,7 +17,7 @@
   --font-anthropic-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-anthropic-serif: var(--font-anthropic-sans);
   --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 16px; --cds-gap-xl: 32px; --cds-pad-lg: 18px; --cds-radius: 10px;
-  --cds-font-size-caption: 12px; --cds-font-size-body: 14px; --cds-font-size-heading: 18px; --cds-font-size-title: 28px; --cds-font-weight-medium: 600;
+  --cds-font-size-caption: 12px; --cds-font-size-body: 14px; --cds-font-size-subheading: 16px; --cds-font-size-heading: 18px; --cds-font-size-title: 28px; --cds-font-weight-medium: 600;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -158,7 +158,7 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   .fj-logo-mark.fj-logo-light { display: none; }
   .fj-logo-mark.fj-logo-dark { display: inline-block; }
 }
-.fj-lede { margin: 0; font-size: var(--cds-font-size-heading); line-height: 1.55; max-width: 62ch; }
+.fj-lede { margin: 0; font-size: var(--cds-font-size-subheading); line-height: 1.6; max-width: 62ch; color: var(--color-fg); }
 .fj-lede b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
 .fj-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md) var(--cds-gap-lg); align-items: flex-end; }
