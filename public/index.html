@@ -112,6 +112,25 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
   });
 })();
 </script>
+<style>
+/* 당월 매출 현황 — '상세 지표' KPI 접기 + 남·여 상세표 접기 */
+.fj-fold{border:1px solid var(--color-border-line);border-radius:12px;margin:14px 0;background:var(--color-panel);overflow:hidden}
+.fj-fold>summary.fj-fold-h{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:14px 16px;user-select:none}
+.fj-fold>summary.fj-fold-h::-webkit-details-marker{display:none}
+.fj-fold>summary.fj-fold-h::after{content:"▾";margin-left:auto;color:var(--color-fg);opacity:.45;transition:transform .15s;font-size:.9rem}
+.fj-fold[open]>summary.fj-fold-h::after{transform:rotate(180deg)}
+.fj-fold>summary.fj-fold-h b{font-size:1.02rem;font-weight:700;letter-spacing:-.01em}
+.fj-fold .fj-fold-body{padding:2px 16px 16px}
+.fj-fold .fj-fold-body.fj-kpis{padding-top:12px}
+.fj-subfold{border:1px dashed var(--color-border-line);border-radius:10px;margin:12px 0;background:var(--color-bg)}
+.fj-subfold>summary.fj-fold-h{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:11px 14px;font-size:.95rem;user-select:none}
+.fj-subfold>summary.fj-fold-h::-webkit-details-marker{display:none}
+.fj-subfold>summary.fj-fold-h::after{content:"▾";margin-left:auto;color:var(--color-fg);opacity:.45;transition:transform .15s;font-size:.9rem}
+.fj-subfold[open]>summary.fj-fold-h::after{transform:rotate(180deg)}
+.fj-subfold>summary.fj-fold-h b{font-size:.95rem}
+.fj-subfold .fj-subfold-body{padding:0 14px 10px}
+@media (max-width:480px){.fj-fold .fj-fold-body{padding:2px 11px 12px}.fj-fold>summary.fj-fold-h{padding:12px 13px}}
+</style>
 </head>
 <body>
 <div class="site-bar"><span id="site-updated">자료 확인 중…</span><a href="/upload">자료 올리기</a><a href="/links">매장 링크</a><a href="https://store-production-1ba3dada.up.railway.app/admin" target="_blank" rel="noopener noreferrer">매장조사 통합관리</a><a href="/logout">로그아웃</a></div>
@@ -839,6 +858,9 @@ summary.rt-type-head:hover { background: var(--color-bg); }
         <tbody data-draw="gender-week-rows"></tbody>
       </table>
     </div>
+    <details class="fj-subfold">
+      <summary class="fj-fold-h"><b>남·여 상세표</b><span class="fj-label">아이템별 매출 · 아이템 주별 · 매장별 비중 — 눌러서 보기</span></summary>
+      <div class="fj-subfold-body">
     <div class="fj-sec-title">
       <span class="fj-label">아이템별 · "남성 안 비중"은 남성 매출 중 그 아이템이 차지하는 몫, "아이템 안 남·여"는 그 아이템 매출을 남녀로 나눈 몫입니다.</span>
     </div>
@@ -893,6 +915,8 @@ summary.rt-type-head:hover { background: var(--color-bg); }
         <tbody data-draw="gender-store-rows"></tbody>
       </table>
     </div>
+      </div>
+    </details>
   </section>
 
   <section class="fj-section" id="stores-section">
