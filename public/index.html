@@ -129,6 +129,9 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
 .fj-subfold[open]>summary.fj-fold-h::after{transform:rotate(180deg)}
 .fj-subfold>summary.fj-fold-h b{font-size:.95rem}
 .fj-subfold .fj-subfold-body{padding:0 14px 10px}
+.fj-inlinelink{appearance:none;border:0;background:none;color:var(--color-fg);font:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:0}
+.fj-inlinelink:hover{opacity:.7}
+.fj-tag-note{font-size:.62em;font-weight:600;vertical-align:middle;color:var(--color-fg-muted);border:1px solid var(--color-border-line);border-radius:999px;padding:2px 8px;margin-left:6px}
 @media (max-width:480px){.fj-fold .fj-fold-body{padding:2px 11px 12px}.fj-fold>summary.fj-fold-h{padding:12px 13px}}
 </style>
 </head>
@@ -501,8 +504,8 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 
   <section class="fj-section" id="month-detail">
     <div class="fj-sec-title">
-      <h2>월 상세</h2>
-      <span class="fj-label">한 달을 골라 그 달 실적을 봅니다. 전월 대비는 앞 달 전체, 전년 대비는 작년 같은 달 전체와 비교합니다.</span>
+      <h2>월 상세 <span class="fj-tag-note">지난 달 중심</span></h2>
+      <span class="fj-label">지난 달을 골라 그 달 실적을 봅니다(기본값: 가장 최근 완료된 달). 전월 대비는 앞 달 전체, 전년 대비는 작년 같은 달 전체와 비교합니다. 이번 달(진행 중) 현황은 <button type="button" class="fj-inlinelink" data-goto="tab-now">당월 매출 현황</button> 탭에서 보세요.</span>
     </div>
     <div class="fj-controls">
       <label class="fj-ctl"><span class="fj-label">월</span>

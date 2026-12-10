@@ -117,6 +117,9 @@
   };
   if (MAP[h]) window.fjShowTab(MAP[h]);
 
+  // 섹션 안에서 다른 탭으로 보내는 링크(중복 안내용)
+  document.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => window.fjShowTab && window.fjShowTab(b.dataset.goto)));
+
   // ── 병합 탭(매출 추이·상품 분석·매장 관리)도 접이식으로 (첫 묶음만 펼침, 나머지 접힘) ──
   (function foldMergedTabs() {
     ['tab-trend', 'tab-product', 'tab-store'].forEach((tabId) => {
