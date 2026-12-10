@@ -9,7 +9,21 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const zlib = require('zlib');
 const { aggregate } = require('./aggregate');
+
+// 정적 파일 gzip 압축 캐시 (CSV·JSON 등 텍스트 전송량을 크게 줄임)
+const COMPRESSIBLE = new Set(['.csv', '.json', '.js', '.css', '.svg', '.html', '.txt', '.webmanifest', '.map']);
+const gzCache = new Map(); // file → { len, buf }  (원본 길이가 바뀌면 재압축)
+function maybeGzip(file, body, acceptEnc) {
+  if (!/\bgzip\b/.test(acceptEnc || '') || !COMPRESSIBLE.has(path.extname(file).toLowerCase())) return null;
+  if (body.length < 1024) return null; // 작은 파일은 압축 이득 없음
+  const hit = gzCache.get(file);
+  if (hit && hit.len === body.length) return hit.buf;
+  const buf = zlib.gzipSync(body, { level: 6 });
+  gzCache.set(file, { len: body.length, buf });
+  return buf;
+}
 const ExcelJS = require('exceljs');
 const { parseCompetitors, HEAD: COMP_HEAD } = require('./competitors');
 const SR = require('./storeReport');
@@ -1387,7 +1401,10 @@ http.createServer((req, res) => {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('페이지를 찾을 수 없습니다.');
     }
-    res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    const headers = { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding' };
+    const gz = maybeGzip(file, body, req.headers['accept-encoding']);
+    if (gz) { headers['Content-Encoding'] = 'gzip'; res.writeHead(200, headers); return res.end(gz); }
+    res.writeHead(200, headers);
     res.end(body);
   });
 }).listen(port, '0.0.0.0', () => console.log(`대시보드 실행 중: 포트 ${port}`));
