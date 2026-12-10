@@ -370,6 +370,8 @@ details.promo-sec>summary.promo-sum:hover{color:var(--accent)}
 .vr{margin-top:8px;padding:9px 12px;background:var(--accent-soft);border-radius:9px;font-size:14px}.vs{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--line-soft);color:var(--muted)}.vs.done{color:var(--up);background:var(--up-soft)}.vs.new{color:var(--accent);background:var(--accent-soft)}.vs.seen{color:var(--muted);background:var(--line-soft)}
 .rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}
 .stock-btn{display:flex;flex-direction:column;gap:2px;margin:0 0 20px;padding:14px 18px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:15px;text-decoration:none;box-shadow:var(--shadow)}.stock-btn span{font-weight:500;font-size:12.5px;color:var(--muted)}.stock-btn:active{transform:scale(.995)}
+.stock-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0 0 20px}
+.stock-row .stock-btn{margin:0;height:100%}
 .whtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:1.6}.whtag.on{background:var(--up-soft);color:var(--up)}.whtag.inc{background:var(--accent-soft);color:var(--accent)}
 .qwarn{display:none;margin:7px 0 0;padding:8px 11px;background:var(--down-soft);color:var(--down);border-radius:9px;font-size:12.5px;font-weight:600;line-height:1.5}
 .cmp{display:inline-block;font-size:10px;font-weight:700;padding:1px 5px;border-radius:5px;background:var(--panel-2);color:var(--muted);margin-left:4px;vertical-align:middle;letter-spacing:-.2px}`;
@@ -659,8 +661,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
 ${targetSec(r)}
 ${benchSec(r)}
-${fb.displayUrl ? `<a class="stock-btn" href="${esc(fb.displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}
-${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}
+${(fb.displayUrl || fb.stockUrl) ? `<div class="stock-row">${fb.displayUrl ? `<a class="stock-btn" href="${esc(fb.displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}</div>` : ''}
 ${questionSec(fb)}
 <section id="promo">${promoBlock(fb, (fb.questions && fb.questions[0] ? fb.questions[0].qdate : r.last))}</section>
 <div class="kpis">
