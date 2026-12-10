@@ -198,12 +198,10 @@ td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size
 .fj-table tbody tr:not(.fj-group) > td:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-bg); }
 .fj-table tbody tr:hover:not(.fj-group) > td:first-child { background: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); }
 .fj-table tbody tr.is-picked > td:first-child, .fj-table tbody tr.fj-grand > td:first-child, .fj-table tbody tr.fj-total > td:first-child, .fj-table tbody tr.pick:hover > td:first-child { background: var(--color-panel); }
-/* 매장별 표는 순위+매장 두 열 고정 */
-#store-table thead th:first-child, #store-table tbody tr:not(.fj-group) > td:first-child { min-width: 40px; }
-#store-table thead th:nth-child(2) { position: sticky; left: 40px; z-index: 3; background: var(--color-bg); }
-#store-table tbody tr:not(.fj-group) > td:nth-child(2) { position: sticky; left: 40px; z-index: 1; background: var(--color-bg); }
-#store-table tbody tr:hover:not(.fj-group) > td:nth-child(2) { background: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); }
-#store-table tbody tr.is-picked > td:nth-child(2), #store-table tbody tr.fj-grand > td:nth-child(2) { background: var(--color-panel); }
+/* 핵심 숫자 셀: 강조 + 최대값 대비 미니 막대(뒤에 깔림) */
+.fj-table td.fj-bar { position: relative; }
+.fj-table td.fj-bar::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: var(--bar, 0%); background: color-mix(in srgb, var(--color-fg) 13%, transparent); border-radius: 0 3px 3px 0; z-index: 0; pointer-events: none; }
+.fj-table td.fj-bar .fj-bar-v { position: relative; z-index: 1; font-weight: var(--cds-font-weight-medium); }
 .fj-table tbody tr.pick { cursor: pointer; }
 .fj-table tbody tr.pick:hover td { background: var(--color-panel); }
 .fj-table tr.is-picked td { background: var(--color-panel); font-weight: var(--cds-font-weight-medium); }
@@ -1488,6 +1486,14 @@ window.FJ = (() => {
     else if (amount > 0) { chg.textContent = '(신규)'; }
     inn.append(amt, chg); x.append(inn); return x;
   }
+  // 순매출 등 핵심 숫자 칸: 값(강조·오른쪽 정렬) + 뒤에 최대값 대비 미니 막대
+  function barCell(text, ratio, cls) {
+    const x = document.createElement('td'); x.className = 'n fj-bar ' + (cls || '');
+    const r = Math.max(0, Math.min(1, +ratio || 0));
+    x.style.setProperty('--bar', (r * 100).toFixed(1) + '%');
+    const s = document.createElement('span'); s.className = 'fj-bar-v'; s.textContent = text;
+    x.append(s); return x;
+  }
   // 유통사 순서: 백화점(롯데·현대·신세계·갤러리아·AK) → 아울렛(롯데·현대·신세계) → 가두점 → 기타
   // 상품 카테고리: 라인으로 나눔 (Shoes·S(임시) = 골프화, Glove = 장갑, J line·Socks = 어패럴)
   const CAT_ORDER = ['어패럴', '골프화', '장갑', '기타'];
@@ -1542,7 +1548,7 @@ window.FJ = (() => {
     });
     tb.replaceChildren(...out);
   }
-  return { groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td, dayCell };
+  return { groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td, dayCell, barCell };
 })();
 </script>
 
@@ -4721,6 +4727,7 @@ dash.draw('store-rows', (tb) => {
   const sl = dash.data('stores_ly');
   const lyStores = new Map(sl.status === 'ok' ? sl.data.map((r) => [r.store_code, r]) : []);
   const picked = dash.params().store || '';
+  const maxNet = d3.max(d.data, (r) => +r.net || 0) || 1;
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr');
     tr.className = 'pick' + (r.store_code === picked ? ' is-picked' : '');
@@ -4731,7 +4738,7 @@ dash.draw('store-rows', (tb) => {
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     const ly = lyStores.get(r.store_code) || {};
     const dayTd = FJ.dayCell(r.day_net, r.day_wow);
-    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.td(FJ.won(r.net), 'n'), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
+    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.barCell(FJ.won(r.net), (+r.net || 0) / maxNet), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
       FJ.td(ly.ly_net > 0 ? FJ.signed(ly.yoy) : '신규', 'n ' + (ly.ly_net > 0 ? FJ.tone(ly.yoy) : 'm')), FJ.td(FJ.won(r.confirmed), 'n'),
       FJ.td(FJ.int(r.qty), 'n'), FJ.td(FJ.won(r.aov), 'n'), FJ.td(FJ.pct(r.return_rate), 'n'), FJ.td(FJ.pct(r.member_share), 'n'), FJ.td(FJ.int(r.new_members), 'n'), FJ.td(FJ.pct(r.share), 'n'));
     return tr;
@@ -5095,11 +5102,12 @@ dash.draw('product-rows', (tb) => {
   const d = dash.data('top_products');
   if (d.status !== 'ok') return FJ.rowsMsg(tb, 8, d.status === 'error' ? '상품 데이터를 불러오지 못했습니다.' : '—');
   if (!d.data.length) return FJ.rowsMsg(tb, 8, '이 조건에 맞는 매출이 없습니다.');
+  const maxNet = d3.max(d.data, (r) => +r.net || 0) || 1;
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr');
     tr.dataset.key = r.product_code;
     tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.product_code, 'm'), FJ.td(r.product_name), FJ.td(r.line, 'm'), FJ.td(r.item, 'm'),
-      FJ.td(FJ.int(r.qty), 'n'), FJ.td(FJ.won(r.net), 'n'), FJ.td(FJ.pct(r.share), 'n'));
+      FJ.td(FJ.int(r.qty), 'n'), FJ.barCell(FJ.won(r.net), (+r.net || 0) / maxNet), FJ.td(FJ.pct(r.share), 'n'));
     return tr;
   }));
 });
