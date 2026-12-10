@@ -191,6 +191,19 @@ td.fj-day .fj-day-amt { font-variant-numeric: tabular-nums; }
 td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .fj-table .n { text-align: right; }
 .fj-table .m { color: var(--color-fg-muted); }
+/* 숫자·표 가독성: 행 hover + 첫 열(이름) 가로 스크롤 고정 */
+.fj-table tbody tr:hover > td { background: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); }
+/* 첫 열 고정 (구분줄 .fj-group 의 colspan 셀은 제외) */
+.fj-table thead th:first-child { position: sticky; left: 0; z-index: 3; background: var(--color-bg); }
+.fj-table tbody tr:not(.fj-group) > td:first-child { position: sticky; left: 0; z-index: 1; background: var(--color-bg); }
+.fj-table tbody tr:hover:not(.fj-group) > td:first-child { background: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); }
+.fj-table tbody tr.is-picked > td:first-child, .fj-table tbody tr.fj-grand > td:first-child, .fj-table tbody tr.fj-total > td:first-child, .fj-table tbody tr.pick:hover > td:first-child { background: var(--color-panel); }
+/* 매장별 표는 순위+매장 두 열 고정 */
+#store-table thead th:first-child, #store-table tbody tr:not(.fj-group) > td:first-child { min-width: 40px; }
+#store-table thead th:nth-child(2) { position: sticky; left: 40px; z-index: 3; background: var(--color-bg); }
+#store-table tbody tr:not(.fj-group) > td:nth-child(2) { position: sticky; left: 40px; z-index: 1; background: var(--color-bg); }
+#store-table tbody tr:hover:not(.fj-group) > td:nth-child(2) { background: color-mix(in srgb, var(--color-fg) 4%, var(--color-bg)); }
+#store-table tbody tr.is-picked > td:nth-child(2), #store-table tbody tr.fj-grand > td:nth-child(2) { background: var(--color-panel); }
 .fj-table tbody tr.pick { cursor: pointer; }
 .fj-table tbody tr.pick:hover td { background: var(--color-panel); }
 .fj-table tr.is-picked td { background: var(--color-panel); font-weight: var(--cds-font-weight-medium); }
