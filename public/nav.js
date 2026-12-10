@@ -117,5 +117,32 @@
   };
   if (MAP[h]) window.fjShowTab(MAP[h]);
 
+  // ── 병합 탭(매출 추이·상품 분석·매장 관리)도 접이식으로 (첫 묶음만 펼침, 나머지 접힘) ──
+  (function foldMergedTabs() {
+    ['tab-trend', 'tab-product', 'tab-store'].forEach((tabId) => {
+      const tab = document.getElementById(tabId);
+      if (!tab) return;
+      const groups = [...tab.querySelectorAll('.fj-ngroup')].filter((g) => g.tagName !== 'DETAILS');
+      groups.forEach((g, i) => {
+        const head = g.querySelector(':scope > .fj-ngroup-h');
+        if (!head) return;
+        const open = i === 0; // 첫 묶음만 기본 펼침
+        const d = document.createElement('details'); d.className = 'fj-ngroup'; if (g.id) d.id = g.id; if (open) d.open = true;
+        const sm = document.createElement('summary'); sm.className = 'fj-ngroup-h';
+        while (head.firstChild) sm.append(head.firstChild);
+        head.remove();
+        const body = document.createElement('div'); body.className = 'fj-ngroup-body'; if (!open) body.hidden = true;
+        while (g.firstChild) body.append(g.firstChild);
+        d.append(sm, body);
+        g.replaceWith(d);
+        d.addEventListener('toggle', () => { body.hidden = !d.open; if (d.open && window.dash) window.dash.draw(); });
+      });
+      // 바로가기 단추: 해당 묶음을 펼치며 이동
+      const snav = tab.querySelector('.fj-gnav');
+      const dets = [...tab.querySelectorAll('details.fj-ngroup')];
+      if (snav) [...snav.querySelectorAll('button')].forEach((b, i) => { const d = dets[i]; if (d) b.onclick = () => { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+    });
+  })();
+
   if (window.dash) window.dash.draw();
 })();
