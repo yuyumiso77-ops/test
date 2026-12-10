@@ -1300,6 +1300,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
     <div class="fj-sec-title"><h2>브랜드 매출 흐름 (올해 vs 작년)</h2><span class="fj-label">막대는 올해 달마다 매출, 회색 선은 작년 같은 달입니다. 아래 표에서 브랜드를 누르면 차트가 그 브랜드로 바뀝니다. 표 칸은 초록이 작년 같은 달보다 많이, 빨강이 적게 판 달이고, 칸에 마우스를 올리면 작년 금액이 보입니다.</span></div>
     <div class="fj-controls"><label class="fj-ctl"><span class="fj-label">브랜드</span><select class="dash-select" id="cbrand-select" data-draw="cbrand-select" aria-label="브랜드"></select></label></div>
     <p class="fj-label" data-draw="comp-flow-sum"></p>
+    <div class="fj-legend" data-draw="comp-flow-legend" data-source="comp_monthly"></div>
     <div class="fj-chart" data-draw="comp-flow-chart" data-source="comp_monthly"></div>
     <div class="fj-tablewrap tall" data-draw="comp-flow-table" data-source="comp_monthly"></div>
   </section>
@@ -4106,6 +4107,18 @@ dash.draw('comp-flow-chart', (el) => {
   const { b, v } = FJ.flow(d.data);
   FJ.bars(el, v.map((r) => ({ key: r.month, label: FJ.monthName(r.month), value: r.net, ref: r.ly_net || null, color: b === FJ.OURS ? dash.colors[0] : dash.colors[1],
     tip: [[`${b} · ${FJ.ym(r.month)}`], ['올해', FJ.won(r.net)], ['작년 같은 달', `${FJ.won(r.ly_net)} · ${FJ.signed(r.ly_net ? r.net / r.ly_net - 1 : null)}`]] })), `${b} 월별 매출 막대 차트, 회색 선은 작년 같은 달`);
+});
+dash.draw('comp-flow-legend', (el) => {
+  const d = dash.data('comp_monthly');
+  if (d.status !== 'ok' || !d.data.length) { el.replaceChildren(); return; }
+  const { b } = FJ.flow(d.data);
+  const items = [[`올해 (${b})`, b === FJ.OURS ? dash.colors[0] : dash.colors[1], false], ['작년 같은 달', 'var(--cds-chart-muted)', true]];
+  el.replaceChildren(...items.map(([n, c, line]) => {
+    const it = document.createElement('span');
+    const sw = document.createElement('i'); sw.className = 'fj-sw' + (line ? ' fj-sw-line' : ''); sw.style.background = c;
+    it.append(sw, document.createTextNode(n));
+    return it;
+  }));
 });
 dash.draw('comp-flow-table', (el) => {
   const d = dash.data('comp_monthly');
