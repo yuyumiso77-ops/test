@@ -122,7 +122,7 @@
 
   // ── 병합 탭(매출 추이·상품 분석·매장 관리)도 접이식으로 (첫 묶음만 펼침, 나머지 접힘) ──
   (function foldMergedTabs() {
-    const OPEN_IDX = { 'tab-trend': 1 }; // 매출 추이는 '월별'(2번째) 펼침, 나머지는 첫 묶음
+    const OPEN_IDX = { 'tab-trend': 1, 'tab-product': 2 }; // 매출 추이='월별', 상품 분석='매장 SKU 주간', 나머지는 첫 묶음
     ['tab-trend', 'tab-product', 'tab-store'].forEach((tabId) => {
       const tab = document.getElementById(tabId);
       if (!tab) return;
