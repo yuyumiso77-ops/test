@@ -4727,7 +4727,9 @@ dash.draw('store-rows', (tb) => {
   const sl = dash.data('stores_ly');
   const lyStores = new Map(sl.status === 'ok' ? sl.data.map((r) => [r.store_code, r]) : []);
   const picked = dash.params().store || '';
-  const maxNet = d3.max(d.data, (r) => +r.net || 0) || 1;
+  // 미니 막대는 유통사 그룹별 최대 기준 (그룹 안에서 매장 크기 비교)
+  const grpMax = new Map();
+  d.data.forEach((r) => { const g = FJ.retailer(r); grpMax.set(g, Math.max(grpMax.get(g) || 0, +r.net || 0)); });
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr');
     tr.className = 'pick' + (r.store_code === picked ? ' is-picked' : '');
@@ -4738,7 +4740,7 @@ dash.draw('store-rows', (tb) => {
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     const ly = lyStores.get(r.store_code) || {};
     const dayTd = FJ.dayCell(r.day_net, r.day_wow);
-    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.barCell(FJ.won(r.net), (+r.net || 0) / maxNet), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
+    tr.append(FJ.td(String(r.rank), 'n m'), FJ.td(r.store), FJ.td(r.type === '가두점' ? '대리점' : r.type, 'm'), FJ.barCell(FJ.won(r.net), (+r.net || 0) / (grpMax.get(FJ.retailer(r)) || 1)), dayTd, FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
       FJ.td(ly.ly_net > 0 ? FJ.signed(ly.yoy) : '신규', 'n ' + (ly.ly_net > 0 ? FJ.tone(ly.yoy) : 'm')), FJ.td(FJ.won(r.confirmed), 'n'),
       FJ.td(FJ.int(r.qty), 'n'), FJ.td(FJ.won(r.aov), 'n'), FJ.td(FJ.pct(r.return_rate), 'n'), FJ.td(FJ.pct(r.member_share), 'n'), FJ.td(FJ.int(r.new_members), 'n'), FJ.td(FJ.pct(r.share), 'n'));
     return tr;
