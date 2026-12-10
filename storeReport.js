@@ -338,6 +338,13 @@ details.promo-sec>summary.promo-sum::-webkit-details-marker{display:none}
 details.promo-sec>summary.promo-sum::before{content:"▸";color:var(--accent);transition:transform .15s;display:inline-block}
 details.promo-sec[open]>summary.promo-sum::before{transform:rotate(90deg)}
 .promo-sum .promo-hint{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
+details.q-allfold>summary.q-alldone{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--up-soft);border:1px solid var(--up);border-radius:12px;color:var(--up);font-weight:800;font-size:15px;-webkit-tap-highlight-color:transparent}
+details.q-allfold>summary.q-alldone::-webkit-details-marker{display:none}
+details.q-allfold>summary.q-alldone .m{font-weight:500;color:var(--muted);font-size:12.5px}
+details.q-allfold>summary.q-alldone::after{content:"▸";margin-left:auto;color:var(--up);transition:transform .15s;display:inline-block}
+details.q-allfold[open]>summary.q-alldone::after{transform:rotate(90deg)}
+details.q-allfold[open]>summary.q-alldone{margin-bottom:12px}
+.q-foldbody{display:flex;flex-direction:column;gap:12px}
 .promo-sum-txt{display:flex;flex-direction:column;gap:2px}
 .promo-eyebrow{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--accent)}
 .promo-main{color:var(--muted)}
@@ -565,7 +572,12 @@ function questionSec(fb) {
 <div class="qt">${esc(x.tag || '')}</div>${st}<div class="qq">${lead}${esc(x.q)}</div><textarea name="message" rows="3" maxlength="1000" placeholder="1~2줄로 적어 주세요"></textarea><button type="submit">등록</button></form>`;
   }).join('');
   const theme = (qs.find((x) => x.theme) || {}).theme || '';
-  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qcards}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
+  const allDone = total > 0 && ansN === total; // 모두 답하면 접어둠 (눌러서 보기·수정)
+  const qblock = allDone
+    ? `<details class="q-allfold"><summary class="q-alldone">✅ 오늘의 질문 모두 답변 완료 <span class="m">${ansN}/${total} · 눌러서 보기·수정</span></summary><div class="q-foldbody">${qcards}</div></details>`
+    : qcards;
+  const intro = allDone ? '' : `<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>`;
+  return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}${intro}${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qblock}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
 }
 function voiceSec(fb) {
   const when = (t) => new Date(t).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
