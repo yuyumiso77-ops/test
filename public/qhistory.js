@@ -7,6 +7,8 @@
   const STATUS = { new: '새 글', seen: '확인', done: '조치 완료' };
   const THEME = { 1: '주말 매출·현장', 2: '화요일 현장', 3: '수요일 경쟁사', 4: '목요일 주말 계획' };
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const CHAN = ['백화점', '아울렛', '대리점', '기타'];
+  const chanOf = (t) => (t === '가두점' ? '대리점' : ['백화점', '아울렛', '대리점'].includes(t) ? t : '기타');
   let items = [], mgr = new Map(), box = null;
   const shift = (iso, d) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
 
@@ -37,6 +39,14 @@
 .qh-day>summary::after{content:"▾";margin-left:auto;color:var(--color-fg);opacity:.45;transition:transform .15s}
 .qh-day[open]>summary::after{transform:rotate(180deg)}
 .qh-day .qh-rate{font-size:12.5px;color:var(--color-fg-muted);font-weight:500}
+.qh-month{border:1px solid var(--color-border-line);border-radius:12px;margin:10px 0;background:var(--color-bg)}
+.qh-month>summary{cursor:pointer;list-style:none;padding:12px 14px;display:flex;align-items:center;gap:10px;font-weight:700;font-size:15px;flex-wrap:wrap}
+.qh-month>summary::-webkit-details-marker{display:none}
+.qh-month>summary::after{content:"▾";margin-left:auto;color:var(--color-fg);opacity:.45;transition:transform .15s}
+.qh-month[open]>summary::after{transform:rotate(180deg)}
+.qh-month .qh-rate{font-weight:500}
+.qh-month .qh-day{margin:0 10px 8px 14px}
+.qh-grp td{background:var(--color-bg);font-weight:600;font-size:12px;color:var(--color-fg);padding:6px 10px;border-top:1px solid var(--color-border-line)}
 .qh-tblwrap{overflow-x:auto;padding:0 4px 6px}
 .qh-tbl{width:100%;border-collapse:collapse;font-size:13px}
 .qh-tbl th{text-align:left;font-size:11.5px;color:var(--color-fg-muted);font-weight:500;padding:6px 10px;border-bottom:1px solid var(--color-border-line);white-space:nowrap}
@@ -90,42 +100,68 @@
     box.sum.dataset.filtered = list.length !== items.length ? ` · 필터 결과 ${list.length}건` : '';
     updateSummary();
 
+    // 유통 형태(매장코드→형태): 대시보드 store_daily 사용
+    const sd = window.dash && dash.data('store_daily');
+    const typeOf = new Map((sd && sd.status === 'ok' ? sd.data : []).map((r) => [r.store_code, r.type]));
+
     const dates = [...new Set(list.map((x) => x.qdate))].sort().reverse();
     if (!dates.length) { box.body.replaceChildren($('p', 'qh-empty', '조건에 맞는 답변이 없습니다.')); return; }
-    box.body.replaceChildren(...dates.map((d, i) => {
-      const rows = list.filter((x) => x.qdate === d).sort((a, b) => (a.store || '').localeCompare(b.store || '') || (a.qkey || '').localeCompare(b.qkey || ''));
-      const stores = new Set(rows.map((x) => x.store_code)).size;
-      const wd = new Date(shift(d, 1) + 'T00:00:00Z').getUTCDay();
-      const det = $('details', 'qh-day'); if (i === 0) det.open = true;
-      const s = $('summary');
-      s.append($('span', '', `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`), $('span', 'qh-rate', `${THEME[wd] || '현장'} · ${stores}개 매장 · ${rows.length}건`));
-      det.append(s);
-      const wrap = $('div', 'qh-tblwrap');
-      const tbl = $('table', 'qh-tbl');
-      tbl.innerHTML = '<thead><tr><th>매장</th><th>담당자</th><th>질문·답변</th><th>상태</th><th>본사 답변</th></tr></thead>';
-      const tb = $('tbody');
-      rows.forEach((x) => {
-        const tr = $('tr');
-        tr.append($('td', '', x.store || x.store_code));
-        tr.append($('td', '', mgr.get(x.store_code) || '—'));
-        const ansTd = $('td');
-        ansTd.append($('div', 'qh-qlabel', QLABEL[x.qkey] || x.qkey || ''));
-        const a = $('div', 'qh-ans');
-        if (x.choice) a.append($('span', 'qh-choice', x.choice));
-        a.append(document.createTextNode(x.text || x.message || ''));
-        ansTd.append(a); tr.append(ansTd);
-        const stTd = $('td'); const sel = $('select', 'qh-st');
-        Object.entries(STATUS).forEach(([v, l]) => { const o = $('option', '', l); o.value = v; if ((x.status || 'new') === v) o.selected = true; sel.append(o); });
-        sel.onchange = () => patch(x.id, { status: sel.value });
-        stTd.append(sel); tr.append(stTd);
-        const rTd = $('td'); const ta = $('textarea', 'qh-reply' + (x.reply ? ' done' : '')); ta.rows = 1; ta.value = x.reply || ''; ta.placeholder = '본사 답변…';
-        ta.onblur = () => { const v = ta.value.trim(); if (v !== (x.reply || '')) patch(x.id, { reply: v }, () => ta.classList.toggle('done', !!x.reply)); };
-        rTd.append(ta); tr.append(rTd);
-        tb.append(tr);
-      });
-      tbl.append(tb); wrap.append(tbl); det.append(wrap);
-      return det;
+    // 월 → 일 폴더
+    const months = [...new Set(dates.map((d) => d.slice(0, 7)))];
+    box.body.replaceChildren(...months.map((mo, mi) => {
+      const mDates = dates.filter((d) => d.slice(0, 7) === mo);
+      const mItems = list.filter((x) => x.qdate.slice(0, 7) === mo);
+      const mDet = $('details', 'qh-month'); if (mi === 0) mDet.open = true;
+      const ms = $('summary');
+      ms.append($('span', '', `${mo.slice(0, 4)}년 ${+mo.slice(5)}월`), $('span', 'qh-rate', `${mDates.length}일 · ${new Set(mItems.map((x) => x.store_code)).size}개 매장 · ${mItems.length}건`));
+      mDet.append(ms);
+      mDates.forEach((d, di) => mDet.append(dayDetails(d, list, typeOf, mi === 0 && di === 0)));
+      return mDet;
     }));
+  }
+
+  function dayDetails(d, list, typeOf, open) {
+    const rows = list.filter((x) => x.qdate === d);
+    const wd = new Date(shift(d, 1) + 'T00:00:00Z').getUTCDay();
+    const det = $('details', 'qh-day'); if (open) det.open = true;
+    const s = $('summary');
+    s.append($('span', '', `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`), $('span', 'qh-rate', `${THEME[wd] || '현장'} · ${new Set(rows.map((x) => x.store_code)).size}개 매장 · ${rows.length}건`));
+    det.append(s);
+    const wrap = $('div', 'qh-tblwrap');
+    const tbl = $('table', 'qh-tbl');
+    tbl.innerHTML = '<thead><tr><th>매장</th><th>담당자</th><th>질문·답변</th><th>상태</th><th>본사 답변</th></tr></thead>';
+    const tb = $('tbody');
+    CHAN.forEach((ch) => {
+      const crows = rows.filter((x) => chanOf(typeOf.get(x.store_code)) === ch)
+        .sort((a, b) => (a.store || '').localeCompare(b.store || '') || (a.qkey || '').localeCompare(b.qkey || ''));
+      if (!crows.length) return;
+      const hr = $('tr', 'qh-grp'); const htd = $('td'); htd.colSpan = 5;
+      htd.textContent = `${ch} · ${new Set(crows.map((x) => x.store_code)).size}개 매장 · ${crows.length}건`;
+      hr.append(htd); tb.append(hr);
+      crows.forEach((x) => tb.append(answerRow(x)));
+    });
+    tbl.append(tb); wrap.append(tbl); det.append(wrap);
+    return det;
+  }
+
+  function answerRow(x) {
+    const tr = $('tr');
+    tr.append($('td', '', x.store || x.store_code));
+    tr.append($('td', '', mgr.get(x.store_code) || '—'));
+    const ansTd = $('td');
+    ansTd.append($('div', 'qh-qlabel', QLABEL[x.qkey] || x.qkey || ''));
+    const a = $('div', 'qh-ans');
+    if (x.choice) a.append($('span', 'qh-choice', x.choice));
+    a.append(document.createTextNode(x.text || x.message || ''));
+    ansTd.append(a); tr.append(ansTd);
+    const stTd = $('td'); const sel = $('select', 'qh-st');
+    Object.entries(STATUS).forEach(([v, l]) => { const o = $('option', '', l); o.value = v; if ((x.status || 'new') === v) o.selected = true; sel.append(o); });
+    sel.onchange = () => patch(x.id, { status: sel.value });
+    stTd.append(sel); tr.append(stTd);
+    const rTd = $('td'); const ta = $('textarea', 'qh-reply' + (x.reply ? ' done' : '')); ta.rows = 1; ta.value = x.reply || ''; ta.placeholder = '본사 답변…';
+    ta.onblur = () => { const v = ta.value.trim(); if (v !== (x.reply || '')) patch(x.id, { reply: v }, () => ta.classList.toggle('done', !!x.reply)); };
+    rTd.append(ta); tr.append(rTd);
+    return tr;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { if (!mount()) setTimeout(mount, 300); });
