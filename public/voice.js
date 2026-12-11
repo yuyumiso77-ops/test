@@ -351,11 +351,13 @@ ${summaryH}
 
     // 열 머리글
     box.hr.replaceChildren(...['담당자', '매장', weekend ? '주말 매출' : '어제 매출', '작년 대비', QLABEL[keys[0]] || '매출', keys[1] ? (QLABEL[keys[1]] || '현장') : '현장', '행사·프로모션'].map((t, i) => $('th', i === 2 || i === 3 ? 'n' : '', t)));
-    // 매장별 한 줄
-    const rows = [...names].map(([code, name]) => ({ code, name, m: mgr.get(code), net: net.get(code) || 0, ly: ly.get(code), a: by.get(code) || {} }))
+    // 매장별 한 줄 — 유통 형태(백화점/아울렛/대리점/기타)로 묶기
+    const grp = (t) => (t === '가두점' ? '대리점' : ['백화점', '아울렛', '대리점'].includes(t) ? t : '기타');
+    const typeOf = new Map(sd.data.map((r) => [r.store_code, r.type]));
+    const rows = [...names].map(([code, name]) => ({ code, name, m: mgr.get(code), net: net.get(code) || 0, ly: ly.get(code), a: by.get(code) || {}, g: grp(typeOf.get(code)) }))
       .sort((a, b) => (done(b.code) ? 1 : 0) - (done(a.code) ? 1 : 0) || (a.m || '').localeCompare(b.m || '') || b.net - a.net);
     const tb = box.tb; tb.replaceChildren();
-    rows.forEach((r) => {
+    const drawRow = (r) => {
       const tr = $('tr'); tr.dataset.name = r.name || ''; const y = r.ly > 0 ? r.net / r.ly - 1 : null;
       const td = (t, c) => $('td', c || '', t);
       const memoCell = (s, n) => { const d = td('', 'fd-memo'); if (s) { d.appendChild($('div', 'fd-memo-in', clip(s, n))); d.title = s; } return d; };
@@ -365,6 +367,15 @@ ${summaryH}
       tr.append(td(r.m || ''), td(short(r.name)), td(won(r.net), 'n'), td(signed(y), 'n ' + (y == null ? '' : y >= 0 ? 'fj-up' : 'fj-down')), cell(keys[0]), cell(keys[1]), pcell);
       if (!done(r.code)) tr.className = 'fd-wait';
       tb.append(tr);
+    };
+    ['백화점', '아울렛', '대리점', '기타'].forEach((g) => {
+      const grows = rows.filter((r) => r.g === g);
+      if (!grows.length) return;
+      const answered = grows.filter((r) => done(r.code)).length;
+      const hr2 = $('tr', 'fd-grp'); const htd = $('td'); htd.colSpan = 7;
+      htd.textContent = `${g} · ${grows.length}곳 (답변 ${answered}/${grows.length})`;
+      hr2.append(htd); tb.append(hr2);
+      grows.forEach(drawRow);
     });
     applySearch();
 
@@ -466,7 +477,8 @@ ${summaryH}
 .fd-h{font-weight:600;font-size:14px}.fd-big{font-size:20px;font-weight:700}.fd-none{font-size:13px;color:var(--color-fg-muted)}
 .fd-copywrap{display:flex;flex-direction:column;gap:7px}.fd-copylabel{font-size:13px;font-weight:600;color:var(--color-fg-muted)}
 .fd-copyrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.fd-copywait{font:inherit;font-size:13px;padding:7px 14px;border-radius:9px;border:1px solid var(--c1,#2f5fd0);background:var(--c1,#2f5fd0);color:#fff;cursor:pointer}.fd-copymsg{font-size:12.5px;color:var(--color-ok,#138a52);font-weight:600;min-height:1em}
-tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;vertical-align:top}.fd-memo-in{min-width:220px;max-width:300px;white-space:normal;word-break:keep-all;overflow-wrap:break-word;line-height:1.5}
+tr.fd-wait td{color:var(--color-fg-muted)}td.fd-memo{font-size:12px;vertical-align:top}
+tr.fd-grp td{background:var(--color-panel);font-weight:600;font-size:12.5px;color:var(--color-fg);padding:7px 10px;border-top:1px solid var(--color-border-line);position:sticky;left:0}.fd-memo-in{min-width:220px;max-width:300px;white-space:normal;word-break:keep-all;overflow-wrap:break-word;line-height:1.5}
 .fd-more summary{cursor:pointer;font-size:14px;color:var(--color-fg-muted)}
 .fv-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
 .fv-item{border:1px solid var(--color-border-line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:4px}
