@@ -622,7 +622,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   </section>
 
   <section class="fj-tab" id="tab-now">
-  <p class="fj-lede" data-read lang="ko"><span data-draw="scope">—</span>의 <span data-draw="period" data-source="kpi" data-field="last" data-row="0">—</span> 순매출은 <b data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</b>(전년 같은 기간 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b>, 전월 같은 기간 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b>), 확정금액은 <b data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</b>입니다. 지금 추세라면 <span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 마감 매출은 약 <b data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</b>으로 예상됩니다. 회원 매출 비중은 <b data-draw="m-member_share" data-source="members" data-field="member_share" data-row="0">—</b>, 신규 가입 회원은 <b data-draw="m-new_members" data-source="members" data-field="new_members" data-row="0">—</b>명입니다. 이 기간 매출 1위 매장은 <b data-draw="top-store" data-source="stores" data-field="store" data-row="0">—</b>입니다.</p>
+  <p class="fj-lede" data-read lang="ko"><span data-draw="scope">—</span>의 <span data-draw="period" data-source="kpi" data-field="last" data-row="0">—</span> 순매출은 <b data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</b>(전년 같은 기간 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b>, 전월 같은 기간 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b>), 확정금액은 <b data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</b>입니다. 지금 추세라면 <span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 마감 매출은 약 <b data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</b>으로 예상됩니다. 회원 매출 비중은 <b data-draw="m-member_share" data-source="members" data-field="member_share" data-row="0">—</b>, 신규 가입 회원은 <b data-draw="m-new_members" data-source="members" data-field="new_members" data-row="0">—</b>명입니다. 이 기간 매출 1위 매장은 <b data-draw="top-store" data-source="stores" data-field="store" data-row="0">—</b>입니다.<span data-draw="lede-cause" data-source="yoy retailer_mix"></span></p>
   <div class="fj-kpis" id="kpis">
     <div class="fj-card" id="kpi-net">
       <span class="fj-label">순매출</span>
@@ -4095,6 +4095,25 @@ dash.draw('cause', (el) => {
     it.push(['요일', `가장 좋은 ${b.label}요일 ${FJ.signed(b.yoy)} · 가장 나쁜 ${wo.label}요일 ${FJ.signed(wo.yoy)} (작년 같은 요일 대비).`]);
   }
   FJ.li(el, it);
+});
+
+// 리드 문장에 붙는 한 줄 원인 코멘트
+dash.draw('lede-cause', (el) => {
+  const y = dash.data('yoy'), rm = dash.data('retailer_mix');
+  if (y.status !== 'ok' || !y.data.length || y.data[0].ly_net == null || y.data[0].yoy == null) { el.textContent = ''; return; }
+  const c = y.data[0], G = { 가두점: '대리점' };
+  const dir = c.yoy > 0.005 ? '신장' : c.yoy < -0.005 ? '역신장' : '보합';
+  let s = ` 이 ${dir}은 주로 객수 ${FJ.signed(c.receipts_yoy)}·객단가 ${FJ.signed(c.aov_yoy)}`;
+  s += (Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? ' 중 객수' : ' 중 객단가') + ' 영향이 큽니다.';
+  if (rm.status === 'ok' && rm.data.length) {
+    const byG = d3.rollups(rm.data.filter((r) => r.retailer !== '소계' && r.group !== '합계'), (v) => ({ net: d3.sum(v, (r) => +r.net), ly: d3.sum(v, (r) => +r.ly_net) }), (r) => r.group)
+      .map(([g, o]) => ({ g: G[g] || g, diff: o.net - o.ly })).filter((x) => isFinite(x.diff));
+    const up = byG.filter((x) => x.diff > 0).sort((a, b) => b.diff - a.diff)[0];
+    const dn = byG.filter((x) => x.diff < 0).sort((a, b) => a.diff - b.diff)[0];
+    const josa = (w) => { const k = w.charCodeAt(w.length - 1); return (k >= 0xAC00 && k <= 0xD7A3 && (k - 0xAC00) % 28 !== 0) ? '이' : '가'; };
+    if (up && dn) s += ` 유통형태로는 ${up.g}${josa(up.g)} 끌어올리고 ${dn.g}${josa(dn.g)} 끌어내렸습니다.`;
+  }
+  el.textContent = s;
 });
 dash.draw('weak-points', (el) => {
   const x = dash.data('weak_ctx'), c = x.status === 'ok' && x.data[0];
