@@ -4,8 +4,8 @@
 (() => {
   // [제목, 설명, 기본펼침, 섹션 id들]  — 기본 펼침: 요약 + 일별·주별 흐름 / 접힘: 매장·유통 + 고객
   const GROUPS = [
-    ['요약', '어제 실적 · 월 마감 예상 · 목표 · 유통사별 합계', true, ['retailer-mix', 'brief', 'forecast', 'targets']],
-    ['일별·주별 흐름', '일별 매출·실적표 · 주별 매출 · 시간대', true, ['daily', 'daily-table-section', 'weekly', 'hours']],
+    ['요약', '신장·역신장 원인 · 어제 실적 · 월 마감 예상 · 목표 · 유통사별 합계', true, ['cause-sec', 'retailer-mix', 'brief', 'forecast', 'targets']],
+    ['일별·주별 흐름', '일별·요일별 · 실적표 · 주별 매출 · 시간대', true, ['daily', 'weekday-sec', 'daily-table-section', 'weekly', 'hours']],
     ['매장·유통', '매장별 · 유통사 베스트/워스트 · 유통·판매 형태', false, ['stores-section', 'retailers', '@types']],
     ['고객', '회원·비회원 · 남성·여성', false, ['members-section', 'gender-section']],
   ];
