@@ -1,0 +1,53 @@
+# FJ Sales Operations — 작업 가이드 (CLAUDE.md)
+
+FootJoy(아쿠시네트코리아) 골프 의류 **매출 관리 대시보드**. Railway에 올라가는 Node.js 단일 서버 + 정적 프런트엔드.
+- 배포 도메인: `test-production-1ab926c5.up.railway.app`
+- 자매 앱: **store**(매장조사 통합관리, `store-production-1ba3dada.up.railway.app/admin`) — 별도 저장소 `yuyumiso77-ops/store`
+
+## 🔒 보안 (가장 중요 — 저장소가 PUBLIC)
+- **비밀번호·계정·API 키·개인정보를 절대 커밋하지 않는다.**
+  - 로그인 계정은 `FJ_ACCOUNTS` 환경변수(Railway) 또는 `dataDir/accounts.json`(gitignore)에만.
+  - API 키(ANTHROPIC 등)는 Railway 환경변수에만. 채팅/코드/커밋에 노출 금지.
+- 사용자 이메일 등 개인정보를 외부 서비스로 보내지 않는다.
+- EDI(브랜드) 로그인·`EDI.xlsx`, 회의록 등 내부 민감 자료는 저장소에 넣지 않는다(회의록은 비공개 아티팩트로만).
+- 비밀번호는 채팅에 출력하지 않는다. 파일에서 바로 env로 전달.
+
+## 배포
+- **`git push origin main`** → Railway 자동 재배포(1~2분). 빌드 단계 없음(정적 `public/` + `server.js`).
+- 되돌아보고 배포하기 전에 로컬에서 꼭 검증(아래).
+- `uploaded/`, `public/data/managers.csv` 등 데이터 파일은 gitignore(저장소엔 기본 샘플만).
+
+## 로컬 실행·테스트
+```bash
+PORT=5590 node server.js        # 빌드 없음, 바로 실행
+```
+로그인 쿠키(`fj_auth`)가 있어야 대시보드가 열린다. 쿠키 계산:
+```
+authSecret = sha256('fj-auth:' + accounts.map(id+':'+pw).join('|') + ':' + (DASHBOARD_PASSWORD||'2428'))
+fj_auth    = base64url(id) + '.' + HMAC_sha256(authSecret, 'uid:'+id)
+```
+- 계정은 `uploaded/accounts.json`(`[{id,pw}]`)에서 읽는다. 없으면 비상용 `admin` / `DASHBOARD_PASSWORD`.
+- **매장 데이터가 보이려면 `managers.csv`가 필요**하다. HTTP `/data/managers.csv`는 **`dataDir`(=`uploaded/`)**에서 서빙된다(없으면 `public/data/`). 로컬 테스트용 managers.csv는 `uploaded/managers.csv`에 두고, 끝나면 지운다(gitignore라 커밋 안 됨). 형식: `store_code,store_name,channel,manager`.
+- Playwright + Chromium은 사전 설치됨(`require('playwright')`, `chromium.launch()`). 스크린샷은 **스크래치패드**에 저장(저장소 작업폴더에 임시파일 남기지 말 것 — 경로 변수 실수로 `undefined/`가 생기면 삭제).
+- `cdn.jsdelivr.net`(폰트)은 프록시 차단 → 테스트 콘솔 에러에 떠도 **무해**, 무시.
+
+## 아키텍처
+- **대시보드 엔진**(`public/index.html` 상단 인라인): `dash.calc(id,{inputs,fn})`로 파생 데이터, `dash.draw(name,fn)`로 DOM 렌더. `run()`은 데이터 로드·`setParams`에서만 돈다. 숨김(`[hidden]`) 요소는 안 그린다. 필터는 `유통 형태(type)`·`매장(store)` 파라미터.
+- **탭 재구성**(런타임): `public/nav.js`가 원본 탭을 상위 탭으로 **병합**(추천/매출 추이/당월 매출 현황/상품 분석/매장 관리/경쟁 브랜드 동향)하고 접이식(`<details>`)으로 만든다. `public/now.js`는 **당월 매출 현황** 탭을 요약/흐름/매장·유통/고객 그룹으로 접이식 정리. 새 섹션을 그룹에 넣으려면 `now.js`/`nav.js`의 GROUPS에 섹션 id 추가.
+  - 스크립트 순서: `voice.js` → `qhistory.js` → `now.js` → `nav.js`(모두 defer, 즉시 마운트). tab-weak에 붙인 섹션은 nav.js가 매장 관리로 옮긴다.
+- **FJ 헬퍼**(`window.FJ`): `won/wonShort/pct/signed/tone/int`, `sameDateLY/sameDayLY`(전년 같은 날짜/요일=364일 전), `lyPick`, `retailer`(유통사 분류), `groupTbody`(유통형태별 소계 행), `td/dayCell/barCell`, `li`(인사이트 리스트), `hbars/bars`. 추가하면 `return {...}` export에 등록.
+- **주요 데이터 소스**: `store_daily`(일별 매장 순매출: date,store_code,type,sales,net,tag,qty,receipts…), `ly_store_daily`(작년), 집계 calc(`kpi,yoy,retailer_mix,stores,stores_ly,members,weekday,cat_items,forecast,monthly` 등).
+- **색 팔레트**: 카테고리 `--c1/--c2/--c3`(라이트/다크 각각 검증 통과값), 상태색 `--color-ok`(초록)/`--color-bad`(빨강). 차트는 `dash.colors` 사용. 다크/라이트 토큰은 `--color-*`.
+- **정적 파일 gzip**: `server.js` 정적 서빙에서 CSV·JSON·JS를 gzip(메모리 캐시). 큰 CSV 전송량 절감.
+- **매장 공유 링크**: `storeReport.js`가 `/s/<code>/<sig>`(HMAC) 페이지와 `오늘의 질문` 피드백(`feedback.jsonl`, `/api/feedback`)을 담당.
+
+## UI 규칙
+- 한국어 UI. 숫자는 `tabular-nums`·우측정렬. 다크/라이트 모두 확인.
+- 좁은 화면(≤560px)은 표 대신 카드형으로(예: `qhistory.js`). 한글은 `word-break:keep-all`로 단어 단위 줄바꿈.
+- 접이식 그룹: 접힌 본문에 `hidden` → 펼칠 때 `hidden` 제거 + `dash.draw()` 재그리기(차트 폭 확보).
+
+## 변경 후 체크리스트
+1. `node --check <file>` / `node -c server.js`로 문법 확인.
+2. 로컬 서버 + Playwright로 **실제 렌더·다크모드·콘솔 에러(0)** 확인, 스크린샷은 스크래치패드.
+3. 변경 범위 `git --no-pager diff --stat`로 의도치 않은 파일 없는지.
+4. `git push origin main`로 배포. 사용자가 배포본에서 확인.
