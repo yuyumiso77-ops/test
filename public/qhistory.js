@@ -9,6 +9,16 @@
   const WD = ['일', '월', '화', '수', '목', '금', '토'];
   const CHAN = ['백화점', '아울렛', '대리점', '기타'];
   const chanOf = (t) => (t === '가두점' ? '대리점' : ['백화점', '아울렛', '대리점'].includes(t) ? t : '기타');
+  // 요약·분석용 테마 키워드 (voice.js와 동일 규칙)
+  const THEMES = [
+    ['🔴 재고·결품', /(?:품절|결품)(?!\s*(?:없|안|아니|해결))|재고\s*(없|부족|딸)|사이즈\s*(없|부족)|물량\s*부족|색상\s*없|수량\s*부족|없어서\s*못|입고\s*(안|지연)/],
+    ['🟠 경쟁사', /경쟁|타\s*브랜드|타사|옆\s*매장|경쟁\s*매장|나이키|아디다스|말본|파리게이츠|제이린드버그|피엑스지|pxg/i],
+    ['🏷️ 할인·프로모션', /할인|세일|프로모|사은|쿠폰|행사|증정|상품권|균일가/],
+    ['💻 온라인', /온라인|인터넷|이커머스|온채널|무신사|ssg|쿠팡|택배|라방|라이브/i],
+    ['👥 고객·방문', /객수|방문객|내점|유동\s*인구|손님\s*(많|적|줄|늘|없|증|감)|고객\s*(많|적|줄|늘|없|증|감|수)|한산|북적|웨이팅/],
+    ['🌤️ 날씨', /날씨|추위|추워|춥|더위|더워|덥|한파|한랭|폭설|우천|장마|미세먼지|기온|쌀쌀|포근|따뜻|선선/],
+    ['⭐ 신상·좋은 반응', /신상|신제품|반응\s*좋|잘\s*나가|잘나가|잘\s*팔|인기|완판|호응|문의\s*많/],
+  ];
   let items = [], mgr = new Map(), box = null;
   const shift = (iso, d) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
 
@@ -197,6 +207,16 @@
     const title = `${THEME[wd] || '현장'} 리포트`;
     const dlabel = `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`;
     const stores = new Set(rows.map((x) => x.store_code)).size;
+    // ── 요약·분석 ──
+    const byStoreTxt = new Map();
+    rows.forEach((x) => { if (!byStoreTxt.has(x.store_code)) byStoreTxt.set(x.store_code, { store: x.store, chan: chanOf(typeOf.get(x.store_code)), txt: '' }); byStoreTxt.get(x.store_code).txt += ' ' + (x.text || x.message || ''); });
+    const sv = [...byStoreTxt.values()];
+    const chanLine = CHAN.filter((c) => sv.some((s) => s.chan === c)).map((c) => `${c} ${sv.filter((s) => s.chan === c).length}`).join(' · ');
+    const themeLines = THEMES.map(([label, re]) => {
+      const hit = sv.filter((s) => re.test(s.txt));
+      return hit.length ? `<li><b>${esc(label)}</b> ${hit.length}곳 — ${hit.slice(0, 10).map((s) => esc(s.store)).join(', ')}${hit.length > 10 ? ' 등' : ''}</li>` : '';
+    }).filter(Boolean).join('');
+    const analysis = `<div class="summary"><div class="sumh">요약 · 분석</div><ul class="an"><li><b>답변 현황</b> ${stores}개 매장${chanLine ? ` (${esc(chanLine)})` : ''}</li>${themeLines || '<li class="muted2">특이 키워드 없음</li>'}</ul></div>`;
     let body = '';
     CHAN.forEach((ch) => {
       const crows = rows.filter((x) => chanOf(typeOf.get(x.store_code)) === ch);
@@ -221,12 +241,17 @@ h2{font-size:15px;margin:22px 0 8px;padding-bottom:5px;border-bottom:2px solid #
 .sh{font-weight:700;font-size:14px;margin-bottom:5px}.sh .mgr{color:#5c6572;font-weight:500;font-size:12.5px}
 .qa{font-size:13.5px;margin:4px 0;word-break:keep-all;white-space:pre-wrap}.ql{color:#5c6572;font-size:12px;margin-right:4px}
 .rep{color:#1757ac;font-size:12.5px;margin-top:2px}.empty{color:#5c6572}
+.summary{background:#fff;border:1px solid #e3e6ea;border-left:4px solid #257de0;border-radius:10px;padding:12px 14px;margin:0 0 18px}
+.summary .sumh{font-weight:700;font-size:15px;margin-bottom:6px}
+.summary .an{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.5}
+.summary .an b{color:#17191c}.summary .muted2{color:#5c6572;list-style:none;margin-left:-18px}
 .foot{margin-top:24px;color:#8a93a0;font-size:11.5px;border-top:1px solid #e3e6ea;padding-top:10px}
 .pbtn{font:inherit;font-size:13px;padding:7px 14px;border:1px solid #cfd6df;background:#fff;border-radius:8px;cursor:pointer;margin:0 0 14px}
 @media print{body{background:#fff;padding:0;max-width:none}.store{box-shadow:none}.pbtn{display:none}}`;
     return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} ${esc(dlabel)}</title><style>${css}</style></head><body>`
       + `<h1>${esc(title)}</h1><p class="sub">${esc(dlabel)} · ${stores}개 매장 · ${rows.length}건</p>`
       + '<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button>'
+      + analysis
       + body
       + `<div class="foot">FJ Sales · 질문·답변 요일 리포트 · ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 생성</div></body></html>`;
   }
