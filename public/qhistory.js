@@ -59,7 +59,19 @@
 .qh-st{font:inherit;font-size:12px;padding:3px 7px;border:1px solid var(--color-border-line);border-radius:7px;background:transparent;color:inherit}
 .qh-reply{font:inherit;font-size:12.5px;width:100%;min-width:170px;box-sizing:border-box;padding:4px 8px;border:1px solid var(--color-border-line);border-radius:8px;background:transparent;color:inherit;resize:vertical}
 .qh-reply.done{border-color:var(--color-ok)}
-.qh-empty{color:var(--color-fg-muted);font-size:13px;padding:10px 0}`;
+.qh-empty{color:var(--color-fg-muted);font-size:13px;padding:10px 0}
+@media (max-width:560px){
+.qh-tblwrap{overflow-x:visible}
+.qh-tbl,.qh-tbl tbody{display:block;width:100%}
+.qh-tbl thead{display:none}
+.qh-tbl tr{display:block;border:1px solid var(--color-border-line);border-radius:10px;padding:10px 12px;margin:9px 0;background:var(--color-panel)}
+.qh-tbl tr.qh-grp{background:var(--color-bg);padding:6px 10px;margin:12px 0 2px;border:0;border-top:1px solid var(--color-border-line);border-radius:0}
+.qh-tbl td{display:block;border:0;padding:3px 0;min-width:0;white-space:normal}
+.qh-tbl td.qh-name{font-weight:600;font-size:14px;padding-bottom:1px}
+.qh-tbl td[data-label]::before{content:attr(data-label) " · ";color:var(--color-fg-muted);font-size:11.5px}
+.qh-tbl .qh-ans{max-width:none}
+.qh-tbl .qh-reply{width:100%}
+}`;
     document.head.appendChild(st);
 
     if (window.dash && dash.onData) dash.onData(render);
@@ -148,19 +160,19 @@
 
   function answerRow(x) {
     const tr = $('tr');
-    tr.append($('td', '', x.store || x.store_code));
-    tr.append($('td', '', mgr.get(x.store_code) || '—'));
+    const nameTd = $('td', 'qh-name', x.store || x.store_code); tr.append(nameTd);
+    const mgrTd = $('td', '', mgr.get(x.store_code) || '—'); mgrTd.dataset.label = '담당자'; tr.append(mgrTd);
     const ansTd = $('td');
     ansTd.append($('div', 'qh-qlabel', QLABEL[x.qkey] || x.qkey || ''));
     const a = $('div', 'qh-ans');
     if (x.choice) a.append($('span', 'qh-choice', x.choice));
     a.append(document.createTextNode(x.text || x.message || ''));
     ansTd.append(a); tr.append(ansTd);
-    const stTd = $('td'); const sel = $('select', 'qh-st');
+    const stTd = $('td'); stTd.dataset.label = '상태'; const sel = $('select', 'qh-st');
     Object.entries(STATUS).forEach(([v, l]) => { const o = $('option', '', l); o.value = v; if ((x.status || 'new') === v) o.selected = true; sel.append(o); });
     sel.onchange = () => patch(x.id, { status: sel.value });
     stTd.append(sel); tr.append(stTd);
-    const rTd = $('td'); const ta = $('textarea', 'qh-reply' + (x.reply ? ' done' : '')); ta.rows = 1; ta.value = x.reply || ''; ta.placeholder = '본사 답변…';
+    const rTd = $('td'); rTd.dataset.label = '본사 답변'; const ta = $('textarea', 'qh-reply' + (x.reply ? ' done' : '')); ta.rows = 1; ta.value = x.reply || ''; ta.placeholder = '본사 답변…';
     ta.onblur = () => { const v = ta.value.trim(); if (v !== (x.reply || '')) patch(x.id, { reply: v }, () => ta.classList.toggle('done', !!x.reply)); };
     rTd.append(ta); tr.append(rTd);
     return tr;
