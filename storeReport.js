@@ -46,7 +46,11 @@ const promoStart = (period, refISO) => {
   return dt;
 };
 const promoStartMs = (period, refISO) => { const s = promoStart(period, refISO); return s ? s.getTime() : Infinity; };
-const promoLines = (message, refISO) => (message || '').split('\n').map((ln, i) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); const period = pm ? pm[1].trim() : ''; return { text: t, ended: promoExpired(period, refISO), key: promoStartMs(period, refISO), i }; }).filter((x) => x.text).sort((a, b) => a.key - b.key || a.i - b.i);
+// '기간' 칸 값이 실제 기간(날짜·범위·상시형)처럼 보이는지 — 내용이 잘못 들어간 경우를 가려냄
+const looksLikePeriod = (s) => /\d\s*[\/.월~\-–—]|\d{1,2}\s*일|상시|오픈|종료|까지|부터|매일|주말|평일|주중/.test(s || '');
+// 저장된 한 줄에서 '· 기간 X'의 X가 기간이 아니면 '기간' 라벨을 떼어 내용처럼 표시
+const fixPromoLine = (line) => { const p = String(line).split(' · '); for (let i = 1; i < p.length; i++) { const m = p[i].match(/^기간\s+(.+)$/); if (m && !looksLikePeriod(m[1])) p[i] = m[1]; } return p.join(' · '); };
+const promoLines = (message, refISO) => (message || '').split('\n').map((ln, i) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); let period = pm ? pm[1].trim() : ''; if (period && !looksLikePeriod(period)) period = ''; return { text: fixPromoLine(t), ended: promoExpired(period, refISO), key: promoStartMs(period, refISO), i }; }).filter((x) => x.text).sort((a, b) => a.key - b.key || a.i - b.i);
 const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const cat = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : line === 'J line' || line === 'Socks' ? '어패럴' : '기타');
 const retailer = (s) => {
@@ -523,15 +527,18 @@ const parsePromo = (message, refISO) => {
     const parts = t.split(' · '); const label = parts[0];
     if (!PROMO_EVENTS.some(([l]) => l === label)) return;
     const rest = parts.slice(1); let period = '', content = '';
-    if (rest[0] && /^기간\s/.test(rest[0])) { period = rest[0].replace(/^기간\s*/, ''); content = rest.slice(1).join(' · '); }
-    else content = rest.join(' · ');
+    if (rest[0] && /^기간\s/.test(rest[0])) {
+      const pv = rest[0].replace(/^기간\s*/, '');
+      if (looksLikePeriod(pv)) { period = pv; content = rest.slice(1).join(' · '); } // 올바른 기간
+      else content = [pv].concat(rest.slice(1)).join(' · '); // 기간 칸에 내용이 잘못 들어간 경우 → 내용으로
+    } else content = rest.join(' · ');
     if (!map.has(label)) map.set(label, []);
     map.get(label).push({ period, content });
   });
   for (const v of map.values()) v.sort((a, b) => promoStartMs(a.period, refISO) - promoStartMs(b.period, refISO)); // 항목 내 일정 날짜순
   return map;
 };
-const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;var DT=f.closest('details');try{if(/[?&]sent=ok/.test(location.search)&&DT)DT.open=false;}catch(e){}function newpair(r){var p=r.querySelector('.evpair');var c=p.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value='';});return c;}f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();var add=r.querySelector('.evadd');if(add)add.addEventListener('click',function(){add.parentNode.insertBefore(newpair(r),add);var ins=add.previousSibling.querySelector('.evp');if(ins)ins.focus();});});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var got=false;r.querySelectorAll('.evpair').forEach(function(pr){var p=(pr.querySelector('.evp').value||'').trim();var d=(pr.querySelector('.evd').value||'').trim();if(!p&&!d)return;var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);got=true;});if(!got)o.push(t);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');if(DT)DT.open=false;});})();";
+const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;var PER=/\\d\\s*[\\/.월~\\-–—]|\\d{1,2}\\s*일|상시|오픈|종료|까지|부터|매일|주말|평일|주중/;var DT=f.closest('details');try{if(/[?&]sent=ok/.test(location.search)&&DT)DT.open=false;}catch(e){}function newpair(r){var p=r.querySelector('.evpair');var c=p.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value='';});return c;}f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();var add=r.querySelector('.evadd');if(add)add.addEventListener('click',function(){add.parentNode.insertBefore(newpair(r),add);var ins=add.previousSibling.querySelector('.evp');if(ins)ins.focus();});});f.addEventListener('submit',function(e){var o=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var got=false;r.querySelectorAll('.evpair').forEach(function(pr){var p=(pr.querySelector('.evp').value||'').trim();var d=(pr.querySelector('.evd').value||'').trim();if(!p&&!d)return;if(p&&!d&&!PER.test(p)){d=p;p='';}var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);got=true;});if(!got)o.push(t);});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}f.querySelector('input[name=message]').value=o.join('\\n');if(DT)DT.open=false;});})();";
 // 행사·프로모션: 체크한 행사만 기간·내용 입력. 한 번 등록하면 유지되고, 바뀔 때만 변경(최근 30일)
 function promoBlock(fb, qdate) {
   const last = (fb.list || []).filter((x) => x.qkey === 'promo' && x.qdate).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
