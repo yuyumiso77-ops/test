@@ -21,6 +21,8 @@
   ];
   let items = [], mgr = new Map(), box = null;
   const shift = (iso, d) => { const t = new Date(iso + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + d); return t.toISOString().slice(0, 10); };
+  const wdOf = (d) => new Date(shift(d, 1) + 'T00:00:00Z').getUTCDay();
+  const isQDay = (d) => wdOf(d) === 1 || wdOf(d) === 4; // 월·목(마감)만 관리
 
   function mount() {
     const vs = document.getElementById('voice-section');
@@ -96,7 +98,7 @@
       fetch('/api/feedback', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : { items: [] })),
       mgr.size ? Promise.resolve(null) : fetch('data/managers.csv', { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : '')),
     ]).then(([fb, m]) => {
-      items = (fb.items || []).filter((x) => x.qdate);
+      items = (fb.items || []).filter((x) => x.qdate && isQDay(x.qdate));
       if (m != null && m) mgr = new Map(m.trim().split('\n').slice(1).map((l) => l.split(',')).filter((v) => v[0]).map((v) => [v[0], v[v.length - 1]]));
       render();
     }).catch(() => {});
@@ -148,7 +150,7 @@
 
   function dayDetails(d, list, typeOf, open) {
     const rows = list.filter((x) => x.qdate === d);
-    const wd = new Date(shift(d, 1) + 'T00:00:00Z').getUTCDay();
+    const wd = wdOf(d);
     const det = $('details', 'qh-day'); if (open) det.open = true;
     const s = $('summary');
     s.append($('span', '', `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`), $('span', 'qh-rate', `${THEME[wd] || '현장'} · ${new Set(rows.map((x) => x.store_code)).size}개 매장 · ${rows.length}건`));
