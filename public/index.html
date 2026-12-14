@@ -672,7 +672,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 
   <section class="fj-section" id="cause-sec">
     <div class="fj-sec-title"><h2>신장·역신장 원인</h2><span class="fj-label">이번 기간 순매출이 오르거나 내린 이유를 객수·객단가, 유통형태, 매장, 요일로 나눠 봅니다. 작년 같은 기간과 비교합니다.</span></div>
-    <ul class="fj-ul" data-draw="cause" data-source="yoy retailer_mix stores stores_ly weekday"></ul>
+    <ul class="fj-ul" data-draw="cause" data-source="yoy retailer_mix stores stores_ly weekday cat_items"></ul>
   </section>
 
   <section class="fj-section" id="weekday-sec">
@@ -1998,13 +1998,16 @@ dash.calc('yoy', {
     const lyRest = sum(lyRows.filter((r) => r.date > b && r.date.startsWith(ym)), 'net');
     const receipts = sum(rows, 'receipts'), lyRec = sum(lyRows.filter((r) => r.date >= a && r.date <= b), 'receipts');
     const sales = sum(rows, 'sales'), lySales = sum(lyRows.filter((r) => r.date >= a && r.date <= b), 'sales');
+    const tag = sum(rows, 'tag'), lyTag = sum(lyRows.filter((r) => r.date >= a && r.date <= b), 'tag');
+    const disc = tag ? 1 - net / tag : null, lyDisc = lyTag ? 1 - lyNet / lyTag : null;
     const projected = fc && fc[0] ? fc[0].projected : null;
     const lyPace = lyNet ? net + lyRest * (net / lyNet) : null;
     return [{ net, ly_net: lyNet, yoy: lyNet ? net / lyNet - 1 : null, ly_from: a, ly_to: b,
       ly_month: lyMonth, projected, projected_yoy: lyMonth && projected != null ? projected / lyMonth - 1 : null,
       ly_pace: lyPace, ly_pace_yoy: lyMonth && lyPace != null ? lyPace / lyMonth - 1 : null,
       receipts_yoy: lyRec ? receipts / lyRec - 1 : null,
-      aov_yoy: lyRec && receipts && lySales ? (sales / receipts) / (lySales / lyRec) - 1 : null }];
+      aov_yoy: lyRec && receipts && lySales ? (sales / receipts) / (lySales / lyRec) - 1 : null,
+      discount: disc, ly_discount: lyDisc, discount_pp: (disc != null && lyDisc != null) ? disc - lyDisc : null }];
   },
 });
 
@@ -4079,6 +4082,18 @@ dash.draw('cause', (el) => {
     const main = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? '객수(방문·구매 건수)' : '객단가(1건당 금액)';
     it.push(['객수·객단가', `객수 ${FJ.signed(c.receipts_yoy)} · 객단가 ${FJ.signed(c.aov_yoy)} → 변화는 주로 ${main} 때문.`]);
   }
+  // 어떻게(배경): 할인율(할인 정책) + 상품 믹스(성장·부진 카테고리)
+  const ci = dash.data('cat_items'), bg = [];
+  if (c.discount_pp != null && Math.abs(c.discount_pp) >= 0.003) bg.push(`할인율 ${c.discount_pp > 0 ? '+' : ''}${(c.discount_pp * 100).toFixed(1)}p (작년보다 ${c.discount_pp < 0 ? '덜' : '더'} 할인)`);
+  if (ci.status === 'ok' && ci.data.length) {
+    const byCat = Array.from(new Map(ci.data.map((r) => [r.cat, r.cat_yoy])), ([cat, yoy]) => ({ cat, yoy })).filter((x) => x.yoy != null);
+    const top = byCat.slice().sort((a, b) => b.yoy - a.yoy)[0], low = byCat.slice().sort((a, b) => a.yoy - b.yoy)[0];
+    const prod = [];
+    if (top && top.yoy > 0) prod.push(`${top.cat} ${FJ.signed(top.yoy)} 성장`);
+    if (low && low.yoy < 0 && low.cat !== (top && top.cat)) prod.push(`${low.cat} ${FJ.signed(low.yoy)} 부진`);
+    if (prod.length) bg.push(`상품은 ${prod.join(', ')}`);
+  }
+  if (bg.length) it.push(['어떻게(배경)', `${bg.join(' · ')}. (할인율=할인 폭, 상품=카테고리 믹스)`]);
   if (rm.status === 'ok' && rm.data.length) {
     const byG = d3.rollups(rm.data.filter((r) => r.retailer !== '소계' && r.group !== '합계'), (v) => ({ net: d3.sum(v, (r) => +r.net), ly: d3.sum(v, (r) => +r.ly_net) }), (r) => r.group)
       .map(([g, o]) => ({ g: G[g] || g, diff: o.net - o.ly, yoy: o.ly > 0 ? o.net / o.ly - 1 : null })).filter((x) => x.yoy != null);
