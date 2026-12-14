@@ -18,17 +18,27 @@
     if (!kpis) return;
     tab.dataset.grouped = '1';
 
+    // 히어로: 리드 문단(좌) + 핵심 KPI(우) 2단 — 넓은 화면 우측 공백 메움
+    const hero = $('div', 'fj-hero');
+    const heroText = $('div', 'fj-hero-text');
+    const verdict = tab.querySelector('[data-draw="lede-verdict"]');
+    const lede = tab.querySelector('.fj-lede[data-read]');
+    if (verdict) heroText.append(verdict);
+    if (lede) heroText.append(lede);
+    hero.append(heroText, kpis);
+    tab.prepend(hero);
+
     // 요약 KPI 정예화: 핵심(순매출·마감예상)만 노출, 나머지는 '상세 지표' 접기
     if (!document.getElementById('kpi-more')) {
       const d = $('details', 'fj-fold'); d.id = 'kpi-more';
       const s = $('summary', 'fj-fold-h'); s.append($('b', '', '상세 지표'), $('span', 'fj-label', '확정금액 · 수량 · 객단가 · 반품 · 할인율')); d.append(s);
       const body = $('div', 'fj-fold-body fj-kpis');
       ['kpi-confirmed', 'kpi-qty', 'kpi-aov', 'kpi-returns', 'kpi-discount'].forEach((id) => { const el = document.getElementById(id); if (el) body.append(el); });
-      d.append(body); kpis.after(d);
+      d.append(body); hero.after(d);
     }
 
     const nav = $('nav', 'fj-gnav'); nav.setAttribute('aria-label', '당월 매출 현황 바로 가기');
-    let anchor = document.getElementById('kpi-more') || kpis;
+    let anchor = document.getElementById('kpi-more') || hero;
     GROUPS.forEach(([name, sub, open, ids], gi) => {
       const g = $('details', 'fj-ngroup'); g.id = 'now-g' + (gi + 1); if (open) g.open = true;
       const h = $('summary', 'fj-ngroup-h'); h.append($('span', 'fj-ngroup-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
@@ -46,7 +56,7 @@
       b.onclick = () => { g.open = true; g.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       nav.append(b);
     });
-    (document.getElementById('kpi-more') || kpis).after(nav);
+    (document.getElementById('kpi-more') || hero).after(nav);
     const st = document.createElement('style');
     st.textContent = `.fj-gnav{position:sticky;top:0;z-index:5;display:flex;gap:6px;flex-wrap:wrap;padding:8px 0;background:var(--color-bg);border-bottom:1px solid var(--color-border-line)}
 .fj-gnav button{appearance:none;border:1px solid var(--color-border-line);background:var(--color-panel);color:var(--color-fg);font:inherit;font-size:14px;padding:5px 12px;border-radius:999px;cursor:pointer}
@@ -58,6 +68,11 @@ summary.fj-ngroup-h::after{content:"▾";margin-left:auto;color:var(--color-fg);
 .fj-ngroup[open]>summary.fj-ngroup-h::after{transform:rotate(180deg)}
 .fj-ngroup-h b{font-size:20px}.fj-ngroup-n{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--color-fg);color:var(--color-bg);font-size:13px;font-weight:600;align-self:center;flex:0 0 auto}
 .fj-ngroup-body{display:flex;flex-direction:column;gap:var(--cds-gap-xl,28px);padding:14px 0 10px}
+.fj-hero{display:grid;grid-template-columns:1fr;gap:16px 28px;align-items:start;margin-bottom:4px}
+.fj-hero-text{min-width:0;display:flex;flex-direction:column;gap:12px}
+.fj-hero-text .fj-lede{max-width:none}
+.fj-hero .fj-kpis{margin:0}
+@media(min-width:900px){.fj-hero{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr)}.fj-hero .fj-kpis{grid-template-columns:1fr}}
 .fj-tdph{display:flex;align-items:center;gap:8px}
 .fj-rlist li.fj-liph{grid-template-columns:1.6em 36px minmax(0,1fr) auto;align-items:center}`;
     document.head.append(st);
