@@ -36,7 +36,9 @@
 .qh-day{border:1px solid var(--color-border-line);border-radius:10px;margin:8px 0;background:var(--color-panel)}
 .qh-day>summary{cursor:pointer;list-style:none;padding:11px 13px;display:flex;align-items:center;gap:10px;font-weight:600;flex-wrap:wrap}
 .qh-day>summary::-webkit-details-marker{display:none}
-.qh-day>summary::after{content:"▾";margin-left:auto;color:var(--color-fg);opacity:.45;transition:transform .15s}
+.qh-day>summary::after{content:"▾";margin-left:8px;color:var(--color-fg);opacity:.45;transition:transform .15s}
+.qh-report{margin-left:auto;font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border:1px solid var(--color-border-line);border-radius:7px;background:var(--color-bg);color:var(--color-fg);cursor:pointer;white-space:nowrap}
+.qh-report:hover{border-color:var(--color-fg)}
 .qh-day[open]>summary::after{transform:rotate(180deg)}
 .qh-day .qh-rate{font-size:12.5px;color:var(--color-fg-muted);font-weight:500}
 .qh-month{border:1px solid var(--color-border-line);border-radius:12px;margin:10px 0;background:var(--color-bg)}
@@ -140,6 +142,12 @@
     const det = $('details', 'qh-day'); if (open) det.open = true;
     const s = $('summary');
     s.append($('span', '', `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`), $('span', 'qh-rate', `${THEME[wd] || '현장'} · ${new Set(rows.map((x) => x.store_code)).size}개 매장 · ${rows.length}건`));
+    // 월·목(질문일)만 '요일 리포트' 버튼 — 그 날 질문·답변을 유통형태별로 정리한 공유·인쇄용 페이지
+    if (wd === 1 || wd === 4) {
+      const btn = $('button', 'qh-report', '📄 리포트'); btn.type = 'button';
+      btn.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openReport(d, rows, typeOf, wd); };
+      s.append(btn);
+    }
     det.append(s);
     const wrap = $('div', 'qh-tblwrap');
     const tbl = $('table', 'qh-tbl');
@@ -176,6 +184,51 @@
     ta.onblur = () => { const v = ta.value.trim(); if (v !== (x.reply || '')) patch(x.id, { reply: v }, () => ta.classList.toggle('done', !!x.reply)); };
     rTd.append(ta); tr.append(rTd);
     return tr;
+  }
+
+  // ── 요일 리포트 (월·목): 그 날 질문·답변을 유통형태별로 정리한 공유·인쇄용 새 창 ──
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function openReport(d, rows, typeOf, wd) {
+    const w = window.open('', '_blank');
+    if (!w) { alert('팝업이 차단됐어요 — 팝업 허용 후 다시 눌러주세요.'); return; }
+    w.document.write(reportHTML(d, rows, typeOf, wd)); w.document.close();
+  }
+  function reportHTML(d, rows, typeOf, wd) {
+    const title = `${THEME[wd] || '현장'} 리포트`;
+    const dlabel = `${d.slice(5).replace('-', '/')} (${WD[wd]}) 마감`;
+    const stores = new Set(rows.map((x) => x.store_code)).size;
+    let body = '';
+    CHAN.forEach((ch) => {
+      const crows = rows.filter((x) => chanOf(typeOf.get(x.store_code)) === ch);
+      if (!crows.length) return;
+      const byStore = new Map();
+      crows.forEach((x) => { if (!byStore.has(x.store_code)) byStore.set(x.store_code, { store: x.store, mgr: mgr.get(x.store_code) || '', items: [] }); byStore.get(x.store_code).items.push(x); });
+      body += `<h2>${esc(ch)} <span class="n">· ${byStore.size}개 매장</span></h2>`;
+      [...byStore.values()].sort((a, b) => (a.store || '').localeCompare(b.store || '')).forEach((s) => {
+        body += `<div class="store"><div class="sh">${esc(s.store)}${s.mgr ? ` <span class="mgr">· ${esc(s.mgr)}</span>` : ''}</div>`;
+        s.items.sort((a, b) => (a.qkey || '').localeCompare(b.qkey || '')).forEach((x) => {
+          const ans = (x.choice ? `[${esc(x.choice)}] ` : '') + esc(x.text || x.message || '');
+          body += `<div class="qa"><span class="ql">${esc(QLABEL[x.qkey] || x.qkey || '')}</span> ${ans}${x.reply ? `<div class="rep">본사 답변: ${esc(x.reply)}</div>` : ''}</div>`;
+        });
+        body += '</div>';
+      });
+    });
+    if (!body) body = '<p class="empty">이 날 답변이 없습니다.</p>';
+    const css = `*{box-sizing:border-box}body{margin:0 auto;max-width:820px;background:#f4f6f9;color:#17191c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.55;padding:20px}
+h1{font-size:22px;margin:0 0 2px}.sub{color:#5c6572;margin:0 0 18px;font-size:14px}
+h2{font-size:15px;margin:22px 0 8px;padding-bottom:5px;border-bottom:2px solid #17191c}h2 .n{color:#5c6572;font-weight:500;font-size:13px}
+.store{background:#fff;border:1px solid #e3e6ea;border-radius:10px;padding:11px 13px;margin:8px 0}
+.sh{font-weight:700;font-size:14px;margin-bottom:5px}.sh .mgr{color:#5c6572;font-weight:500;font-size:12.5px}
+.qa{font-size:13.5px;margin:4px 0;word-break:keep-all;white-space:pre-wrap}.ql{color:#5c6572;font-size:12px;margin-right:4px}
+.rep{color:#1757ac;font-size:12.5px;margin-top:2px}.empty{color:#5c6572}
+.foot{margin-top:24px;color:#8a93a0;font-size:11.5px;border-top:1px solid #e3e6ea;padding-top:10px}
+.pbtn{font:inherit;font-size:13px;padding:7px 14px;border:1px solid #cfd6df;background:#fff;border-radius:8px;cursor:pointer;margin:0 0 14px}
+@media print{body{background:#fff;padding:0;max-width:none}.store{box-shadow:none}.pbtn{display:none}}`;
+    return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)} ${esc(dlabel)}</title><style>${css}</style></head><body>`
+      + `<h1>${esc(title)}</h1><p class="sub">${esc(dlabel)} · ${stores}개 매장 · ${rows.length}건</p>`
+      + '<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button>'
+      + body
+      + `<div class="foot">FJ Sales · 질문·답변 요일 리포트 · ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })} 생성</div></body></html>`;
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { if (!mount()) setTimeout(mount, 300); });
