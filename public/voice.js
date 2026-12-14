@@ -316,9 +316,6 @@ ${summaryH}
     box.ins.replaceChildren(...ins.map(([h, t]) => { const li = $('li'); li.append($('b', '', h + ': '), document.createTextNode(t)); return li; }));
     box.ins.hidden = !ins.length;
 
-    // 주말 매출 리포트(백화점) 계산 — cat_product 로드되면 onData로 재계산됨
-    mailData = computeReport();
-    if (box.reportWrap) box.reportWrap.hidden = !(mailData && mailData.weLabel);
 
     // 미응답 매장 → 단톡방(백화점·아울렛·대리점) 붙여넣기용 문구 복사
     if (box.copyWrap) {
@@ -441,19 +438,9 @@ ${summaryH}
     copyWrap.append($('span', 'fd-copylabel', '단톡방 리마인드 (미응답 매장 복사):'));
     const copyRow = $('div', 'fd-copyrow'); const copyMsg = $('div', 'fd-copymsg');
     copyWrap.append(copyRow, copyMsg);
-    // 팀원 메일 공유
-    const reportWrap = $('div', 'fd-mailwrap'); reportWrap.hidden = true;
-    reportWrap.append($('span', 'fd-copylabel', '📊 주말 매출 리포트 (백화점):'));
-    const rRow = $('div', 'fd-copyrow');
-    const bView = $('button', 'fd-mailbtn', '📊 리포트 화면으로 보기'); bView.type = 'button';
-    const bPpt = $('button', 'fd-mailbtn ghost', '📥 PPT 다운로드'); bPpt.type = 'button';
-    const rMsg = $('div', 'fd-copymsg');
-    rRow.append(bView, bPpt); reportWrap.append(rRow, rMsg);
-    bView.onclick = () => { if (!mailData || !mailData.weLabel) { rMsg.textContent = '리포트 데이터 준비 중 — 잠시 후 다시'; return; } const w = window.open('', '_blank'); if (!w) { rMsg.textContent = '팝업이 차단됐어요 — 팝업 허용 후 다시'; return; } w.document.write(reportHTML(mailData)); w.document.close(); };
-    bPpt.onclick = () => { if (!mailData || !mailData.weLabel) { rMsg.textContent = '리포트 데이터 준비 중'; return; } downloadPPT(mailData, rMsg, bPpt); };
-    sec.append(title, sum, insl, copyWrap, reportWrap, dist, searchRow, wrap, more);
+    sec.append(title, sum, insl, copyWrap, dist, searchRow, wrap, more);
     tab.insertBefore(sec, after ? after.nextSibling : tab.firstElementChild);
-    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, reportWrap, search, searchInfo, dateSel };
+    box = { sum, ins: insl, dist, tb, list, more, hr, copyWrap, copyRow, copyMsg, search, searchInfo, dateSel };
     const st = document.createElement('style');
     st.textContent = `.fd-sum{margin:0;font-weight:600}.fd-ins{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:4px;font-size:14px}
 .fd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
