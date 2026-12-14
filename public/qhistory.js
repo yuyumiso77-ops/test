@@ -139,11 +139,11 @@
     box.body.replaceChildren(...months.map((mo, mi) => {
       const mDates = dates.filter((d) => d.slice(0, 7) === mo);
       const mItems = list.filter((x) => x.qdate.slice(0, 7) === mo);
-      const mDet = $('details', 'qh-month'); if (mi === 0) mDet.open = true;
+      const mDet = $('details', 'qh-month'); if (mi === 0) mDet.open = true; // 최근 달만 펼침, 안쪽 일 폴더는 접힘
       const ms = $('summary');
       ms.append($('span', '', `${mo.slice(0, 4)}년 ${+mo.slice(5)}월`), $('span', 'qh-rate', `${mDates.length}일 · ${new Set(mItems.map((x) => x.store_code)).size}개 매장 · ${mItems.length}건`));
       mDet.append(ms);
-      mDates.forEach((d, di) => mDet.append(dayDetails(d, list, typeOf, mi === 0 && di === 0)));
+      mDates.forEach((d) => mDet.append(dayDetails(d, list, typeOf, false)));
       return mDet;
     }));
   }
