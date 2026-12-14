@@ -212,11 +212,18 @@
     rows.forEach((x) => { if (!byStoreTxt.has(x.store_code)) byStoreTxt.set(x.store_code, { store: x.store, chan: chanOf(typeOf.get(x.store_code)), txt: '' }); byStoreTxt.get(x.store_code).txt += ' ' + (x.text || x.message || ''); });
     const sv = [...byStoreTxt.values()];
     const chanLine = CHAN.filter((c) => sv.some((s) => s.chan === c)).map((c) => `${c} ${sv.filter((s) => s.chan === c).length}`).join(' · ');
-    const themeLines = THEMES.map(([label, re]) => {
-      const hit = sv.filter((s) => re.test(s.txt));
-      return hit.length ? `<li><b>${esc(label)}</b> ${hit.length}곳 — ${hit.slice(0, 10).map((s) => esc(s.store)).join(', ')}${hit.length > 10 ? ' 등' : ''}</li>` : '';
-    }).filter(Boolean).join('');
-    const analysis = `<div class="summary"><div class="sumh">요약 · 분석</div><ul class="an"><li><b>답변 현황</b> ${stores}개 매장${chanLine ? ` (${esc(chanLine)})` : ''}</li>${themeLines || '<li class="muted2">특이 키워드 없음</li>'}</ul></div>`;
+    const hits = THEMES.map(([label, re]) => ({ raw: label, name: label.replace(/^\S+\s/, ''), stores: sv.filter((s) => re.test(s.txt)) })).filter((h) => h.stores.length).sort((a, b) => b.stores.length - a.stores.length);
+    const nmList = (arr, n) => arr.slice(0, n || 3).map((s) => esc(s.store)).join(', ') + (arr.length > (n || 3) ? ' 등' : '');
+    // 문장형 전체 피드백
+    let prose = `${esc(dlabel)} 기준, ${chanLine ? esc(chanLine) : `${stores}개 매장`}에서 ${stores}개 매장이 답변했습니다.`;
+    if (hits.length) prose += ` 가장 많이 나온 이슈는 ${hits.slice(0, 3).map((h) => `${esc(h.name)}(${h.stores.length}곳)`).join(', ')}입니다.`;
+    const watch = hits.filter((h) => /재고·결품|경쟁사/.test(h.raw));
+    if (watch.length) prose += ` 챙길 점은 ${watch.map((h) => `${esc(h.name)} ${nmList(h.stores, 3)}`).join(', ')}입니다.`;
+    const pos = hits.find((h) => /신상·좋은 반응/.test(h.raw));
+    if (pos) prose += ` 긍정 신호로는 ${nmList(pos.stores, 3)}에서 신상·좋은 반응이 있었습니다.`;
+    if (!hits.length) prose += ' 특이 키워드는 두드러지지 않았습니다.';
+    const themeLines = hits.map((h) => `<li><b>${esc(h.raw)}</b> ${h.stores.length}곳 — ${h.stores.slice(0, 10).map((s) => esc(s.store)).join(', ')}${h.stores.length > 10 ? ' 등' : ''}</li>`).join('');
+    const analysis = `<div class="summary"><div class="sumh">요약 · 분석</div><p class="prose">${prose}</p><ul class="an"><li><b>답변 현황</b> ${stores}개 매장${chanLine ? ` (${esc(chanLine)})` : ''}</li>${themeLines || '<li class="muted2">특이 키워드 없음</li>'}</ul></div>`;
     let body = '';
     CHAN.forEach((ch) => {
       const crows = rows.filter((x) => chanOf(typeOf.get(x.store_code)) === ch);
@@ -243,6 +250,7 @@ h2{font-size:15px;margin:22px 0 8px;padding-bottom:5px;border-bottom:2px solid #
 .rep{color:#1757ac;font-size:12.5px;margin-top:2px}.empty{color:#5c6572}
 .summary{background:#fff;border:1px solid #e3e6ea;border-left:4px solid #257de0;border-radius:10px;padding:12px 14px;margin:0 0 18px}
 .summary .sumh{font-weight:700;font-size:15px;margin-bottom:6px}
+.summary .prose{margin:0 0 10px;font-size:14px;line-height:1.6;color:#17191c;word-break:keep-all}
 .summary .an{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13.5px;line-height:1.5}
 .summary .an b{color:#17191c}.summary .muted2{color:#5c6572;list-style:none;margin-left:-18px}
 .foot{margin-top:24px;color:#8a93a0;font-size:11.5px;border-top:1px solid #e3e6ea;padding-top:10px}
