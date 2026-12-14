@@ -160,6 +160,11 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   .fj-logo-mark.fj-logo-dark { display: inline-block; }
 }
 .fj-lede { margin: 0; font-size: var(--cds-font-size-subheading); line-height: 1.6; max-width: 62ch; color: var(--color-fg); }
+.fj-verdict { margin: 0 0 12px; font-size: var(--cds-font-size-subheading); font-weight: 700; letter-spacing: -0.01em; line-height: 1.5; padding: 11px 14px; border-radius: 10px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-left-width: 4px; word-break: keep-all; }
+.fj-verdict:empty { display: none; }
+.fj-verdict-good { border-left-color: var(--color-ok); }
+.fj-verdict-warn { border-left-color: #d2a106; }
+.fj-verdict-bad { border-left-color: var(--color-bad); }
 .fj-lede b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
 .fj-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md) var(--cds-gap-lg); align-items: flex-end; }
@@ -622,6 +627,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   </section>
 
   <section class="fj-tab" id="tab-now">
+  <p class="fj-verdict" data-draw="lede-verdict" data-source="yoy targets"></p>
   <p class="fj-lede" data-read lang="ko"><span data-draw="scope">—</span>의 <span data-draw="period" data-source="kpi" data-field="last" data-row="0">—</span> 순매출은 <b data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</b>(전년 같은 기간 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b>, 전월 같은 기간 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b>), 확정금액은 <b data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</b>입니다. 지금 추세라면 <span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 마감 매출은 약 <b data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</b>으로 예상됩니다. 회원 매출 비중은 <b data-draw="m-member_share" data-source="members" data-field="member_share" data-row="0">—</b>, 신규 가입 회원은 <b data-draw="m-new_members" data-source="members" data-field="new_members" data-row="0">—</b>명입니다. 이 기간 매출 1위 매장은 <b data-draw="top-store" data-source="stores" data-field="store" data-row="0">—</b>입니다.<span data-draw="lede-cause" data-source="yoy retailer_mix"></span></p>
   <div class="fj-kpis" id="kpis">
     <div class="fj-card" id="kpi-net">
@@ -4114,6 +4120,25 @@ dash.draw('lede-cause', (el) => {
     if (up && dn) s += ` 유통형태로는 ${up.g}${josa(up.g)} 끌어올리고 ${dn.g}${josa(dn.g)} 끌어내렸습니다.`;
   }
   el.textContent = s;
+});
+
+// 요약 맨 위 한눈 판정 헤드라인 (상태 색 + 전년비 · 마감 전망 · 원인 핵심)
+dash.draw('lede-verdict', (el) => {
+  const y = dash.data('yoy'), tg = dash.data('targets');
+  if (y.status !== 'ok' || !y.data.length || y.data[0].yoy == null) { el.textContent = ''; el.className = 'fj-verdict'; return; }
+  const c = y.data[0];
+  const tgt = tg.status === 'ok' ? tg.data.find((r) => r.level === '전체' && r.proj_rate != null) : null;
+  const met = tgt ? tgt.proj_rate >= 1 : (c.projected_yoy != null && c.projected_yoy >= 0);
+  const basis = tgt ? `목표 ${FJ.signed(tgt.proj_rate - 1)}` : (c.projected_yoy != null ? `전년 같은 달 ${FJ.signed(c.projected_yoy)}` : '');
+  let tier, head;
+  if (met && c.yoy >= -0.02) { tier = 'good'; head = '🟢 좋음'; }
+  else if (!met && c.yoy <= -0.05) { tier = 'bad'; head = '🔴 위험'; }
+  else { tier = 'warn'; head = '🟡 주의'; }
+  const dr = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? ['객수', c.receipts_yoy] : ['객단가', c.aov_yoy];
+  const cause = dr[1] != null ? `${dr[0]}(${FJ.signed(dr[1])}) 영향이 큼` : '';
+  const proj = c.projected != null ? `마감 ${FJ.wonShort(c.projected)}원 전망` : '';
+  el.className = 'fj-verdict fj-verdict-' + tier;
+  el.textContent = `${head} · 전년비 ${FJ.signed(c.yoy)}` + (proj ? ` · ${proj}` : '') + (basis ? `(${basis})` : '') + (cause ? ` — ${cause}` : '');
 });
 dash.draw('weak-points', (el) => {
   const x = dash.data('weak_ctx'), c = x.status === 'ok' && x.data[0];
