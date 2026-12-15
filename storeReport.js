@@ -702,17 +702,19 @@ function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }
   const totQty = blank ? null : list.reduce((s, x) => s + (x.qty || 0), 0);
   const asofTxt = asof ? esc(md(asof)) : '—';
   const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
+  const ref = (x) => esc(x.code) + (x.color ? ` <span class="cs">| ${esc(x.color)}</span>` : '') + (x.size ? ` <span class="cs">| ${esc(x.size)}</span>` : '');
   const body = list.length ? list.map((x, i) => `<tr>
 <td class="n">${i + 1}</td>
 <td class="ph">${x.no ? `<img src="/photos/${esc(x.no)}.jpg" alt="" loading="lazy">` : '<span class="noimg"></span>'}</td>
-<td class="code">${esc(x.code)}</td>
+<td class="code">${ref(x)}</td>
 <td class="nm">${esc(x.name)}</td>
 <td class="u">EA</td>
 <td class="loc"></td>
 <td class="sys n">${blank ? '' : (x.qty || 0).toLocaleString('ko-KR')}</td>
 <td class="cnt"></td>
 <td class="df"></td>
-</tr>`).join('') : `<tr><td colspan="9" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
+<td class="ev"></td>
+</tr>`).join('') : `<tr><td colspan="10" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
   const css = `*{box-sizing:border-box}
 body{margin:0;background:#eef1f4;color:#1b1e1c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.4}
 .sheet{max-width:1040px;margin:0 auto;padding:18px 16px 60px}
@@ -726,10 +728,15 @@ h1{font-size:20px;margin:4px 0 2px;width:100%}
 .pbtn{font:inherit;font-size:13px;font-weight:600;padding:8px 15px;border:1px solid #2f7d4f;background:#2f7d4f;color:#fff;border-radius:9px;cursor:pointer}
 .hint{font-size:12px;color:#5c6572;margin:0 0 12px;word-break:keep-all}
 .wrap{overflow-x:auto;background:#fff;border:1px solid #d9dee4;border-radius:12px}
-table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:820px}
-thead th{background:#3f7d3f;color:#fff;font-weight:600;padding:9px 8px;text-align:left;white-space:nowrap;border-right:1px solid #4e8c4e;position:sticky;top:0}
+table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:960px}
+thead th{background:#3f7d3f;color:#fff;font-weight:600;padding:8px;text-align:left;white-space:nowrap;border-right:1px solid #4e8c4e;vertical-align:bottom}
+thead th em{display:block;font-style:normal;font-weight:400;font-size:10px;opacity:.78;margin-top:1px}
+thead tr.grp th{text-align:center;font-size:11px;letter-spacing:.03em;padding:5px 8px}
+thead th.gco{background:#356b35}thead th.gpwc{background:#b06f20}
 thead th.qty{background:#c87f2a;border-right-color:#d59247}
+thead th.qty.pw{background:#b7701f}
 thead th.n,thead th.qty{text-align:center}
+td.code .cs{color:#8a93a0;font-weight:500}
 tbody td{padding:7px 8px;border-bottom:1px solid #e6e9ed;border-right:1px solid #eef1f4;vertical-align:middle}
 tbody tr:nth-child(even){background:#f6f8f6}
 td.n{text-align:center;color:#5c6572;font-variant-numeric:tabular-nums;width:38px}
@@ -741,7 +748,8 @@ td.u{text-align:center;color:#5c6572;width:42px}
 td.loc{min-width:96px;background:#fffdf4}
 td.sys{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;width:70px}
 td.cnt{min-width:72px;background:#f3f9f3}
-td.df{min-width:64px;background:#fff8f3}
+td.df{min-width:60px;background:#fff8f3}
+td.ev{min-width:96px;background:#fff8f3}
 td.empty{text-align:center;color:#5c6572;padding:22px}
 .foot{margin-top:14px;color:#8a93a0;font-size:11.5px}
 @media print{
@@ -761,7 +769,10 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
   ? '이 매장의 <b>당월 취급 품번·진열 상품</b>을 상품명 순으로 모은 목록입니다. 매장별 전산 재고가 아직 시스템에 없어 <b>전산수량·실사수량·차이</b>는 모두 빈칸이니, 현장에서 실물을 세어 손으로 적으세요. (전산 재고 파일이 올라오면 전산수량이 자동으로 채워집니다.)'
   : '전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.'}</p>
 <div class="wrap"><table>
-<thead><tr><th class="n">No</th><th>사진</th><th>품번</th><th>상품명</th><th>단위</th><th>로케이션</th><th class="qty">전산수량</th><th class="qty">실사수량</th><th class="qty">차이</th></tr></thead>
+<thead>
+<tr class="grp"><th colspan="7" class="gco">회사 작성 (Company)</th><th colspan="3" class="gpwc">회계법인 실사 (PwC test counts)</th></tr>
+<tr><th class="n">No<em>Test count no.</em></th><th>사진</th><th>품번·색상·사이즈<em>Item Reference / ID</em></th><th>상품명<em>Item Name</em></th><th>단위<em>Unit</em></th><th>로케이션<em>Location</em></th><th class="qty">전산수량<em>Entity Count</em></th><th class="qty pw">실사수량<em>Pwc Count</em></th><th class="qty pw">차이<em>Difference ±</em></th><th class="qty pw">차이 평가<em>Evaluation</em></th></tr>
+</thead>
 <tbody>${body}</tbody>
 </table></div>
 <div class="foot">FJ Sales · 재고실사 시트 · ${esc(store)} · 생성 ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</div>
