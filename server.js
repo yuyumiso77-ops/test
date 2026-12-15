@@ -1210,7 +1210,7 @@ http.createServer((req, res) => {
       const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
       const ss = loadStoreStock(sm[1]);
       const pm = SR.productMap(loadCsv, listPhotos());
-      const info = new Map(); pm.forEach((p) => { const no = (p.v || []).find((x) => x.h) || (p.v || [])[0]; info.set(p.c, { n: p.n, no: no ? no.no : '', l: p.l || '', i: p.i || '' }); });
+      const info = new Map(); pm.forEach((p) => { const no = (p.v || []).find((x) => x.h) || (p.v || [])[0]; info.set(p.c, { n: p.n, no: no ? no.no : '', l: p.l || '', i: p.i || '', s: p.s || '' }); });
       // 색상·사이즈·상품명: rt_moves.csv에 color/size/name/item_no가 있어 품번 보강에 사용
       const em = new Map(); SR.table(loadCsv, 'rt_moves.csv').forEach((r) => { if (r.product_code && !em.has(r.product_code)) em.set(r.product_code, { color: r.color || '', size: r.size || '', name: r.name || '' }); });
       const enrich = (code, nm) => { const m = info.get(code) || {}, e = em.get(code) || {}; return { color: e.color || '', size: e.size || '', name: nm || e.name || m.n || code, no: m.no || '' }; };
@@ -1218,13 +1218,22 @@ http.createServer((req, res) => {
       const stockQ = new Map(); ss.rows.forEach((r) => { if (r.product_code) stockQ.set(r.product_code, +r.stock || 0); });
       const psQ = new Map(), psName = new Map(), psLine = new Map();
       SR.table(loadCsv, 'product_store.csv').forEach((r) => { if (r.store_code === sm[1] && r.product_code) { psQ.set(r.product_code, +r.qty || 0); if (r.product_name) psName.set(r.product_code, r.product_name); if (r.line && r.line !== '기타') psLine.set(r.product_code, r.line); } });
-      // 상품 분류: 어패럴 / 골프화 / 장갑 / 기타 — line 우선, 품명·item 패턴으로 보정
+      // 상품 분류: 어패럴 / 어패럴(용품) / 골프화 / 장갑 / 기타 — line 우선, 품명·item 패턴 보정
       const catOf = (code, name) => {
         const m = info.get(code) || {}, line = psLine.get(code) || m.l || '', it = (m.i || '').toLowerCase(), s = ((name || '') + ' ' + it).toLowerCase();
         if (line === 'Glove' || it === 'glove' || /glove|stasof|weathersof|cabretta|raingrip|pure\s?touch|sofjoy/.test(s)) return '장갑';
         if (line === 'Shoes' || /spike|boa|lace/.test(it) || /\bshoe|hyperflex|premiere|traditions|pro ?sl|contour cas|stratos|quantum|fuel|superlite|flex xp/.test(s)) return '골프화';
-        if (line === 'J line' || line === 'S(임시)' || /knit|pants|down|coat|skort|shirt|breaker|jacket|vest|polo|hood|sweat|anorak|skirt|base ?layer|jogger|short|wrap|padded|leg wmr|cardigan|piste/.test(s)) return '어패럴';
+        // 용품(액세서리): 모자·양말·가방·보스턴·파우치·벨트·워머·바이저 등
+        if (it === 'acc' || line === 'Socks' || /\bhat\b|\bcap\b|sock|\bbag\b|boston|pouch|belt|\bball\b|towel|visor|beanie|warmer|wrm|muffler|scarf|head ?cover|wheel|\bneck\b|cooler|umbrella|marker|shoe ?pouch/.test(s)) return '어패럴(용품)';
+        if (line === 'J line' || line === 'S(임시)' || /knit|pants|down|coat|skort|shirt|breaker|jacket|vest|polo|hood|sweat|anorak|skirt|base ?layer|jogger|short|wrap|padded|cardigan|piste|crop|leggings/.test(s)) return '어패럴';
         return '기타';
+      };
+      // 년차(시즌): 품명 토큰(26FW/25SS…) → products season → 미상
+      const yrOf = (code, name) => {
+        let mm = (name || '').match(/\b(\d{2})\s?(FW|SS|SP)\b/i);
+        if (mm) return mm[1] + mm[2].toUpperCase();
+        const sv = (info.get(code) || {}).s || ''; mm = sv.match(/(\d{2})(FW|SS|SP|ALL)/i);
+        return mm ? mm[1] + mm[2].toUpperCase() : '미상';
       };
       const qtyOf = (c) => stockQ.has(c) ? stockQ.get(c) : (psQ.has(c) ? psQ.get(c) : null);
       // 목록 우선순위: 진열현황 '뽑은 상품' → 재고파일(시점현황) 전체 → 당월 취급 품번
@@ -1234,7 +1243,7 @@ http.createServer((req, res) => {
       else if (ss.rows.length) { codes = ss.rows.filter((r) => (+r.stock || 0) > 0).map((r) => r.product_code); listNote = '재고파일(시점현황) 전체 품목'; }
       else { codes = [...psQ.keys()]; listNote = '당월 취급 품목'; }
       const seen = new Set();
-      const items = codes.filter((c) => c && !seen.has(c) && seen.add(c)).map((c) => { const g = enrich(c, psName.get(c)); return { code: c, color: g.color, size: g.size, name: g.name, qty: qtyOf(c), no: g.no, cat: catOf(c, g.name) }; });
+      const items = codes.filter((c) => c && !seen.has(c) && seen.add(c)).map((c) => { const g = enrich(c, psName.get(c)); return { code: c, color: g.color, size: g.size, name: g.name, qty: qtyOf(c), no: g.no, cat: catOf(c, g.name), yr: yrOf(c, g.name) }; });
       const asof = ss.rows.length ? ss.asof : '';
       const qtyNote = ss.rows.length ? '매장 전산재고 기준' : (psQ.size ? '당월 취급수량 기준(참고값)' : '');
       recordVisit(sm[1]);
