@@ -706,7 +706,7 @@ function countSheet(base, { store, code, items = [], asof = '', qtyNote = '', li
   const catChips = `<div class="catrow"><button class="catchip on" data-cat="" type="button">전체 <b>${list.length}</b></button>${CATS.filter((c) => catN[c]).map((c) => `<button class="catchip" data-cat="${esc(c)}" type="button">${esc(c)} <b>${catN[c]}</b></button>`).join('')}</div>`;
   const yrs = [...new Set(list.map(yrOf))].sort((a, b) => yrRank(b) - yrRank(a));
   const yrN = {}; list.forEach((x) => { const y = yrOf(x); yrN[y] = (yrN[y] || 0) + 1; });
-  const yrChips = yrs.length > 1 ? `<div class="catrow yrrow"><span class="yrlab">년차</span><button class="yrchip on" data-yr="" type="button">전체</button>${yrs.map((y) => `<button class="yrchip" data-yr="${esc(y)}" type="button">${esc(y)} <b>${yrN[y]}</b></button>`).join('')}</div>` : '';
+  const yrSel = yrs.length > 1 ? `<select id="yrSel" class="yrsel" aria-label="년차 필터"><option value="">년차 전체</option>${yrs.map((y) => `<option value="${esc(y)}">${esc(y)} (${yrN[y]})</option>`).join('')}</select>` : '';
   const hasQty = list.some((x) => x.qty != null);
   const totQty = list.reduce((s, x) => s + (x.qty || 0), 0);
   const asofTxt = asof ? esc(md(asof)) : '—';
@@ -752,10 +752,8 @@ h1{font-size:20px;margin:4px 0 2px;width:100%}
 td.cat{white-space:nowrap}
 .catb{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px}
 .catb.ap{background:#e4eefb;color:#1757ac}.catb.au{background:#eae3f7;color:#6c3fb0}.catb.sh{background:#fdebe0;color:#b5541a}.catb.gl{background:#e9f3ea;color:#2a6b2a}.catb.et{background:#eceef1;color:#5c6572}
-.yrrow{align-items:center}.yrlab{font-size:12px;font-weight:700;color:#5c6572;margin-right:2px}
-.yrchip{font:inherit;font-size:12.5px;padding:5px 11px;border:1px solid #cfd6df;border-radius:999px;background:#fff;color:#1b1e1c;cursor:pointer}
-.yrchip b{font-variant-numeric:tabular-nums;color:#8a93a0}
-.yrchip.on{background:#1b4b7a;border-color:#1b4b7a;color:#fff}.yrchip.on b{color:#bcd4ea}
+.yrsel{font:inherit;font-size:13.5px;padding:8px 11px;border:1px solid #cfd6df;border-radius:10px;background:#fff;color:#1b1e1c;cursor:pointer}
+.yrsel:focus{outline:none;border-color:#2f7d4f;box-shadow:0 0 0 3px rgba(47,125,79,.12)}
 td.yr{text-align:center;font-variant-numeric:tabular-nums;font-size:12px;color:#5c6572;white-space:nowrap}
 tbody tr.hide{display:none}
 .wrap{overflow-x:auto;background:#fff;border:1px solid #d9dee4;border-radius:12px}
@@ -811,9 +809,8 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 <h1>${esc(store)} · 재고실사 시트</h1>
 <div class="meta">회계 재고실사용 · ${esc(listNote || '매장 취급 품목')}${asof ? ` · 전산 기준일 ${asofTxt}` : ''} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
 <div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span><span class="chip chip-found">찾음 <b id="foundN">0</b> / ${list.length.toLocaleString('ko-KR')}</span>${hasQty ? `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>` : ''}<button class="pbtn" id="csvBtn" type="button">📥 실사 결과 내보내기(CSV)</button><button class="pbtn ghost" onclick="window.print()">🖨 인쇄 / PDF</button><button class="pbtn ghost" id="resetChk" type="button">입력 초기화</button><span class="savest" id="saveSt"></span></div>
-<div class="searchrow"><input id="qSearch" class="qsearch" type="search" placeholder="🔍 품번·상품명 검색…" autocomplete="off"><span class="qcount" id="qCount"></span></div>
+<div class="searchrow"><input id="qSearch" class="qsearch" type="search" placeholder="🔍 품번·상품명 검색…" autocomplete="off">${yrSel}<span class="qcount" id="qCount"></span></div>
 ${catChips}
-${yrChips}
 <p class="hint">${esc(listNote || '매장 취급 품목')}을 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이 평가</b>를 칸에 입력하면 <b>차이</b>가 자동 계산되고 입력 내용은 이 기기에 자동 저장됩니다(새로고침해도 유지). 다 세면 <b>실사 결과 내보내기(CSV)</b>로 파일을 받아 보관·제출하세요.${qtyNote ? ` 전산수량은 ${esc(qtyNote)}입니다.` : ''} 확정은 실사 결과 기준입니다.</p>
 <div class="wrap"><table>
 <thead>
@@ -842,7 +839,7 @@ cnt();
 var rst=document.getElementById('resetChk');if(rst)rst.addEventListener('click',function(){if(!confirm('입력한 실사 결과와 체크를 모두 지울까요?'))return;rows.forEach(function(tr){tr.querySelector('.fchk').checked=false;tr.classList.remove('found');['loc','pwc','ev'].forEach(function(f){tr.querySelector('[data-f='+f+']').value='';});diff(tr);});found.clear();cells={};save();cnt();});
 var q=document.getElementById('qSearch'),qc=document.getElementById('qCount'),actCat='',actYr='';function filt(){var v=(q?q.value:'').trim().toLowerCase(),n=0;rows.forEach(function(tr){var hit=(!v||tr.getAttribute('data-s').indexOf(v)>=0)&&(!actCat||tr.getAttribute('data-cat')===actCat)&&(!actYr||tr.getAttribute('data-yr')===actYr);tr.classList.toggle('hide',!hit);if(hit)n++;});if(qc)qc.textContent=(v||actCat||actYr)?('표시 '+n+' / '+rows.length):'';}if(q){q.addEventListener('input',filt);q.addEventListener('search',filt);}
 var chips=[].slice.call(document.querySelectorAll('.catchip'));chips.forEach(function(ch){ch.addEventListener('click',function(){actCat=ch.getAttribute('data-cat');chips.forEach(function(c){c.classList.toggle('on',c===ch);});filt();});});
-var ychips=[].slice.call(document.querySelectorAll('.yrchip'));ychips.forEach(function(ch){ch.addEventListener('click',function(){actYr=ch.getAttribute('data-yr');ychips.forEach(function(c){c.classList.toggle('on',c===ch);});filt();});});
+var ysel=document.getElementById('yrSel');if(ysel)ysel.addEventListener('change',function(){actYr=ysel.value;filt();});
 function csvCell(s){s=(s==null?'':''+s);return /[",\\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
 var csvBtn=document.getElementById('csvBtn');if(csvBtn)csvBtn.addEventListener('click',function(){
 var head=['No','품번','색상','사이즈','상품명','분류','년차','단위','로케이션','전산수량','실사수량','차이','차이평가','찾음'];var lines=[head.map(csvCell).join(',')];
