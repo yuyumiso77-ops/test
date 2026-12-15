@@ -703,7 +703,8 @@ function countSheet(base, { store, code, items = [], asof = '', qtyNote = '', li
   const asofTxt = asof ? esc(md(asof)) : '—';
   const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
   const ref = (x) => esc(x.code) + (x.color ? ` <span class="cs">| ${esc(x.color)}</span>` : '') + (x.size ? ` <span class="cs">| ${esc(x.size)}</span>` : '');
-  const body = list.length ? list.map((x, i) => `<tr>
+  const skey = (x) => esc(`${x.code} ${x.name || ''} ${x.color || ''} ${x.size || ''}`.toLowerCase());
+  const body = list.length ? list.map((x, i) => `<tr data-s="${skey(x)}">
 <td class="chk"><input type="checkbox" class="fchk" data-c="${esc(x.code)}#${i}" aria-label="찾음"></td>
 <td class="n">${i + 1}</td>
 <td class="ph">${x.no ? `<img src="/photos/${esc(x.no)}.jpg" alt="" loading="lazy">` : '<span class="noimg"></span>'}</td>
@@ -728,6 +729,11 @@ h1{font-size:20px;margin:4px 0 2px;width:100%}
 .chip b{font-variant-numeric:tabular-nums}
 .pbtn{font:inherit;font-size:13px;font-weight:600;padding:8px 15px;border:1px solid #2f7d4f;background:#2f7d4f;color:#fff;border-radius:9px;cursor:pointer}
 .hint{font-size:12px;color:#5c6572;margin:0 0 12px;word-break:keep-all}
+.searchrow{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+.qsearch{flex:1;max-width:360px;font:inherit;font-size:14px;padding:9px 13px;border:1px solid #cfd6df;border-radius:10px;background:#fff;color:#1b1e1c}
+.qsearch:focus{outline:none;border-color:#2f7d4f;box-shadow:0 0 0 3px rgba(47,125,79,.12)}
+.qcount{font-size:12.5px;color:#5c6572}
+tbody tr.hide{display:none}
 .wrap{overflow-x:auto;background:#fff;border:1px solid #d9dee4;border-radius:12px}
 table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:960px}
 thead th{background:#3f7d3f;color:#fff;font-weight:600;padding:8px;text-align:left;white-space:nowrap;border-right:1px solid #4e8c4e;vertical-align:bottom}
@@ -761,7 +767,7 @@ td.ev{min-width:96px;background:#fff8f3}
 td.empty{text-align:center;color:#5c6572;padding:22px}
 .foot{margin-top:14px;color:#8a93a0;font-size:11.5px}
 @media print{
-  body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back{display:none}
+  body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back,.searchrow{display:none}
   thead th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   tbody tr:nth-child(even),tbody tr.found,td.loc,td.cnt,td.df,td.ev{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .wrap{border:0;border-radius:0}table{min-width:0;font-size:11px}
@@ -773,6 +779,7 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 <h1>${esc(store)} · 재고실사 시트</h1>
 <div class="meta">회계 재고실사용 · ${esc(listNote || '매장 취급 품목')}${asof ? ` · 전산 기준일 ${asofTxt}` : ''} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
 <div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span><span class="chip chip-found">찾음 <b id="foundN">0</b> / ${list.length.toLocaleString('ko-KR')}</span>${hasQty ? `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>` : ''}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button><button class="pbtn ghost" id="resetChk" type="button">체크 초기화</button></div>
+<div class="searchrow"><input id="qSearch" class="qsearch" type="search" placeholder="🔍 품번·상품명 검색…" autocomplete="off"><span class="qcount" id="qCount"></span></div>
 <p class="hint">${esc(listNote || '매장 취급 품목')}을 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이·차이 평가</b> 칸은 현장에서 실물을 세어 손으로 적으세요.${qtyNote ? ` 전산수량은 ${esc(qtyNote)}입니다.` : ' 전산수량은 비어 있습니다.'} 확정은 실사 결과 기준입니다.</p>
 <div class="wrap"><table>
 <thead>
@@ -783,7 +790,8 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 </table></div>
 <div class="foot">FJ Sales · 재고실사 시트 · ${esc(store)} · 생성 ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</div>
 </div>
-<script>(function(){var KEY='fjcount:'+${JSON.stringify(code)};var set;try{set=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch(e){set=new Set();}var save=function(){try{localStorage.setItem(KEY,JSON.stringify(Array.from(set)));}catch(e){}};var boxes=[].slice.call(document.querySelectorAll('.fchk'));var out=document.getElementById('foundN');function upd(){var n=0;boxes.forEach(function(b){if(b.checked)n++;});if(out)out.textContent=n;}boxes.forEach(function(b){var c=b.getAttribute('data-c');if(set.has(c)){b.checked=true;b.closest('tr').classList.add('found');}b.addEventListener('change',function(){b.closest('tr').classList.toggle('found',b.checked);if(b.checked)set.add(c);else set['delete'](c);save();upd();});});var rst=document.getElementById('resetChk');if(rst)rst.addEventListener('click',function(){if(!confirm('찾음 체크를 모두 지울까요?'))return;boxes.forEach(function(b){b.checked=false;b.closest('tr').classList.remove('found');});set.clear();save();upd();});upd();})();</script>
+<script>(function(){var KEY='fjcount:'+${JSON.stringify(code)};var set;try{set=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch(e){set=new Set();}var save=function(){try{localStorage.setItem(KEY,JSON.stringify(Array.from(set)));}catch(e){}};var boxes=[].slice.call(document.querySelectorAll('.fchk'));var out=document.getElementById('foundN');function upd(){var n=0;boxes.forEach(function(b){if(b.checked)n++;});if(out)out.textContent=n;}boxes.forEach(function(b){var c=b.getAttribute('data-c');if(set.has(c)){b.checked=true;b.closest('tr').classList.add('found');}b.addEventListener('change',function(){b.closest('tr').classList.toggle('found',b.checked);if(b.checked)set.add(c);else set['delete'](c);save();upd();});});var rst=document.getElementById('resetChk');if(rst)rst.addEventListener('click',function(){if(!confirm('찾음 체크를 모두 지울까요?'))return;boxes.forEach(function(b){b.checked=false;b.closest('tr').classList.remove('found');});set.clear();save();upd();});upd();
+var q=document.getElementById('qSearch'),qc=document.getElementById('qCount'),rows=[].slice.call(document.querySelectorAll('tbody tr[data-s]'));function filt(){var v=(q.value||'').trim().toLowerCase(),n=0;rows.forEach(function(tr){var hit=!v||tr.getAttribute('data-s').indexOf(v)>=0;tr.classList.toggle('hide',!hit);if(hit)n++;});if(qc)qc.textContent=v?('표시 '+n+' / '+rows.length):'';}if(q){q.addEventListener('input',filt);q.addEventListener('search',filt);}})();</script>
 </body></html>`;
 }
 
