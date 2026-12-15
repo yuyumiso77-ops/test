@@ -1249,8 +1249,8 @@ http.createServer((req, res) => {
       const stockCodes = ss.rows.filter((r) => (+r.stock || 0) > 0).map((r) => r.product_code);
       let codes, listNote;
       if (stockCodes.length) { codes = stockCodes; listNote = '매장 시점 재고현황(기준재고) 전체 품목'; }
-      else if (picked.length) { codes = picked; listNote = `진열현황에서 뽑은 상품 ${picked.length}개`; }
-      else { codes = [...psQ.keys()]; listNote = '당월 취급 품목'; }
+      else if (picked.length) { codes = picked; listNote = `진열현황에서 뽑은 상품 ${picked.length}개 · 시점 재고현황(기준재고) 미반영`; }
+      else { codes = [...psQ.keys()]; listNote = '당월 취급 품목 · 시점 재고현황(기준재고) 미반영'; }
       const seen = new Set();
       const items = codes.filter((c) => c && !seen.has(c) && seen.add(c)).map((c) => { const g = resolve(c); return { code: c, color: g.color, size: g.size, name: g.name, qty: qtyOf(c), no: g.no, cat: catOf(g), yr: yrOf(g) }; });
       const asof = stockCodes.length ? ss.asof : '';

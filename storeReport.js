@@ -739,7 +739,7 @@ function countSheet(base, { store, code, items = [], asof = '', qtyNote = '', li
 <td class="cnt"><input class="fin num" data-f="pwc" type="number" inputmode="numeric" aria-label="실사수량"></td>
 <td class="df"><span class="dfv"></span></td>
 <td class="ev"><input class="fin" data-f="ev" aria-label="차이 평가"></td>
-</tr>`; }).join('') : `<tr><td colspan="13" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
+</tr>`; }).join('') : `<tr><td colspan="13" class="empty">표시할 품목이 없습니다. 이 매장은 <b>시점 재고현황(기준재고)</b>이 아직 업로드되지 않았고, 당월 취급·진열 자료도 없습니다.<br>백화점은 시점 재고현황이 반영돼 있고, <b>대리점·아울렛은 재고현황 파일이 올라오면</b> 자동으로 채워집니다.</td></tr>`;
   const css = `*{box-sizing:border-box}
 body{margin:0;background:#eef1f4;color:#1b1e1c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.4}
 .sheet{max-width:1040px;margin:0 auto;padding:18px 16px 60px}
