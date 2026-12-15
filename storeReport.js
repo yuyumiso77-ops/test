@@ -694,6 +694,17 @@ ${voiceSec(fb)}
 </main></body></html>`;
 }
 
+// 판매 자료가 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 쓸 수 있게 간단 페이지 제공
+function toolPage(base, { store, code, countUrl, displayUrl, stockUrl, whAsof }) {
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<title>${esc(store)} · 매장 도구</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
+<header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(store)}</h1></div><div class="muted">이번 달 판매 자료는 아직 없지만, <b>재고실사</b>와 <b>상품 진열현황</b>은 바로 이용할 수 있어요.</div></header>
+${countUrl ? `<a class="stock-btn count-btn" href="${esc(countUrl)}"><span class="count-head">🧾 재고실사 시트 <span class="count-chip">회계용</span></span><span>품번·사진·전산수량 표를 바로 출력 — 로케이션·실사수량은 현장에서 기입 · 인쇄/PDF 저장</span></a>` : ''}
+<div class="stock-row">${displayUrl ? `<a class="stock-btn" href="${esc(displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리</span></a>` : ''}${stockUrl ? `<a class="stock-btn" href="${esc(stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${whAsof ? ` · 기준 ${esc(md(whAsof))}` : ''}</span></a>` : ''}</div>
+<p class="muted">이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
+</main></body></html>`;
+}
+
 // 재고실사 시트: 매장 SKU를 품번·상품명·사진과 함께 인쇄용 표로. 로케이션·실사수량은 빈칸(현장 기입)
 //  - mode 'stock': store_stock 전산수량 채움 / 'blank': 당월 취급 품번 기준 목록, 전산수량도 빈칸(실사로 확정)
 function countSheet(base, { store, code, items = [], asof = '', qtyNote = '', listNote = '' }) {
@@ -1109,4 +1120,4 @@ document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet };
+module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet, toolPage };

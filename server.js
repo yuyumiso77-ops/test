@@ -1287,7 +1287,12 @@ http.createServer((req, res) => {
     }
     try {
       const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets());
-      if (!r) return send(res, 200, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">이번 달 이 매장의 판매 자료가 아직 없습니다.</p>', h);
+      if (!r) { // 판매 자료 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 열 수 있게
+        const nm = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+        const wh0 = loadWarehouse();
+        recordVisit(sm[1]);
+        return send(res, 200, SR.toolPage(base, { store: nm, code: sm[1], countUrl: base + '/count', displayUrl: base + '/display', stockUrl: wh0.rows.length ? base + '/stock' : '', whAsof: wh0.asof || '' }), { ...h, 'Cache-Control': 'no-store' });
+      }
       r.photos = listPhotos();
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
       const grp = (t) => (t === '가두점' ? '대리점' : t), typeOf = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, grp(x.type)])), myType = grp(r.type);
