@@ -704,6 +704,7 @@ function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }
   const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
   const ref = (x) => esc(x.code) + (x.color ? ` <span class="cs">| ${esc(x.color)}</span>` : '') + (x.size ? ` <span class="cs">| ${esc(x.size)}</span>` : '');
   const body = list.length ? list.map((x, i) => `<tr>
+<td class="chk"><input type="checkbox" class="fchk" data-c="${esc(x.code)}#${i}" aria-label="찾음"></td>
 <td class="n">${i + 1}</td>
 <td class="ph">${x.no ? `<img src="/photos/${esc(x.no)}.jpg" alt="" loading="lazy">` : '<span class="noimg"></span>'}</td>
 <td class="code">${ref(x)}</td>
@@ -714,7 +715,7 @@ function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }
 <td class="cnt"></td>
 <td class="df"></td>
 <td class="ev"></td>
-</tr>`).join('') : `<tr><td colspan="10" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
+</tr>`).join('') : `<tr><td colspan="11" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
   const css = `*{box-sizing:border-box}
 body{margin:0;background:#eef1f4;color:#1b1e1c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.4}
 .sheet{max-width:1040px;margin:0 auto;padding:18px 16px 60px}
@@ -739,6 +740,13 @@ thead th.n,thead th.qty{text-align:center}
 td.code .cs{color:#8a93a0;font-weight:500}
 tbody td{padding:7px 8px;border-bottom:1px solid #e6e9ed;border-right:1px solid #eef1f4;vertical-align:middle}
 tbody tr:nth-child(even){background:#f6f8f6}
+.pbtn.ghost{background:#fff;color:#2f7d4f}
+.chip-found b{color:#2f7d4f}
+th.chk,td.chk{width:40px;text-align:center}
+td.chk .fchk{width:18px;height:18px;cursor:pointer;accent-color:#2f7d4f;margin:0}
+tbody tr.found{background:#e6f5e6}
+tbody tr.found td.code,tbody tr.found td.nm{text-decoration:none}
+tbody tr.found td.nm{color:#2a6b2a}
 td.n{text-align:center;color:#5c6572;font-variant-numeric:tabular-nums;width:38px}
 td.ph{width:52px}td.ph img{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid #e6e9ed;border-radius:6px;display:block}
 td.ph .noimg{display:block;width:40px;height:40px;border:1px dashed #d9dee4;border-radius:6px}
@@ -755,7 +763,7 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 @media print{
   body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back{display:none}
   thead th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  tbody tr:nth-child(even),td.loc,td.cnt,td.df{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even),tbody tr.found,td.loc,td.cnt,td.df,td.ev{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .wrap{border:0;border-radius:0}table{min-width:0;font-size:11px}
   thead{display:table-header-group}tr{break-inside:avoid}
 }`;
@@ -764,19 +772,21 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 <div class="bar"><a class="back" href="${esc(base)}">← 매장 리포트로</a>
 <h1>${esc(store)} · 재고실사 시트</h1>
 <div class="meta">회계 재고실사용 · ${blank ? '당월 취급 품번 기준 목록(전산 재고 미연동)' : `전산 재고 기준일 ${asofTxt}`} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
-<div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span>${blank ? '' : `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>`}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button></div>
+<div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span><span class="chip chip-found">찾음 <b id="foundN">0</b> / ${list.length.toLocaleString('ko-KR')}</span>${blank ? '' : `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>`}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button><button class="pbtn ghost" id="resetChk" type="button">체크 초기화</button></div>
 <p class="hint">${blank
   ? '이 매장의 <b>당월 취급 품번·진열 상품</b>을 상품명 순으로 모은 목록입니다. 매장별 전산 재고가 아직 시스템에 없어 <b>전산수량·실사수량·차이</b>는 모두 빈칸이니, 현장에서 실물을 세어 손으로 적으세요. (전산 재고 파일이 올라오면 전산수량이 자동으로 채워집니다.)'
   : '전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.'}</p>
 <div class="wrap"><table>
 <thead>
-<tr class="grp"><th colspan="7" class="gco">회사 작성 (Company)</th><th colspan="3" class="gpwc">회계법인 실사 (PwC test counts)</th></tr>
-<tr><th class="n">No<em>Test count no.</em></th><th>사진</th><th>품번·색상·사이즈<em>Item Reference / ID</em></th><th>상품명<em>Item Name</em></th><th>단위<em>Unit</em></th><th>로케이션<em>Location</em></th><th class="qty">전산수량<em>Entity Count</em></th><th class="qty pw">실사수량<em>Pwc Count</em></th><th class="qty pw">차이<em>Difference ±</em></th><th class="qty pw">차이 평가<em>Evaluation</em></th></tr>
+<tr class="grp"><th colspan="8" class="gco">회사 작성 (Company)</th><th colspan="3" class="gpwc">회계법인 실사 (PwC test counts)</th></tr>
+<tr><th class="chk">확인<em>Found</em></th><th class="n">No<em>Test count no.</em></th><th>사진</th><th>품번·색상·사이즈<em>Item Reference / ID</em></th><th>상품명<em>Item Name</em></th><th>단위<em>Unit</em></th><th>로케이션<em>Location</em></th><th class="qty">전산수량<em>Entity Count</em></th><th class="qty pw">실사수량<em>Pwc Count</em></th><th class="qty pw">차이<em>Difference ±</em></th><th class="qty pw">차이 평가<em>Evaluation</em></th></tr>
 </thead>
 <tbody>${body}</tbody>
 </table></div>
 <div class="foot">FJ Sales · 재고실사 시트 · ${esc(store)} · 생성 ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</div>
-</div></body></html>`;
+</div>
+<script>(function(){var KEY='fjcount:'+${JSON.stringify(code)};var set;try{set=new Set(JSON.parse(localStorage.getItem(KEY)||'[]'));}catch(e){set=new Set();}var save=function(){try{localStorage.setItem(KEY,JSON.stringify(Array.from(set)));}catch(e){}};var boxes=[].slice.call(document.querySelectorAll('.fchk'));var out=document.getElementById('foundN');function upd(){var n=0;boxes.forEach(function(b){if(b.checked)n++;});if(out)out.textContent=n;}boxes.forEach(function(b){var c=b.getAttribute('data-c');if(set.has(c)){b.checked=true;b.closest('tr').classList.add('found');}b.addEventListener('change',function(){b.closest('tr').classList.toggle('found',b.checked);if(b.checked)set.add(c);else set['delete'](c);save();upd();});});var rst=document.getElementById('resetChk');if(rst)rst.addEventListener('click',function(){if(!confirm('찾음 체크를 모두 지울까요?'))return;boxes.forEach(function(b){b.checked=false;b.closest('tr').classList.remove('found');});set.clear();save();upd();});upd();})();</script>
+</body></html>`;
 }
 
 // 물류(본사 창고) 재고 검색
