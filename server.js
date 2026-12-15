@@ -1209,9 +1209,20 @@ http.createServer((req, res) => {
     if (sm[3] === '/count') {
       const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
       const ss = loadStoreStock(sm[1]);
-      const prods = SR.productMap(loadCsv, listPhotos());
+      const pm = SR.productMap(loadCsv, listPhotos());
+      const info = new Map(); pm.forEach((p) => { const no = (p.v || []).find((x) => x.h) || (p.v || [])[0]; info.set(p.c, { n: p.n, no: no ? no.no : '' }); });
+      let items, mode, asof = '';
+      if (ss.rows.length) { // 매장별 전산 재고 있음 → 전산수량 채움
+        mode = 'stock'; asof = ss.asof;
+        items = ss.rows.map((r) => { const m = info.get(r.product_code) || {}; return { code: r.product_code, name: m.n || r.name || r.product_code, qty: +r.stock || 0, no: m.no || '' }; }).filter((x) => x.code && x.qty > 0);
+      } else { // 폴백: 당월 취급 품번(product_store) ∪ 진열현황 → 전산수량 빈칸
+        mode = 'blank'; const seen = new Map();
+        SR.table(loadCsv, 'product_store.csv').forEach((r) => { if (r.store_code !== sm[1] || !r.product_code || seen.has(r.product_code)) return; const m = info.get(r.product_code) || {}; seen.set(r.product_code, { code: r.product_code, name: r.product_name || m.n || r.product_code, qty: null, no: m.no || '' }); });
+        SR.loadDisplay(dataDir, sm[1]).codes.forEach((c) => { if (seen.has(c)) return; const m = info.get(c) || {}; seen.set(c, { code: c, name: m.n || c, qty: null, no: m.no || '' }); });
+        items = [...seen.values()];
+      }
       recordVisit(sm[1]);
-      return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], rows: ss.rows, prods, asof: ss.asof }), { ...h, 'Cache-Control': 'no-store' });
+      return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], items, mode, asof }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3] === '/display') {
       const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
@@ -1251,7 +1262,7 @@ http.createServer((req, res) => {
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
       const disp = SR.loadDisplay(dataDir, sm[1]);
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: hasStoreStock(sm[1]) ? base + '/count' : '' };
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: base + '/count' };
       recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }

@@ -694,28 +694,25 @@ ${voiceSec(fb)}
 </main></body></html>`;
 }
 
-// 재고실사 시트: 매장별 전산 재고(SKU)를 품번·상품명·사진과 함께 인쇄용 표로. 로케이션·실사수량은 빈칸(현장 기입)
-function countSheet(base, { store, code, rows, prods, asof }) {
-  const pmap = new Map();
-  (prods || []).forEach((p) => { const no = (p.v || []).find((x) => x.h) || (p.v || [])[0]; pmap.set(p.c, { n: p.n, no: no ? no.no : '' }); });
-  const items = (rows || [])
-    .map((r) => { const m = pmap.get(r.product_code) || {}; return { code: r.product_code, name: m.n || r.name || r.product_code, stock: +r.stock || 0, no: m.no || '' }; })
-    .filter((x) => x.code && x.stock > 0)
-    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko') || (a.code || '').localeCompare(b.code || ''));
-  const totQty = items.reduce((s, x) => s + x.stock, 0);
+// 재고실사 시트: 매장 SKU를 품번·상품명·사진과 함께 인쇄용 표로. 로케이션·실사수량은 빈칸(현장 기입)
+//  - mode 'stock': store_stock 전산수량 채움 / 'blank': 당월 취급 품번 기준 목록, 전산수량도 빈칸(실사로 확정)
+function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }) {
+  const blank = mode !== 'stock';
+  const list = items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko') || (a.code || '').localeCompare(b.code || ''));
+  const totQty = blank ? null : list.reduce((s, x) => s + (x.qty || 0), 0);
   const asofTxt = asof ? esc(md(asof)) : '—';
   const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
-  const body = items.length ? items.map((x, i) => `<tr>
+  const body = list.length ? list.map((x, i) => `<tr>
 <td class="n">${i + 1}</td>
 <td class="ph">${x.no ? `<img src="/photos/${esc(x.no)}.jpg" alt="" loading="lazy">` : '<span class="noimg"></span>'}</td>
 <td class="code">${esc(x.code)}</td>
 <td class="nm">${esc(x.name)}</td>
 <td class="u">EA</td>
 <td class="loc"></td>
-<td class="sys n">${x.stock.toLocaleString('ko-KR')}</td>
+<td class="sys n">${blank ? '' : (x.qty || 0).toLocaleString('ko-KR')}</td>
 <td class="cnt"></td>
 <td class="df"></td>
-</tr>`).join('') : '<tr><td colspan="9" class="empty">전산 재고 자료가 없습니다. (본사에서 매장 재고 파일이 올라오면 표시됩니다)</td></tr>';
+</tr>`).join('') : `<tr><td colspan="9" class="empty">표시할 품목이 없습니다. (이 매장의 당월 취급 품번·진열 자료가 아직 없어요)</td></tr>`;
   const css = `*{box-sizing:border-box}
 body{margin:0;background:#eef1f4;color:#1b1e1c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.4}
 .sheet{max-width:1040px;margin:0 auto;padding:18px 16px 60px}
@@ -758,9 +755,11 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 <div class="sheet">
 <div class="bar"><a class="back" href="${esc(base)}">← 매장 리포트로</a>
 <h1>${esc(store)} · 재고실사 시트</h1>
-<div class="meta">회계 재고실사용 · 전산 재고 기준일 ${asofTxt} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
-<div class="sum"><span class="chip">품목 수 <b>${items.length.toLocaleString('ko-KR')}</b></span><span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span><button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button></div>
-<p class="hint">전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.</p>
+<div class="meta">회계 재고실사용 · ${blank ? '당월 취급 품번 기준 목록(전산 재고 미연동)' : `전산 재고 기준일 ${asofTxt}`} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
+<div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span>${blank ? '' : `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>`}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button></div>
+<p class="hint">${blank
+  ? '이 매장의 <b>당월 취급 품번·진열 상품</b>을 상품명 순으로 모은 목록입니다. 매장별 전산 재고가 아직 시스템에 없어 <b>전산수량·실사수량·차이</b>는 모두 빈칸이니, 현장에서 실물을 세어 손으로 적으세요. (전산 재고 파일이 올라오면 전산수량이 자동으로 채워집니다.)'
+  : '전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.'}</p>
 <div class="wrap"><table>
 <thead><tr><th class="n">No</th><th>사진</th><th>품번</th><th>상품명</th><th>단위</th><th>로케이션</th><th class="qty">전산수량</th><th class="qty">실사수량</th><th class="qty">차이</th></tr></thead>
 <tbody>${body}</tbody>
