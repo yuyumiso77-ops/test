@@ -1214,18 +1214,22 @@ http.createServer((req, res) => {
       // 색상·사이즈·상품명: rt_moves.csv에 color/size/name/item_no가 있어 품번 보강에 사용
       const em = new Map(); SR.table(loadCsv, 'rt_moves.csv').forEach((r) => { if (r.product_code && !em.has(r.product_code)) em.set(r.product_code, { color: r.color || '', size: r.size || '', name: r.name || '' }); });
       const enrich = (code, nm) => { const m = info.get(code) || {}, e = em.get(code) || {}; return { color: e.color || '', size: e.size || '', name: nm || e.name || m.n || code, no: m.no || '' }; };
-      let items, mode, asof = '';
-      if (ss.rows.length) { // 매장별 전산 재고 있음 → 전산수량 채움
-        mode = 'stock'; asof = ss.asof;
-        items = ss.rows.map((r) => { const g = enrich(r.product_code, r.name); return { code: r.product_code, color: g.color, size: g.size, name: g.name, qty: +r.stock || 0, no: g.no }; }).filter((x) => x.code && x.qty > 0);
-      } else { // 폴백: 당월 취급 품번(product_store) ∪ 진열현황 → 전산수량 빈칸
-        mode = 'blank'; const seen = new Map();
-        SR.table(loadCsv, 'product_store.csv').forEach((r) => { if (r.store_code !== sm[1] || !r.product_code || seen.has(r.product_code)) return; const g = enrich(r.product_code, r.product_name); seen.set(r.product_code, { code: r.product_code, color: g.color, size: g.size, name: g.name, qty: null, no: g.no }); });
-        SR.loadDisplay(dataDir, sm[1]).codes.forEach((c) => { if (seen.has(c)) return; const g = enrich(c, ''); seen.set(c, { code: c, color: g.color, size: g.size, name: g.name, qty: null, no: g.no }); });
-        items = [...seen.values()];
-      }
+      // 수량 소스: store_stock(매장 전산재고) → product_store(당월 취급수량). 상품명도 product_store에서.
+      const stockQ = new Map(); ss.rows.forEach((r) => { if (r.product_code) stockQ.set(r.product_code, +r.stock || 0); });
+      const psQ = new Map(), psName = new Map();
+      SR.table(loadCsv, 'product_store.csv').forEach((r) => { if (r.store_code === sm[1] && r.product_code) { psQ.set(r.product_code, +r.qty || 0); if (r.product_name) psName.set(r.product_code, r.product_name); } });
+      const qtyOf = (c) => stockQ.has(c) ? stockQ.get(c) : (psQ.has(c) ? psQ.get(c) : null);
+      // 목록: 진열현황에서 '뽑은 상품'이 있으면 그것만, 없으면 당월 취급 품번
+      const picked = SR.loadDisplay(dataDir, sm[1]).codes;
+      let codes, listNote;
+      if (picked.length) { codes = picked; listNote = `진열현황에서 뽑은 상품 ${picked.length}개`; }
+      else { codes = [...psQ.keys()]; listNote = '당월 취급 품목'; }
+      const seen = new Set();
+      const items = codes.filter((c) => c && !seen.has(c) && seen.add(c)).map((c) => { const g = enrich(c, psName.get(c)); return { code: c, color: g.color, size: g.size, name: g.name, qty: qtyOf(c), no: g.no }; });
+      const asof = ss.rows.length ? ss.asof : '';
+      const qtyNote = ss.rows.length ? '매장 전산재고 기준' : (psQ.size ? '당월 취급수량 기준(참고값)' : '');
       recordVisit(sm[1]);
-      return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], items, mode, asof }), { ...h, 'Cache-Control': 'no-store' });
+      return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], items, asof, qtyNote, listNote }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3] === '/display') {
       const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];

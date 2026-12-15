@@ -696,10 +696,10 @@ ${voiceSec(fb)}
 
 // 재고실사 시트: 매장 SKU를 품번·상품명·사진과 함께 인쇄용 표로. 로케이션·실사수량은 빈칸(현장 기입)
 //  - mode 'stock': store_stock 전산수량 채움 / 'blank': 당월 취급 품번 기준 목록, 전산수량도 빈칸(실사로 확정)
-function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }) {
-  const blank = mode !== 'stock';
+function countSheet(base, { store, code, items = [], asof = '', qtyNote = '', listNote = '' }) {
   const list = items.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko') || (a.code || '').localeCompare(b.code || ''));
-  const totQty = blank ? null : list.reduce((s, x) => s + (x.qty || 0), 0);
+  const hasQty = list.some((x) => x.qty != null);
+  const totQty = list.reduce((s, x) => s + (x.qty || 0), 0);
   const asofTxt = asof ? esc(md(asof)) : '—';
   const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
   const ref = (x) => esc(x.code) + (x.color ? ` <span class="cs">| ${esc(x.color)}</span>` : '') + (x.size ? ` <span class="cs">| ${esc(x.size)}</span>` : '');
@@ -711,7 +711,7 @@ function countSheet(base, { store, code, items = [], mode = 'blank', asof = '' }
 <td class="nm">${esc(x.name)}</td>
 <td class="u">EA</td>
 <td class="loc"></td>
-<td class="sys n">${blank ? '' : (x.qty || 0).toLocaleString('ko-KR')}</td>
+<td class="sys n">${x.qty == null ? '' : x.qty.toLocaleString('ko-KR')}</td>
 <td class="cnt"></td>
 <td class="df"></td>
 <td class="ev"></td>
@@ -771,11 +771,9 @@ td.empty{text-align:center;color:#5c6572;padding:22px}
 <div class="sheet">
 <div class="bar"><a class="back" href="${esc(base)}">← 매장 리포트로</a>
 <h1>${esc(store)} · 재고실사 시트</h1>
-<div class="meta">회계 재고실사용 · ${blank ? '당월 취급 품번 기준 목록(전산 재고 미연동)' : `전산 재고 기준일 ${asofTxt}`} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
-<div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span><span class="chip chip-found">찾음 <b id="foundN">0</b> / ${list.length.toLocaleString('ko-KR')}</span>${blank ? '' : `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>`}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button><button class="pbtn ghost" id="resetChk" type="button">체크 초기화</button></div>
-<p class="hint">${blank
-  ? '이 매장의 <b>당월 취급 품번·진열 상품</b>을 상품명 순으로 모은 목록입니다. 매장별 전산 재고가 아직 시스템에 없어 <b>전산수량·실사수량·차이</b>는 모두 빈칸이니, 현장에서 실물을 세어 손으로 적으세요. (전산 재고 파일이 올라오면 전산수량이 자동으로 채워집니다.)'
-  : '전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.'}</p>
+<div class="meta">회계 재고실사용 · ${esc(listNote || '매장 취급 품목')}${asof ? ` · 전산 기준일 ${asofTxt}` : ''} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
+<div class="sum"><span class="chip">품목 수 <b>${list.length.toLocaleString('ko-KR')}</b></span><span class="chip chip-found">찾음 <b id="foundN">0</b> / ${list.length.toLocaleString('ko-KR')}</span>${hasQty ? `<span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span>` : ''}<button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button><button class="pbtn ghost" id="resetChk" type="button">체크 초기화</button></div>
+<p class="hint">${esc(listNote || '매장 취급 품목')}을 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이·차이 평가</b> 칸은 현장에서 실물을 세어 손으로 적으세요.${qtyNote ? ` 전산수량은 ${esc(qtyNote)}입니다.` : ' 전산수량은 비어 있습니다.'} 확정은 실사 결과 기준입니다.</p>
 <div class="wrap"><table>
 <thead>
 <tr class="grp"><th colspan="8" class="gco">회사 작성 (Company)</th><th colspan="3" class="gpwc">회계법인 실사 (PwC test counts)</th></tr>
