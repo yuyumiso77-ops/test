@@ -82,6 +82,25 @@ function loadMaster() {
   return mstCache;
 }
 
+// 매장별 재고실사용: store_stock.csv를 매장코드별로 묶어 캐시(mtime). 로케이션·실사수량은 시트에서 빈칸으로 둠
+let stockCache = { mtime: -1, byStore: null, asof: '' };
+function loadStoreStock(code) {
+  const p = currentFile('store_stock.csv');
+  if (!p) return { rows: [], asof: '' };
+  let st; try { st = fs.statSync(p); } catch { return { rows: [], asof: '' }; }
+  if (st.mtimeMs !== stockCache.mtime || !stockCache.byStore) {
+    const byStore = new Map();
+    try {
+      const t = parseCsv(fs.readFileSync(p, 'utf8')), ix = (h) => t.head.indexOf(h);
+      const sc = ix('store_code'), pc = ix('product_code'), nm = ix('name'), sk = ix('stock');
+      for (const r of t.rows) { const c = r[sc]; if (!c) continue; let a = byStore.get(c); if (!a) byStore.set(c, (a = [])); a.push({ product_code: r[pc], name: r[nm], stock: r[sk] }); }
+    } catch (e) { console.error('매장 재고 읽기 실패:', e.message); }
+    stockCache = { mtime: st.mtimeMs, byStore, asof: new Date(st.mtimeMs).toISOString().slice(0, 10) };
+  }
+  return { rows: stockCache.byStore.get(code) || [], asof: stockCache.asof };
+}
+const hasStoreStock = (code) => loadStoreStock(code).rows.length > 0;
+
 const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
 const password = process.env.DASHBOARD_PASSWORD || '2428'; // 비상용(계정 미설정 시 admin 비번)
@@ -1175,7 +1194,7 @@ http.createServer((req, res) => {
     });
   }
   // 매장 공유 링크: /s/<매장코드>/<서명> — 비밀번호 없이 그 매장 자료만
-  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback|\/stock|\/display)?$/);
+  const sm = pathname.match(/^\/s\/([A-Za-z0-9]{3,20})\/([A-Za-z0-9_-]{10,40})(\/feedback|\/stock|\/display|\/count)?$/);
   if (sm) {
     const h = { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' };
     if (!SR.verify(SR.getSecret(dataDir), sm[1], sm[2])) return send(res, 404, '<!doctype html><meta charset="utf-8"><p style="font-family:sans-serif;padding:24px">링크가 맞지 않거나 만료되었습니다. 담당자에게 새 링크를 받아 주세요.</p>', h);
@@ -1186,6 +1205,13 @@ http.createServer((req, res) => {
       const st = WH.search(wh.rows, { q, l1, limit: 80, master: mst.idx });
       if (query.get('j')) return json(res, 200, { html: SR.stockResults(st), asof: wh.asof });
       return send(res, 200, SR.stockPage(base, { st, q, l1, asof: wh.asof, hasData: wh.rows.length > 0 }), { ...h, 'Cache-Control': 'no-store' });
+    }
+    if (sm[3] === '/count') {
+      const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+      const ss = loadStoreStock(sm[1]);
+      const prods = SR.productMap(loadCsv, listPhotos());
+      recordVisit(sm[1]);
+      return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], rows: ss.rows, prods, asof: ss.asof }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3] === '/display') {
       const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
@@ -1225,7 +1251,7 @@ http.createServer((req, res) => {
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
       const disp = SR.loadDisplay(dataDir, sm[1]);
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length };
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: hasStoreStock(sm[1]) ? base + '/count' : '' };
       recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }

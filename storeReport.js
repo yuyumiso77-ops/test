@@ -374,6 +374,7 @@ details.promo-sec>summary.promo-sum:hover{color:var(--accent)}
 .vr{margin-top:8px;padding:9px 12px;background:var(--accent-soft);border-radius:9px;font-size:14px}.vs{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--line-soft);color:var(--muted)}.vs.done{color:var(--up);background:var(--up-soft)}.vs.new{color:var(--accent);background:var(--accent-soft)}.vs.seen{color:var(--muted);background:var(--line-soft)}
 .rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}
 .stock-btn{display:flex;flex-direction:column;gap:3px;margin:0 0 20px;padding:14px 16px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:15px;text-decoration:none;box-shadow:var(--shadow);word-break:keep-all}.stock-btn span{font-weight:500;font-size:12px;color:var(--muted);line-height:1.45}.stock-row .stock-btn{font-size:13.5px;letter-spacing:-.02em;padding:13px 13px}.stock-row .stock-btn span{font-size:11.5px;letter-spacing:0}.stock-btn:active{transform:scale(.995)}
+.count-btn{background:var(--accent);color:#fff;border-color:var(--accent)}.count-btn span:not(.count-chip):not(.count-head){color:rgba(255,255,255,.85)}.count-btn .count-head{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:#fff}.count-chip{flex:none;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:1px 8px}
 .stock-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0 0 20px}
 .stock-row .stock-btn{margin:0;height:100%}
 .whtag{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;white-space:nowrap;line-height:1.6}.whtag.on{background:var(--up-soft);color:var(--up)}.whtag.inc{background:var(--accent-soft);color:var(--accent)}
@@ -666,6 +667,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
 <p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
+${fb.countUrl ? `<a class="stock-btn count-btn" href="${esc(fb.countUrl)}"><span class="count-head">🧾 재고실사 시트 <span class="count-chip">회계용</span></span><span>품번·사진·전산수량 표를 바로 출력 — 로케이션·실사수량은 현장에서 기입 · 인쇄/PDF 저장</span></a>` : ''}
 ${targetSec(r)}
 ${benchSec(r)}
 ${(fb.displayUrl || fb.stockUrl) ? `<div class="stock-row">${fb.displayUrl ? `<a class="stock-btn" href="${esc(fb.displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}</div>` : ''}
@@ -690,6 +692,81 @@ ${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" sty
 ${voiceSec(fb)}
 <p class="muted">순매출 = 판매금액 − 반품금액 (ERP 판매정보현황 기준). 이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
 </main></body></html>`;
+}
+
+// 재고실사 시트: 매장별 전산 재고(SKU)를 품번·상품명·사진과 함께 인쇄용 표로. 로케이션·실사수량은 빈칸(현장 기입)
+function countSheet(base, { store, code, rows, prods, asof }) {
+  const pmap = new Map();
+  (prods || []).forEach((p) => { const no = (p.v || []).find((x) => x.h) || (p.v || [])[0]; pmap.set(p.c, { n: p.n, no: no ? no.no : '' }); });
+  const items = (rows || [])
+    .map((r) => { const m = pmap.get(r.product_code) || {}; return { code: r.product_code, name: m.n || r.name || r.product_code, stock: +r.stock || 0, no: m.no || '' }; })
+    .filter((x) => x.code && x.stock > 0)
+    .sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ko') || (a.code || '').localeCompare(b.code || ''));
+  const totQty = items.reduce((s, x) => s + x.stock, 0);
+  const asofTxt = asof ? esc(md(asof)) : '—';
+  const today = new Date().toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric' });
+  const body = items.length ? items.map((x, i) => `<tr>
+<td class="n">${i + 1}</td>
+<td class="ph">${x.no ? `<img src="/photos/${esc(x.no)}.jpg" alt="" loading="lazy">` : '<span class="noimg"></span>'}</td>
+<td class="code">${esc(x.code)}</td>
+<td class="nm">${esc(x.name)}</td>
+<td class="u">EA</td>
+<td class="loc"></td>
+<td class="sys n">${x.stock.toLocaleString('ko-KR')}</td>
+<td class="cnt"></td>
+<td class="df"></td>
+</tr>`).join('') : '<tr><td colspan="9" class="empty">전산 재고 자료가 없습니다. (본사에서 매장 재고 파일이 올라오면 표시됩니다)</td></tr>';
+  const css = `*{box-sizing:border-box}
+body{margin:0;background:#eef1f4;color:#1b1e1c;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;line-height:1.4}
+.sheet{max-width:1040px;margin:0 auto;padding:18px 16px 60px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 12px}
+.back{color:#2f7d4f;text-decoration:none;font-size:13px;font-weight:600}
+h1{font-size:20px;margin:4px 0 2px;width:100%}
+.meta{color:#5c6572;font-size:12.5px;width:100%}
+.sum{display:flex;flex-wrap:wrap;gap:8px 10px;margin:12px 0 14px}
+.chip{background:#fff;border:1px solid #d9dee4;border-radius:999px;padding:5px 12px;font-size:12.5px}
+.chip b{font-variant-numeric:tabular-nums}
+.pbtn{font:inherit;font-size:13px;font-weight:600;padding:8px 15px;border:1px solid #2f7d4f;background:#2f7d4f;color:#fff;border-radius:9px;cursor:pointer}
+.hint{font-size:12px;color:#5c6572;margin:0 0 12px;word-break:keep-all}
+.wrap{overflow-x:auto;background:#fff;border:1px solid #d9dee4;border-radius:12px}
+table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:820px}
+thead th{background:#3f7d3f;color:#fff;font-weight:600;padding:9px 8px;text-align:left;white-space:nowrap;border-right:1px solid #4e8c4e;position:sticky;top:0}
+thead th.qty{background:#c87f2a;border-right-color:#d59247}
+thead th.n,thead th.qty{text-align:center}
+tbody td{padding:7px 8px;border-bottom:1px solid #e6e9ed;border-right:1px solid #eef1f4;vertical-align:middle}
+tbody tr:nth-child(even){background:#f6f8f6}
+td.n{text-align:center;color:#5c6572;font-variant-numeric:tabular-nums;width:38px}
+td.ph{width:52px}td.ph img{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid #e6e9ed;border-radius:6px;display:block}
+td.ph .noimg{display:block;width:40px;height:40px;border:1px dashed #d9dee4;border-radius:6px}
+td.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:nowrap;font-weight:600}
+td.nm{word-break:keep-all;min-width:160px}
+td.u{text-align:center;color:#5c6572;width:42px}
+td.loc{min-width:96px;background:#fffdf4}
+td.sys{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;width:70px}
+td.cnt{min-width:72px;background:#f3f9f3}
+td.df{min-width:64px;background:#fff8f3}
+td.empty{text-align:center;color:#5c6572;padding:22px}
+.foot{margin-top:14px;color:#8a93a0;font-size:11.5px}
+@media print{
+  body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back{display:none}
+  thead th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  tbody tr:nth-child(even),td.loc,td.cnt,td.df{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .wrap{border:0;border-radius:0}table{min-width:0;font-size:11px}
+  thead{display:table-header-group}tr{break-inside:avoid}
+}`;
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(store)} 재고실사 시트</title><style>${css}</style></head><body>
+<div class="sheet">
+<div class="bar"><a class="back" href="${esc(base)}">← 매장 리포트로</a>
+<h1>${esc(store)} · 재고실사 시트</h1>
+<div class="meta">회계 재고실사용 · 전산 재고 기준일 ${asofTxt} · 출력일 ${esc(today)} · 매장코드 ${esc(code)}</div></div>
+<div class="sum"><span class="chip">품목 수 <b>${items.length.toLocaleString('ko-KR')}</b></span><span class="chip">전산 총수량 <b>${totQty.toLocaleString('ko-KR')}</b></span><button class="pbtn" onclick="window.print()">🖨 인쇄 / PDF 저장</button></div>
+<p class="hint">전산 재고가 있는 품목(SKU)만 상품명 순으로 정리했습니다. <b>로케이션·실사수량·차이</b> 칸은 비워 두었으니 현장에서 실물을 세어 손으로 적으세요. 전산수량은 참고값이며, 확정은 실사 결과 기준입니다.</p>
+<div class="wrap"><table>
+<thead><tr><th class="n">No</th><th>사진</th><th>품번</th><th>상품명</th><th>단위</th><th>로케이션</th><th class="qty">전산수량</th><th class="qty">실사수량</th><th class="qty">차이</th></tr></thead>
+<tbody>${body}</tbody>
+</table></div>
+<div class="foot">FJ Sales · 재고실사 시트 · ${esc(store)} · 생성 ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</div>
+</div></body></html>`;
 }
 
 // 물류(본사 창고) 재고 검색
@@ -925,4 +1002,4 @@ document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage };
+module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet };
