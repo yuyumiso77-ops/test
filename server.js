@@ -1219,10 +1219,11 @@ http.createServer((req, res) => {
       const psQ = new Map(), psName = new Map();
       SR.table(loadCsv, 'product_store.csv').forEach((r) => { if (r.store_code === sm[1] && r.product_code) { psQ.set(r.product_code, +r.qty || 0); if (r.product_name) psName.set(r.product_code, r.product_name); } });
       const qtyOf = (c) => stockQ.has(c) ? stockQ.get(c) : (psQ.has(c) ? psQ.get(c) : null);
-      // 목록: 진열현황에서 '뽑은 상품'이 있으면 그것만, 없으면 당월 취급 품번
+      // 목록 우선순위: 진열현황 '뽑은 상품' → 재고파일(시점현황) 전체 → 당월 취급 품번
       const picked = SR.loadDisplay(dataDir, sm[1]).codes;
       let codes, listNote;
       if (picked.length) { codes = picked; listNote = `진열현황에서 뽑은 상품 ${picked.length}개`; }
+      else if (ss.rows.length) { codes = ss.rows.filter((r) => (+r.stock || 0) > 0).map((r) => r.product_code); listNote = '재고파일(시점현황) 전체 품목'; }
       else { codes = [...psQ.keys()]; listNote = '당월 취급 품목'; }
       const seen = new Set();
       const items = codes.filter((c) => c && !seen.has(c) && seen.add(c)).map((c) => { const g = enrich(c, psName.get(c)); return { code: c, color: g.color, size: g.size, name: g.name, qty: qtyOf(c), no: g.no }; });
