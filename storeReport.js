@@ -781,7 +781,15 @@ tbody tr.found{background:#e6f5e6}
 tbody tr.found td.code,tbody tr.found td.nm{text-decoration:none}
 tbody tr.found td.nm{color:#2a6b2a}
 td.n{text-align:center;color:#5c6572;font-variant-numeric:tabular-nums;width:38px}
-td.ph{width:52px}td.ph img{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid #e6e9ed;border-radius:6px;display:block}
+td.ph{width:52px}td.ph img{width:40px;height:40px;object-fit:contain;background:#fff;border:1px solid #e6e9ed;border-radius:6px;display:block;cursor:zoom-in}
+td.ph img:hover{border-color:#2f7d4f}
+.lb{position:fixed;inset:0;background:rgba(10,12,14,.84);display:none;align-items:center;justify-content:center;z-index:60;padding:24px;cursor:zoom-out}
+.lb.open{display:flex}
+.lb figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:12px;max-width:92vw;max-height:92vh}
+.lb img{max-width:92vw;max-height:80vh;object-fit:contain;background:#fff;border-radius:12px;box-shadow:0 12px 48px rgba(0,0,0,.55)}
+.lb .lbcap{color:#fff;font-size:14px;text-align:center;word-break:keep-all;max-width:92vw}
+.lb .lbcap b{font-family:ui-monospace,Menlo,monospace;color:#fff}
+.lb .lbx{position:fixed;top:14px;right:20px;color:#fff;font-size:30px;line-height:1;cursor:pointer;background:none;border:0;padding:4px 10px}
 td.ph .noimg{display:block;width:40px;height:40px;border:1px dashed #d9dee4;border-radius:6px}
 td.code{font-family:ui-monospace,Menlo,monospace;font-size:12px;white-space:nowrap;font-weight:600}
 td.nm{word-break:keep-all;min-width:160px}
@@ -801,7 +809,7 @@ td.ev{min-width:110px;background:#fff8f3}
 td.empty{text-align:center;color:#5c6572;padding:22px}
 .foot{margin-top:14px;color:#8a93a0;font-size:11.5px}
 @media print{
-  body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back,.searchrow,.catrow{display:none}
+  body{background:#fff}.sheet{max-width:none;padding:0}.pbtn,.back,.searchrow,.catrow,.lb{display:none!important}
   .catb{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   thead th{position:static;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   tbody tr:nth-child(even),tbody tr.found,td.loc,td.cnt,td.df,td.ev{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -826,6 +834,7 @@ ${catChips}
 </table></div>
 <div class="foot">FJ Sales · 재고실사 시트 · ${esc(store)} · 생성 ${new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}</div>
 </div>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="상품 사진 확대"><button class="lbx" id="lbx" type="button" aria-label="닫기">✕</button><figure><img alt=""><figcaption class="lbcap"></figcaption></figure></div>
 <script>(function(){
 var CODE=${JSON.stringify(code)},STORE=${JSON.stringify(store)},CATORD=${JSON.stringify(CO)},KEY='fjcount:'+CODE;
 var st={found:[],cells:{}};try{var raw=JSON.parse(localStorage.getItem(KEY)||'null');if(Array.isArray(raw))st.found=raw;else if(raw&&typeof raw==='object'){st.found=raw.found||[];st.cells=raw.cells||{};}}catch(e){}
@@ -850,6 +859,12 @@ function yrRankC(y){var m=String(y||'').match(/(\\d{2})(FW|SS|SP)?/);return m?(+
 function sval(tr,k){switch(k){case 'no':return +tr.querySelector('td.n').textContent||0;case 'code':return tr.getAttribute('data-code')||'';case 'name':return tr.getAttribute('data-name')||'';case 'cat':return CATORD[tr.getAttribute('data-cat')]!=null?CATORD[tr.getAttribute('data-cat')]:9;case 'yr':return yrRankC(tr.getAttribute('data-yr'));case 'sys':{var s=tr.getAttribute('data-sys');return s===''?-1:+s;}case 'pwc':{var p=tr.querySelector('[data-f=pwc]').value;return p===''?-1:+p;}case 'diff':{var s=tr.getAttribute('data-sys'),p=tr.querySelector('[data-f=pwc]').value;return(s!==''&&p!==''&&!isNaN(+s)&&!isNaN(+p))?((+p)-(+s)):-1e9;}case 'found':return tr.querySelector('.fchk').checked?1:0;}return '';}
 function doSort(k){if(sortKey===k)sortDir=sortDir==='asc'?'desc':'asc';else{sortKey=k;sortDir='asc';}var arr=[].slice.call(tbody.querySelectorAll('tr[data-k]'));arr.sort(function(a,b){var va=sval(a,k),vb=sval(b,k),r;if(typeof va==='string')r=va.localeCompare(vb,'ko');else r=va-vb;if(!r)r=(+a.querySelector('td.n').textContent||0)-(+b.querySelector('td.n').textContent||0);return sortDir==='desc'?-r:r;});arr.forEach(function(tr){tbody.appendChild(tr);});[].forEach.call(document.querySelectorAll('th.sortable'),function(th){th.classList.remove('sortasc','sortdesc');if(th.getAttribute('data-sort')===k)th.classList.add(sortDir==='asc'?'sortasc':'sortdesc');});}
 [].forEach.call(document.querySelectorAll('th.sortable'),function(th){th.addEventListener('click',function(){doSort(th.getAttribute('data-sort'));});});
+var lb=document.getElementById('lb'),lbImg=lb?lb.querySelector('img'):null,lbCap=lb?lb.querySelector('.lbcap'):null;
+function closeLb(){if(lb){lb.classList.remove('open');if(lbImg)lbImg.removeAttribute('src');}}
+function openLb(src,cc,nm){if(!lb)return;lbImg.src=src;lbCap.textContent='';var bb=document.createElement('b');bb.textContent=cc||'';lbCap.appendChild(bb);if(nm)lbCap.appendChild(document.createTextNode(' '+nm));lb.classList.add('open');}
+[].forEach.call(document.querySelectorAll('td.ph img'),function(im){im.addEventListener('click',function(){var tr=im.closest('tr');openLb(im.getAttribute('src'),tr?tr.getAttribute('data-code'):'',tr?tr.getAttribute('data-name'):'');});});
+if(lb){lb.addEventListener('click',closeLb);var lbx=document.getElementById('lbx');if(lbx)lbx.addEventListener('click',function(e){e.stopPropagation();closeLb();});}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'||e.keyCode===27)closeLb();});
 function csvCell(s){s=(s==null?'':''+s);return /[",\\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;}
 var csvBtn=document.getElementById('csvBtn');if(csvBtn)csvBtn.addEventListener('click',function(){
 var head=['No','품번','색상','사이즈','상품명','분류','년차','단위','로케이션','전산수량','실사수량','차이','차이평가','찾음'];var lines=[head.map(csvCell).join(',')];
