@@ -716,6 +716,15 @@ summary.rt-type-head:hover { background: var(--color-bg); }
     <div class="fj-chart" id="daily-chart" data-draw="daily" data-source="daily daily_ly"></div>
   </section>
 
+  <section class="fj-section" id="signal-cal">
+    <div class="fj-sec-title">
+      <h2>매출 신호등 (당월)</h2>
+      <div class="fj-legend"><span><i class="fj-sw sig-sw-up"></i>신장</span><span><i class="fj-sw sig-sw-flat"></i>보합(±5%)</span><span><i class="fj-sw sig-sw-dn"></i>역신장</span><span><i class="fj-sw sig-sw-none"></i>무판매·미마감</span></div>
+    </div>
+    <span class="fj-label">당월 일자별 순매출을 전년 같은 요일(364일 전)과 비교해 칠합니다. 셀에 마우스를 올리면 순매출·전년·증감률이 보입니다.</span>
+    <div class="fj-chart" id="signal-cal-grid" data-draw="signal-cal" data-source="daily daily_ly"></div>
+  </section>
+
   <section class="fj-section" id="forecast">
     <div class="fj-sec-title">
       <h2>월 마감 예상</h2>
@@ -3363,6 +3372,87 @@ dash.draw('daily', (el) => {
     return { key: r.date, label: String(+r.date.slice(8, 10)), value: r.net, ref: l ? l.ly_net : null,
       color: FJ.isWeekend(r.date) ? dash.colors[1] : dash.colors[0], tip };
   }), '일별 순매출 막대 차트, 주말은 다른 색, 회색 선은 전년 같은 요일');
+});
+
+// ── 매출 신호등 (당월 캘린더) ── 전년 같은 요일 대비 초록/노랑/빨강
+dash.draw('signal-cal', (el) => {
+  const d = dash.data('daily');
+  if (FJ.notOk(el, d)) return;
+  if (!d.data.some((r) => r.net !== 0)) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
+  const lyd = dash.data('daily_ly');
+  const lyMap = new Map(lyd.status === 'ok' ? lyd.data.map((r) => [r.date, r]) : []);
+  const netMap = new Map(d.data.map((r) => [r.date, r]));
+  const maxDate = d3.max(d.data, (r) => r.date);
+  const lastSales = d.data.filter((r) => r.net !== 0).reduce((a, r) => (r.date > a ? r.date : a), '');
+  const ym = maxDate.slice(0, 7), year = +ym.slice(0, 4), mon = +ym.slice(5, 7);
+  const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+  const firstDow = new Date(Date.UTC(year, mon - 1, 1)).getUTCDay();
+
+  if (!document.getElementById('sigcal-css')) {
+    const st = document.createElement('style'); st.id = 'sigcal-css';
+    st.textContent = `
+.sigcal-wrap{--sig-warn:#c98a00}
+@media (prefers-color-scheme:dark){.sigcal-wrap{--sig-warn:#e0ad4b}}
+.sigcal-sum{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0 0 12px;font-size:13px;color:var(--color-fg-muted)}
+.sigcal-sum b{font-variant-numeric:tabular-nums}
+.sigcal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.sigcal-h{font-size:12px;font-weight:600;color:var(--color-fg-muted);text-align:center;padding:2px 0}
+.sigcal-h.sun{color:var(--color-bad)}.sigcal-h.sat{color:var(--c1)}
+.sigcal-c{min-height:64px;border:1px solid var(--color-border-line);border-radius:8px;padding:6px 7px;display:flex;flex-direction:column;background:var(--color-panel)}
+.sigcal-c.empty{border:none;background:transparent;min-height:0}
+.sigcal-d{font-size:12px;font-weight:600;line-height:1}
+.sigcal-c.sun .sigcal-d{color:var(--color-bad)}.sigcal-c.sat .sigcal-d{color:var(--c1)}
+.sigcal-v{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:auto}
+.sigcal-y{font-size:11px;font-variant-numeric:tabular-nums;margin-top:1px;color:var(--color-fg-muted)}
+.sig-up{background:color-mix(in srgb,var(--color-ok) 15%,var(--color-panel));border-color:color-mix(in srgb,var(--color-ok) 38%,var(--color-border-line))}
+.sig-dn{background:color-mix(in srgb,var(--color-bad) 14%,var(--color-panel));border-color:color-mix(in srgb,var(--color-bad) 38%,var(--color-border-line))}
+.sig-flat{background:color-mix(in srgb,var(--sig-warn) 18%,var(--color-panel));border-color:color-mix(in srgb,var(--sig-warn) 42%,var(--color-border-line))}
+.sig-none{background:var(--color-bg)}.sig-none .sigcal-d{color:var(--color-fg-muted)}
+.sig-nols{background:var(--color-panel)}
+i.fj-sw.sig-sw-up{background:var(--color-ok)}i.fj-sw.sig-sw-dn{background:var(--color-bad)}
+i.fj-sw.sig-sw-flat{background:#c98a00}i.fj-sw.sig-sw-none{background:var(--color-border-line)}
+@media (prefers-color-scheme:dark){i.fj-sw.sig-sw-flat{background:#e0ad4b}}
+@media (max-width:560px){.sigcal{gap:4px}.sigcal-c{min-height:50px;padding:4px}.sigcal-v{font-size:11px}.sigcal-y{display:none}}`;
+    document.head.append(st);
+  }
+
+  el.replaceChildren();
+  const wrap = document.createElement('div'); wrap.className = 'sigcal-wrap';
+  const WD = ['일', '월', '화', '수', '목', '금', '토'];
+  const grid = document.createElement('div'); grid.className = 'sigcal';
+  WD.forEach((w, i) => { const h = document.createElement('div'); h.className = 'sigcal-h' + (i === 0 ? ' sun' : i === 6 ? ' sat' : ''); h.textContent = w; grid.append(h); });
+  for (let i = 0; i < firstDow; i++) { const b = document.createElement('div'); b.className = 'sigcal-c empty'; grid.append(b); }
+  let up = 0, flat = 0, dn = 0;
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${ym}-${String(day).padStart(2, '0')}`;
+    const rec = netMap.get(date), net = rec ? rec.net : 0;
+    const ly = lyMap.get(date), lyNet = ly ? ly.ly_net : null;
+    const dowN = new Date(date + 'T00:00:00Z').getUTCDay();
+    const sold = !!rec && net !== 0 && (!lastSales || date <= lastSales);
+    const c = document.createElement('div'); c.className = 'sigcal-c';
+    let cls = 'none', yoy = null;
+    if (sold) {
+      if (lyNet == null || lyNet === 0) cls = 'nols';
+      else { yoy = net / lyNet - 1; cls = yoy >= 0.05 ? 'up' : (yoy <= -0.05 ? 'dn' : 'flat'); if (cls === 'up') up++; else if (cls === 'dn') dn++; else flat++; }
+    }
+    c.classList.add('sig-' + cls);
+    if (dowN === 0) c.classList.add('sun'); else if (dowN === 6) c.classList.add('sat');
+    const dd = document.createElement('span'); dd.className = 'sigcal-d'; dd.textContent = day; c.append(dd);
+    if (sold) {
+      const v = document.createElement('span'); v.className = 'sigcal-v'; v.textContent = FJ.wonShort(net); c.append(v);
+      if (yoy != null) { const g = document.createElement('span'); g.className = 'sigcal-y' + (cls === 'up' ? ' fj-up' : cls === 'dn' ? ' fj-down' : ''); g.textContent = FJ.signed(yoy); c.append(g); }
+    }
+    const tip = [`${FJ.md(date)} (${FJ.dow(date)})`];
+    if (!sold) tip.push('무판매 · 미마감');
+    else { tip.push('순매출 ' + FJ.won(net)); tip.push(lyNet != null ? `전년 같은 요일 ${FJ.won(lyNet)} · ${FJ.signed(yoy)}` : '전년 비교 자료 없음'); }
+    c.title = tip.join('\n');
+    grid.append(c);
+  }
+  const sum = document.createElement('div'); sum.className = 'sigcal-sum';
+  const mk = (label, n, klass) => { const s = document.createElement('span'); const b = document.createElement('b'); if (klass) b.className = klass; b.textContent = n + '일'; s.append(label + ' ', b); return s; };
+  sum.append(mk('신장', up, 'fj-up'), mk('보합', flat, ''), mk('역신장', dn, 'fj-down'));
+  wrap.append(sum, grid);
+  el.append(wrap);
 });
 
 // ── 월 마감 예상 ──
