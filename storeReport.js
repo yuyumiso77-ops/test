@@ -339,6 +339,16 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .s-flat{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .s-none{background:var(--panel-2)}.s-none .sigc-d{color:var(--muted)}
 @media(max-width:520px){.sigc{gap:3px}.sigc-c{min-height:48px;padding:4px}.sigc-v{font-size:11px}.sigc-y{display:none}}
+.smodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.smodal.show{display:flex}
+.smbox{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:18px;max-width:380px;width:100%;padding:26px 24px;text-align:center;box-shadow:var(--shadow-md)}
+.smodal.warn .smbox{border-top-color:var(--down)}.smodal.praise .smbox{border-top-color:var(--up)}
+.smicon{font-size:40px;line-height:1;margin-bottom:6px}
+.smbox h3{margin:0 0 10px;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.smodal.warn .smbox h3{color:var(--down)}.smodal.praise .smbox h3{color:var(--up)}
+.smbox p{margin:0 0 18px;font-size:14.5px;line-height:1.62;color:var(--fg)}
+.smbox button{appearance:none;border:0;border-radius:11px;padding:12px 22px;width:100%;font:inherit;font-size:15px;font-weight:700;cursor:pointer;color:#fff;background:var(--accent)}
+.smodal.warn .smbox button{background:var(--down)}.smodal.praise .smbox button{background:var(--up)}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px;border-bottom:1px solid var(--line-soft);text-align:left;vertical-align:middle}th{font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.03em;text-transform:uppercase}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 tbody tr{transition:background .12s}tbody tr:hover{background:var(--panel-2)}tbody tr:last-child td{border-bottom:0}
 .wrap{overflow-x:auto;margin:0 -2px}ul{margin:0;padding-left:1.2em}li{margin:2px 0}
@@ -424,6 +434,33 @@ function signalCal(r) {
 <p class="muted" style="margin:0 0 8px">날짜별 순매출을 작년 같은 요일(364일 전)과 비교해 칠합니다. <span class="sigc-sw"><i style="background:var(--up)"></i>신장</span><span class="sigc-sw"><i style="background:var(--warn)"></i>보합(±5%)</span><span class="sigc-sw"><i style="background:var(--down)"></i>역신장</span><span class="sigc-sw"><i style="background:var(--line)"></i>무판매·미마감</span></p>
 <div class="sigc-sum"><span>신장 <b class="up">${up}일</b></span><span>보합 <b>${flat}일</b></span><span>역신장 <b class="down">${dn}일</b></span></div>
 <div class="sigc">${head}${cells}</div></section>`;
+}
+
+function streakInfo(r) {
+  const comp = r.days.filter((x) => x.net !== 0 && x.ly != null && x.ly > 0).sort((a, b) => (a.d < b.d ? -1 : 1));
+  if (comp.length < 3) return null;
+  const dir = (x) => { const y = x.net / x.ly - 1; return y >= 0.05 ? 'up' : (y <= -0.05 ? 'dn' : 'flat'); };
+  const d0 = dir(comp[comp.length - 1]);
+  if (d0 === 'flat') return null;
+  let n = 0;
+  for (let i = comp.length - 1; i >= 0; i--) { if (dir(comp[i]) === d0) n++; else break; }
+  if (n < 3) return null;
+  return { kind: d0 === 'dn' ? 'warn' : 'praise', n, from: comp[comp.length - n].d, to: comp[comp.length - 1].d };
+}
+
+function streakModal(r) {
+  const s = streakInfo(r);
+  if (!s) return '';
+  const warn = s.kind === 'warn';
+  const key = `fjstreak:${r.code}:${r.last}:${s.kind}:${s.n}`;
+  const title = warn ? `최근 영업일 ${s.n}일 연속 역신장` : `최근 영업일 ${s.n}일 연속 신장`;
+  const body = warn
+    ? `${esc(md(s.from))}부터 ${esc(md(s.to))}까지 <b>${s.n}일 연속</b>으로 작년 같은 요일보다 순매출이 낮습니다.<br>재고·진열·고객 응대와 행사 운영을 함께 점검해 주세요.`
+    : `${esc(md(s.from))}부터 ${esc(md(s.to))}까지 <b>${s.n}일 연속</b>으로 작년 같은 요일을 넘었습니다.<br>지금 아주 잘하고 계십니다. 이 좋은 흐름을 계속 이어가 주세요!`;
+  const btn = warn ? '확인했습니다' : '고맙습니다 🙌';
+  const kj = JSON.stringify(key);
+  return `<div class="smodal ${warn ? 'warn' : 'praise'}" id="smodal"><div class="smbox" role="dialog" aria-modal="true" aria-labelledby="smtitle"><div class="smicon">${warn ? '⚠️' : '🎉'}</div><h3 id="smtitle">${title}</h3><p>${body}</p><button type="button" id="smok">${btn}</button></div></div>
+<script>(function(){var K=${kj};try{if(localStorage.getItem(K))return;}catch(e){}var m=document.getElementById('smodal');if(!m)return;function close(){m.classList.remove('show');document.body.style.overflow='';try{localStorage.setItem(K,'1');}catch(e){}}m.classList.add('show');document.body.style.overflow='hidden';document.getElementById('smok').onclick=close;m.addEventListener('click',function(e){if(e.target===m)close();});document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});})();</script>`;
 }
 
 const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v, x.ly || 0)));
@@ -737,7 +774,7 @@ ${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" sty
 <section><h2>일별 실적표</h2><div class="wrap"><table><thead><tr><th>날짜</th><th class="n">순매출</th><th class="n">작년 같은 요일</th><th class="n">전년 대비<span class="cmp">동요일</span></th></tr></thead><tbody>${dtab}</tbody></table></div></section>
 ${voiceSec(fb)}
 <p class="muted">순매출 = 판매금액 − 반품금액 (ERP 판매정보현황 기준). 이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
-</main></body></html>`;
+</main>${streakModal(r)}</body></html>`;
 }
 
 // 판매 자료가 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 쓸 수 있게 간단 페이지 제공
