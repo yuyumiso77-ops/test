@@ -1163,6 +1163,10 @@ showPhotos();
 }
 
 http.createServer((req, res) => {
+  // 보안 헤더(모든 응답): 클릭재킹·MIME 스니핑 방지 + 리퍼러 최소화
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   let pathname, query;
   try {
     const u = new URL(req.url, 'http://localhost');
@@ -1455,6 +1459,8 @@ http.createServer((req, res) => {
   }
   // 올린 자료가 있으면 그것을, 없으면 저장소에 든 기본 자료를 보여 줍니다
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {
+    // 민감 파일 보호: /data/에서는 매출 CSV와 meta.json만 공개 (accounts.json·visits.json 등 차단)
+    if (pathname.endsWith('.json') && pathname !== '/data/meta.json') { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('페이지를 찾을 수 없습니다.'); }
     const up = path.join(dataDir, path.basename(pathname));
     if (fs.existsSync(up)) {
       res.writeHead(200, { 'Content-Type': types[path.extname(up)], 'Cache-Control': 'no-cache' });
