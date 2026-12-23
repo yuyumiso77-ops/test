@@ -1164,7 +1164,7 @@ build();
 </script></main></body></html>`;
 }
 
-function linksPage(rows, base, managers, visits = {}) {
+function linksPage(rows, base, managers, visits = {}, reportUrl = '') {
   const order = ['백화점', '아울렛', '대리점', '기타'];
   const grpOf = (s) => (s.type === '가두점' ? '대리점' : order.includes(s.type) ? s.type : '기타');
   rows.sort((a, b) => order.indexOf(grpOf(a)) - order.indexOf(grpOf(b)) || retailer(a).localeCompare(retailer(b), 'ko') || b.net - a.net);
@@ -1189,6 +1189,7 @@ td.vz{font-size:12.5px;white-space:nowrap}td.vz .novz{color:var(--down)}
 @media(max-width:600px){.links thead{display:none}.links,.links tbody{display:block}.links td{display:block;border:none;padding:0}.links tr{display:flex;flex-wrap:wrap;align-items:baseline;border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;background:var(--panel)}.links td.st{order:1;width:100%;font-weight:600;font-size:16px;margin-bottom:4px}.links td.t{order:2;color:var(--muted);font-size:13px}.links td.mg{order:3;color:var(--muted);font-size:13px}.links td.mg:empty{display:none}.links td.mg::before{content:'·';margin:0 7px;color:var(--line)}.links td.vz{order:4;width:100%;margin:5px 0 0}.links td.vz::before{content:'열람 ';color:var(--muted)}.links td.u{order:5;width:100%;max-width:100%;font-size:12px;margin:8px 0 10px}.links td.c{order:6;width:100%}.links td.c button{width:100%;padding:10px}}
 .bar2{display:flex;gap:10px;flex-wrap:wrap;align-items:center}select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--fg)}.danger{color:var(--down)}</style></head><body><main>
 <div><h1>매장 공유 링크</h1><p class="muted">매장마다 그 매장 실적만 보이는 링크입니다. 비밀번호 없이 열리고, 판매 자료를 올릴 때마다 내용이 바뀝니다. 다른 매장 이름과 담당자 이름은 보이지 않습니다.</p></div>
+${reportUrl ? `<section><h2>매일 아침 리포트 링크</h2><p class="muted" style="margin:0 0 10px">전일 마감 매출 요약이 나오는 링크입니다. <b>회사 전체 매출</b>이 로그인 없이 보이니 매장에는 보내지 마세요.</p><div class="bar2"><button type="button" id="rep" data-r="${esc(reportUrl)}">리포트 링크 복사</button><a href="${esc(reportUrl)}" target="_blank" rel="noopener">미리 보기</a><form method="post" action="/links/rotate-report" onsubmit="return confirm('지금 리포트 링크가 막히고 새 링크가 만들어집니다. 계속할까요?')"><button type="submit" class="danger">새 링크로 바꾸기</button></form></div></section>` : ''}
 <div class="bar2"><label>담당자 <select id="m"><option value="">전체</option>${mgrs.map((m) => `<option>${esc(m)}</option>`).join('')}</select></label>
 <button type="button" id="all">보이는 링크 모두 복사 (매장명 + 링크)</button><a href="/export/feedback.csv">📥 피드백 백업(CSV)</a><a href="/">대시보드로 돌아가기</a></div>
 <p class="vz-sum">📈 매장 열람 현황 · 최근 7일 열람 <b>${seen7}</b> / 전체 ${rows.length}개 매장${never ? ` · 한 번도 안 연 매장 <b style="color:var(--down)">${never}곳</b>` : ''}</p>
@@ -1199,6 +1200,7 @@ td.vz{font-size:12.5px;white-space:nowrap}td.vz .novz{color:var(--down)}
 const sel=document.getElementById('m');sel.onchange=()=>{document.querySelectorAll('tbody tr').forEach(t=>{t.hidden=!!sel.value&&t.dataset.m!==sel.value;});};
 const copy=(t,b)=>navigator.clipboard.writeText(t).then(()=>{const o=b.textContent;b.textContent='복사됨';setTimeout(()=>b.textContent=o,1200);});
 document.querySelectorAll('button[data-u]').forEach(b=>b.onclick=()=>copy(b.dataset.n+' '+b.dataset.u,b));
+const rep=document.getElementById('rep');if(rep)rep.onclick=()=>copy(rep.dataset.r,rep);
 document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('tbody tr:not([hidden]) button[data-u]')].map(b=>b.dataset.n+' '+b.dataset.u).join('\\n'),e.target);
 </script></main></body></html>`;
 }

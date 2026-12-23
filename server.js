@@ -106,7 +106,6 @@ const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
 const password = process.env.DASHBOARD_PASSWORD || '2428'; // 비상용(계정 미설정 시 admin 비번)
 const uploadKey = process.env.UPLOAD_KEY || '';
-const readKey = process.env.READ_KEY || ''; // 매출 요약 읽기 전용 키 (자동 보고용, 24자 이상). 없으면 요약 API는 닫혀 있습니다.
 const volumeDir = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const dataDir = volumeDir || path.join(__dirname, 'uploaded'); // Volume이 없으면 재배포 때 지워지는 임시 폴더
 
@@ -1191,16 +1190,17 @@ http.createServer((req, res) => {
     if (!same(req.headers['x-upload-key'], uploadKey)) return json(res, 401, { ok: false, message: '업로드 키가 맞지 않습니다.' });
     return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master', 'evals', 'stock'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
   }
-  // 매일 자동 보고용 매출 요약: X-Read-Key 헤더로만 열립니다 (읽기 전용)
-  if (pathname === '/api/daily-summary' && req.method === 'GET') {
-    if (readKey.length < 24) return json(res, 503, { ok: false, message: 'READ_KEY가 설정되지 않았거나 24자보다 짧습니다.' });
-    const ip = clientIp(req);
-    if (blocked(ip)) return json(res, 429, { ok: false, message: '잠시 뒤에 다시 시도해 주세요.' });
-    if (!same(req.headers['x-read-key'] || '', readKey)) { recordFailure(ip); return json(res, 401, { ok: false, message: '키가 맞지 않습니다.' }); }
+  // 매일 아침 리포트 링크: /report/<비밀 주소> — 로그인 없이 회사 전체 매출 요약만 (읽기 전용, /links에서 복사·재발급)
+  const rm = pathname.match(/^\/report\/([A-Za-z0-9_-]{43})$/);
+  if (rm && req.method === 'GET') {
+    const h = { 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer' }, ip = clientIp(req);
+    if (blocked(ip)) return send(res, 429, '잠시 뒤에 다시 시도해 주세요.', h);
+    if (!same(rm[1], DS.linkToken(dataDir))) { recordFailure(ip); return send(res, 404, '링크가 맞지 않거나 새로 바뀌었습니다.', h); }
     try {
-      const s = DS.build(loadCsv, loadTargets(), new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
-      return s ? json(res, 200, { ok: true, uploaded_at: (readMeta() || {}).uploaded_at || null, ...s }) : json(res, 404, { ok: false, message: '매출 자료가 없습니다.' });
-    } catch (e) { console.error('매출 요약 실패:', e.message); return json(res, 500, { ok: false, message: '요약을 만들지 못했습니다.' }); }
+      const r = DS.build(loadCsv, loadTargets(), new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
+      if (!r) return send(res, 404, '매출 자료가 없습니다.', h);
+      return query.get('format') === 'json' ? json(res, 200, { ...r, uploaded_at: (readMeta() || {}).uploaded_at || null }) : send(res, 200, DS.toText(r), { ...h, 'Content-Type': 'text/plain; charset=utf-8' });
+    } catch (e) { console.error('매출 리포트 실패:', e.message); return send(res, 500, '리포트를 만들지 못했습니다.', h); }
   }
   // 탭 아이콘은 로그인 전에도 보이게
   if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js|login-bg1\.jpg|login-bg2\.jpg|fj-logo-white\.png|fj-logo-dark\.png)$/.test(pathname)) {
@@ -1378,6 +1378,9 @@ http.createServer((req, res) => {
       return it ? json(res, 200, { ok: true, item: it }) : json(res, 404, { ok: false });
     }).catch(() => json(res, 400, { ok: false }));
   }
+  if (pathname === '/links/rotate-report' && req.method === 'POST') {
+    DS.linkToken(dataDir, true); res.writeHead(303, { Location: '/links' }); return res.end();
+  }
   if (pathname === '/links/rotate' && req.method === 'POST') {
     SR.rotateSecret(dataDir); console.log('매장 공유 링크를 모두 새로 만듦');
     res.writeHead(303, { Location: '/links' }); return res.end();
@@ -1387,7 +1390,7 @@ http.createServer((req, res) => {
     const base = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
     const managers = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
     const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
-    return send(res, 200, SR.linksPage(rows, base, managers, ensureVisits()), { 'X-Robots-Tag': 'noindex, nofollow' });
+    return send(res, 200, SR.linksPage(rows, base, managers, ensureVisits(), `${base}/report/${DS.linkToken(dataDir)}`), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
   // 경쟁 브랜드 자료에서 한 달치 지우기 (테스트 자료 정리용, 로그인 필요)
   if (pathname === '/api/competitors/clear' && req.method === 'POST') {

@@ -1,10 +1,9 @@
 // 당월 매출 현황 요약 (자동 보고용): 숫자와, 표를 보지 않아도 읽히는 한국어 문장을 함께 만듭니다.
 // 신호등은 팀 기준: 전년 같은 요일 대비 0% 이상 초록 / -5~0% 노랑 / -5% 미만 빨강,
-//                  목표 진도(마감 예상 ÷ 월 목표) 100% 이상 초록 / 95~100% 노랑 / 95% 미만 빨강
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const DOW = '일월화수목금토';
 const dow = (d) => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const md = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 const won = (v) => { const a = Math.abs(v); return a >= 1e8 ? (v / 1e8).toFixed(1) + '억원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만원'; };
 const signed = (r) => (r >= 0 ? '+' : '') + (r * 100).toFixed(1) + '%';
@@ -32,25 +31,19 @@ function build(load, targets, today) {
   const past = lyFile.concat(rowsOf(load('hist_store_daily.csv')).filter((r) => !lyDates.has(r.date)));
   const between = (a, b) => past.filter((r) => r.date >= a && r.date <= b);
   const lyDay = between(shift(last, -364), shift(last, -364));
-  const lyDow = between(shift(first, -364), shift(last, -364)), lyCal = between(lyDate(first), lyDate(last));
+  const lyDow = between(shift(first, -364), shift(last, -364));
 
   const day = cur.filter((r) => r.date === last), dayNet = total(day), monthNet = total(cur);
-  const dayYoy = growth(dayNet, total(lyDay)), dowYoy = growth(monthNet, total(lyDow)), calYoy = growth(monthNet, total(lyCal));
+  const dayYoy = growth(dayNet, total(lyDay)), dowYoy = growth(monthNet, total(lyDow));
 
   // 매장별 (당월 누계, 전년 같은 요일)
   const nowBy = groupNet(cur, 'code'), lyBy = groupNet(lyDow, 'code'), name = new Map(cur.map((r) => [r.code, r.store]));
   const stores = [...nowBy].filter(([, n]) => n > 0).map(([code, net]) => { const ly = lyBy.get(code) || 0; return { store: name.get(code), net, ly, diff: net - ly, yoy: growth(net, ly) }; });
   const comparable = stores.filter((s) => s.yoy != null);
-  const red = comparable.filter((s) => s.yoy < -0.05), sameYoy = growth(total(comparable), comparable.reduce((a, s) => a + s.ly, 0));
-  const up = comparable.filter((s) => s.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, 3);
-  const down = comparable.filter((s) => s.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, 3);
+  const red = comparable.filter((s) => s.yoy < -0.05);
 
   const typeNow = groupNet(cur, 'type'), typeLy = groupNet(lyDow, 'type');
-  const channels = [...typeNow].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([t, net]) => ({ name: TYPE_NAME[t] || t, net, share: monthNet ? net / monthNet : null, yoy: growth(net, typeLy.get(t) || 0) }));
-
-  // 객수(영수증)와 객단가: 증감이 어디서 왔는지
-  const receipts = total(cur, 'receipts'), lyReceipts = total(lyDow, 'receipts');
-  const recYoy = growth(receipts, lyReceipts), aovYoy = receipts && lyReceipts ? growth(total(cur, 'sales') / receipts, total(lyDow, 'sales') / lyReceipts) : null;
+  const channels = [...typeNow].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([t, net]) => ({ name: TYPE_NAME[t] || t, net, yoy: growth(net, typeLy.get(t) || 0) }));
 
   // 마감 예상: 남은 날은 이번 달 같은 요일 평균 (대시보드·매장 리포트와 같은 방식)
   const dayBy = groupNet(cur, 'date'), dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
@@ -62,27 +55,42 @@ function build(load, targets, today) {
   const rate = target ? monthNet / target : null, pace = target ? projected / target : null;
 
   const lagDays = Math.round((Date.parse(today) - Date.parse(last)) / 864e5), stale = lagDays > 1;
-  const signal = light(dowYoy, 0, -0.05), paceSignal = target ? light(pace, 1, 0.95) : '목표 없음';
+  const signal = light(dayYoy, 0, -0.05), isOpen = (n) => !/사용중지|폐점/.test(n || '');
 
-  const p = [];
-  if (stale) p.push(`주의: 어제(${md(shift(today, -1))}) 매출이 아직 대시보드에 올라오지 않아, 가장 최근 자료인 ${md(last)}까지로 정리했습니다.`);
-  p.push(`${md(last)}(${dow(last)}) 하루 순매출은 ${won(dayNet)}입니다.` + (dayYoy == null ? '' : ` 작년 같은 요일의 ${won(total(lyDay))}보다 ${versus(dayYoy)}.`));
-  p.push(`이번 달 누계는 ${won(monthNet)}입니다.` + (dowYoy == null ? ' 비교할 작년 자료가 없습니다.' : ` 작년 같은 요일 기준으로 ${versus(dowYoy)}(신호등 ${signal}).`)
-    + (calYoy == null ? '' : ` 같은 날짜 기준으로는 ${signed(calYoy)}`) + (calYoy == null || sameYoy == null ? (calYoy == null ? '' : '입니다.') : `, 작년에도 있던 매장끼리는 ${signed(sameYoy)}입니다.`));
-  if (recYoy != null && aovYoy != null) p.push(`구매 건수(영수증)는 작년보다 ${versus(recYoy).replace('습니다', '고')}, 한 건당 판매금액은 ${Math.abs(aovYoy * 100).toFixed(1)}% ${aovYoy >= 0 ? '높습니다' : '낮습니다'}.`);
-  p.push('유통별 누계는 ' + channels.map((c) => `${c.name} ${won(c.net)}(${c.yoy == null ? '작년 비교 없음' : signed(c.yoy)})`).join(', ') + '입니다.');
-  if (comparable.length) p.push(`작년과 비교할 수 있는 ${comparable.length}개 매장 중 빨간불(-5% 미만)은 ${red.length}곳입니다.`
-    + (up.length ? ` 가장 많이 늘어난 곳은 ${up.map((s) => `${s.store}(+${won(s.diff)})`).join(', ')}입니다.` : '') + (down.length ? ` 가장 많이 줄어든 곳은 ${down.map((s) => `${s.store}(${won(s.diff)})`).join(', ')}입니다.` : ''));
-  p.push(`지금 추세라면 이달 마감은 약 ${won(projected)}으로 예상됩니다.` + (target ? ` 월 목표 ${won(target)} 중 ${(rate * 100).toFixed(1)}%를 채웠고, 마감 예상은 목표의 ${(pace * 100).toFixed(1)}%입니다(신호등 ${paceSignal}).` : ''));
+  // 어제 하루: 유통별·매장별 (이번 달에 판 적 있는 매장은 어제 0원이어도 포함)
+  const dayType = groupNet(day, 'type'), lyDayType = groupNet(lyDay, 'type'), dayStore = groupNet(day, 'code'), lyDayStore = groupNet(lyDay, 'code');
+  const dayChannels = [...dayType].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([t, net]) => ({ name: TYPE_NAME[t] || t, net, yoy: growth(net, lyDayType.get(t) || 0) }));
+  const dayStores = [...nowBy.keys()].filter((c) => isOpen(name.get(c)) && lyDayStore.get(c) > 0).map((c) => { const net = dayStore.get(c) || 0; return { store: name.get(c), net, diff: net - lyDayStore.get(c) }; });
+  const dayUp = dayStores.filter((x) => x.diff > 0).sort((a, b) => b.diff - a.diff).slice(0, 3), dayDown = dayStores.filter((x) => x.diff < 0).sort((a, b) => a.diff - b.diff).slice(0, 3);
+  const dayRec = total(day, 'receipts'), lyDayRec = total(lyDay, 'receipts'), dRec = growth(dayRec, lyDayRec), dAov = dayRec && lyDayRec ? growth(total(day, 'sales') / dayRec, total(lyDay, 'sales') / lyDayRec) : null;
+  const list = (xs) => xs.map((x) => `${x.store} ${won(x.net)}(작년보다 ${x.diff > 0 ? '+' : '-'}${won(Math.abs(x.diff))})`).join(', ');
+  const chan = (xs) => xs.filter((c) => c.name !== '기타').map((c) => `${c.name} ${won(c.net)}${c.yoy == null ? '' : `(${signed(c.yoy)})`}`).join(', ');
+  const watch = red.filter((x) => isOpen(x.store)).sort((a, b) => a.diff - b.diff);
 
-  const headline = `${md(last)}까지 누계 ${won(monthNet)}` + (dowYoy == null ? '' : `, 작년 같은 요일 대비 ${signed(dowYoy)}(${signal})`) + (comparable.length ? `, 빨간불 매장 ${red.length}곳` : '');
-  return {
-    date: last, weekday: dow(last), today, stale, lag_days: lagDays, headline, narrative: p,
-    day_net: dayNet, day_yoy: dayYoy, month_net: monthNet, month_yoy: dowYoy, month_yoy_same_date: calYoy, same_store_yoy: sameYoy,
-    receipts_yoy: recYoy, aov_yoy: aovYoy, projected: Math.round(projected), target, target_rate: rate, target_pace: pace,
-    signal, target_signal: paceSignal, stores: stores.length, compared: comparable.length, red_count: red.length,
-    channels, red_stores: red.sort((a, b) => a.diff - b.diff).map(({ store, net, yoy, diff }) => ({ store, net, yoy, diff })),
-  };
+  const label = stale ? `${md(last)}` : '어제';
+  const s1 = [`${md(last)}(${dow(last)}) 순매출은 ${won(dayNet)}입니다.` + (dayYoy == null ? ' 비교할 작년 자료가 없습니다.' : ` 작년 같은 요일(${won(total(lyDay))})보다 ${versus(dayYoy)}.`)];
+  if (dRec != null && dAov != null) s1.push(`구매 건수는 ${dayRec.toLocaleString('ko-KR')}건으로 작년보다 ${versus(dRec).replace('습니다', '고')}, 한 건당 판매금액은 ${Math.abs(dAov * 100).toFixed(1)}% ${dAov >= 0 ? '높습니다' : '낮습니다'}.`);
+  s1.push(`유통별로는 ${chan(dayChannels)}입니다.`);
+  if (dayUp.length) s1.push(`작년보다 많이 판 매장: ${list(dayUp)}`);
+  if (dayDown.length) s1.push(`작년보다 적게 판 매장: ${list(dayDown)}`);
+  const s2 = [`1일부터 ${+last.slice(8)}일까지 누계는 ${won(monthNet)}입니다.` + (dowYoy == null ? '' : ` 작년 같은 요일 기준으로 ${versus(dowYoy)}.`),
+    `유통별 누계는 ${chan(channels)}입니다.`,
+    `지금 추세라면 ${+ym.slice(5)}월은 약 ${won(projected)}으로 마감할 것으로 보입니다.` + (target ? ` 목표 ${won(target)}의 ${(pace * 100).toFixed(1)}% 수준입니다(현재 달성률 ${(rate * 100).toFixed(1)}%).` : '')];
+  const s3 = watch.length ? [`이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 ${watch.length}곳입니다. 줄어든 금액이 큰 순서입니다.`, ...watch.slice(0, 5).map((x) => `${x.store}: 누계 ${won(x.net)}, 작년보다 ${won(Math.abs(x.diff))} 적음(${signed(x.yoy)})`)] : ['이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 없습니다.'];
+
+  const headline = `${label} ${won(dayNet)}` + (dayYoy == null ? '' : `, 작년 같은 요일보다 ${signed(dayYoy)}`) + `. 이번 달 누계 ${won(monthNet)}` + (dowYoy == null ? '' : `(${signed(dowYoy)})`);
+  const notice = stale ? `어제(${md(shift(today, -1))}) 매출이 아직 올라오지 않아 ${md(last)} 마감 기준으로 정리했습니다.` : '';
+  const sections = [{ title: `${label} 마감 매출`, lines: s1 }, { title: '이번 달 흐름', lines: s2 }, { title: '챙겨볼 매장', lines: s3 }];
+  return { date: last, weekday: dow(last), stale, headline, notice, signal, sections, day_net: dayNet, day_yoy: dayYoy, month_net: monthNet, month_yoy: dowYoy };
 }
+const toText = (r) => [`${r.date} (${r.weekday}) 매출 리포트`, r.headline, r.notice, ...r.sections.map((s) => `\n[${s.title}]\n` + s.lines.map((l) => '- ' + l).join('\n'))].filter(Boolean).join('\n') + '\n';
 
-module.exports = { build };
+// 리포트 링크의 비밀 주소 (저장 공간에만 보관, renew=true면 새로 만들어 옛 링크를 막음)
+function linkToken(dataDir, renew) {
+  const f = path.join(dataDir, '.report_link_token');
+  if (!renew) { try { const t = fs.readFileSync(f, 'utf8').trim(); if (t.length === 43) return t; } catch {} }
+  const t = crypto.randomBytes(32).toString('base64url');
+  fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(f, t, { mode: 0o600 });
+  return t;
+}
+module.exports = { build, toText, linkToken };
