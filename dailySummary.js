@@ -38,7 +38,7 @@ function build(load, targets, today) {
 
   // 매장별 (당월 누계, 전년 같은 요일)
   const nowBy = groupNet(cur, 'code'), lyBy = groupNet(lyDow, 'code'), name = new Map(cur.map((r) => [r.code, r.store]));
-  const stores = [...nowBy].filter(([, n]) => n > 0).map(([code, net]) => { const ly = lyBy.get(code) || 0; return { store: name.get(code), net, ly, diff: net - ly, yoy: growth(net, ly) }; });
+  const stores = [...nowBy].filter(([, n]) => n > 0).map(([code, net]) => { const ly = lyBy.get(code) || 0; return { code, store: name.get(code), net, ly, diff: net - ly, yoy: growth(net, ly) }; });
   const comparable = stores.filter((s) => s.yoy != null);
   const red = comparable.filter((s) => s.yoy < -0.05);
 
@@ -67,8 +67,18 @@ function build(load, targets, today) {
   const chan = (xs) => xs.filter((c) => c.name !== '기타').map((c) => `${c.name} ${won(c.net)}${c.yoy == null ? '' : `(${signed(c.yoy)})`}`).join(', ');
   const watch = red.filter((x) => isOpen(x.store)).sort((a, b) => a.diff - b.diff);
 
+  // 작년의 대량 판매(한 매장 하루 1천만원 이상, 건당 300만원 이상)는 비교를 왜곡하므로 따로 알림
+  const isBulk = (r) => r.net >= 1e7 && r.receipts > 0 && r.net / r.receipts >= 3e6;
+  const dayBulk = lyDay.filter(isBulk), bulkBy = new Map();
+  for (const r of lyDow.filter(isBulk)) if (!bulkBy.has(r.code) || bulkBy.get(r.code).net < r.net) bulkBy.set(r.code, r);
+  const bulkNote = (code) => { const b = bulkBy.get(code); return b ? `. 작년 ${md(b.date)} ${won(b.net)} 대량 판매가 있던 매장입니다` : ''; };
+
   const label = stale ? `${md(last)}` : '어제';
   const s1 = [`${md(last)}(${dow(last)}) 순매출은 ${won(dayNet)}입니다.` + (dayYoy == null ? ' 비교할 작년 자료가 없습니다.' : ` 작년 같은 요일(${won(total(lyDay))})보다 ${versus(dayYoy)}.`)];
+  if (dayBulk.length) {
+    const b = dayBulk.reduce((a, r) => a + r.net, 0), adj = growth(dayNet, total(lyDay) - b);
+    s1.push(`작년 이날에는 ${dayBulk.map((r) => `${r.store.replace(/^\(사용중지\)\s*/, '')} ${won(r.net)}(${r.receipts}건)`).join(', ')} 대량 판매가 있었습니다.` + (adj == null ? '' : ` 이를 빼고 비교하면 ${signed(adj)}입니다.`));
+  }
   if (dRec != null && dAov != null) s1.push(`구매 건수는 ${dayRec.toLocaleString('ko-KR')}건으로 작년보다 ${versus(dRec).replace('습니다', '고')}, 한 건당 판매금액은 ${Math.abs(dAov * 100).toFixed(1)}% ${dAov >= 0 ? '높습니다' : '낮습니다'}.`);
   s1.push(`유통별로는 ${chan(dayChannels)}입니다.`);
   if (dayUp.length) s1.push(`작년보다 많이 판 매장: ${list(dayUp)}`);
@@ -76,7 +86,7 @@ function build(load, targets, today) {
   const s2 = [`1일부터 ${+last.slice(8)}일까지 누계는 ${won(monthNet)}입니다.` + (dowYoy == null ? '' : ` 작년 같은 요일 기준으로 ${versus(dowYoy)}.`),
     `유통별 누계는 ${chan(channels)}입니다.`,
     (+last.slice(8) >= dim ? `${+ym.slice(5)}월은 ${won(monthNet)}으로 마감했습니다.` : `지금 추세라면 ${+ym.slice(5)}월은 약 ${won(projected)}으로 마감할 것으로 보입니다.`) + (target ? ` 목표 ${won(target)}의 ${(pace * 100).toFixed(1)}% 수준입니다(현재 달성률 ${(rate * 100).toFixed(1)}%).` : '')];
-  const s3 = watch.length ? [`이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 ${watch.length}곳입니다. 줄어든 금액이 큰 순서입니다.`, ...watch.slice(0, 5).map((x) => `${x.store}: 누계 ${won(x.net)}, 작년보다 ${won(Math.abs(x.diff))} 적음(${signed(x.yoy)})`)] : ['이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 없습니다.'];
+  const s3 = watch.length ? [`이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 ${watch.length}곳입니다. 줄어든 금액이 큰 순서입니다.`, ...watch.slice(0, 5).map((x) => `${x.store}: 누계 ${won(x.net)}, 작년보다 ${won(Math.abs(x.diff))} 적음(${signed(x.yoy)})${bulkNote(x.code)}`)] : ['이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 없습니다.'];
 
   const headline = `${label} ${won(dayNet)}` + (dayYoy == null ? '' : `, 작년 같은 요일보다 ${signed(dayYoy)}`) + `. 이번 달 누계 ${won(monthNet)}` + (dowYoy == null ? '' : `(${signed(dowYoy)})`);
   const notice = stale ? `어제(${md(shift(today, -1))}) 매출이 아직 올라오지 않아 ${md(last)} 마감 기준으로 정리했습니다.` : '';
