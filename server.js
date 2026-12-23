@@ -28,6 +28,7 @@ const ExcelJS = require('exceljs');
 const { parseCompetitors, HEAD: COMP_HEAD } = require('./competitors');
 const SR = require('./storeReport');
 const FB = require('./feedback');
+const DS = require('./dailySummary');
 const WH = require('./warehouse');
 const MST = require('./master');
 const EV = require('./evals');
@@ -105,6 +106,7 @@ const root = path.join(__dirname, 'public');
 const port = Number(process.env.PORT) || 3000;
 const password = process.env.DASHBOARD_PASSWORD || '2428'; // 비상용(계정 미설정 시 admin 비번)
 const uploadKey = process.env.UPLOAD_KEY || '';
+const readKey = process.env.READ_KEY || ''; // 매출 요약 읽기 전용 키 (자동 보고용, 24자 이상). 없으면 요약 API는 닫혀 있습니다.
 const volumeDir = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || '';
 const dataDir = volumeDir || path.join(__dirname, 'uploaded'); // Volume이 없으면 재배포 때 지워지는 임시 폴더
 
@@ -1188,6 +1190,17 @@ http.createServer((req, res) => {
   if (pathname === '/api/upload' && req.method === 'POST' && uploadKey && req.headers['x-upload-key']) {
     if (!same(req.headers['x-upload-key'], uploadKey)) return json(res, 401, { ok: false, message: '업로드 키가 맞지 않습니다.' });
     return handleUpload(req, res, 'api', (['managers', 'competitors', 'warehouse', 'master', 'evals', 'stock'].includes(req.headers['x-kind']) ? req.headers['x-kind'] : 'sales'));
+  }
+  // 매일 자동 보고용 매출 요약: X-Read-Key 헤더로만 열립니다 (읽기 전용)
+  if (pathname === '/api/daily-summary' && req.method === 'GET') {
+    if (readKey.length < 24) return json(res, 503, { ok: false, message: 'READ_KEY가 설정되지 않았거나 24자보다 짧습니다.' });
+    const ip = clientIp(req);
+    if (blocked(ip)) return json(res, 429, { ok: false, message: '잠시 뒤에 다시 시도해 주세요.' });
+    if (!same(req.headers['x-read-key'] || '', readKey)) { recordFailure(ip); return json(res, 401, { ok: false, message: '키가 맞지 않습니다.' }); }
+    try {
+      const s = DS.build(loadCsv, loadTargets(), new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10));
+      return s ? json(res, 200, { ok: true, uploaded_at: (readMeta() || {}).uploaded_at || null, ...s }) : json(res, 404, { ok: false, message: '매출 자료가 없습니다.' });
+    } catch (e) { console.error('매출 요약 실패:', e.message); return json(res, 500, { ok: false, message: '요약을 만들지 못했습니다.' }); }
   }
   // 탭 아이콘은 로그인 전에도 보이게
   if (/^\/(favicon\.ico|favicon-32\.png|apple-touch-icon\.png|icon-192\.png|app-192\.png|app-512\.png|app-maskable-512\.png|manifest\.webmanifest|sw\.js|login-bg1\.jpg|login-bg2\.jpg|fj-logo-white\.png|fj-logo-dark\.png)$/.test(pathname)) {
