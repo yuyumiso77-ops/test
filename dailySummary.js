@@ -73,6 +73,21 @@ function build(load, targets, today) {
   for (const r of lyDow.filter(isBulk)) if (!bulkBy.has(r.code) || bulkBy.get(r.code).net < r.net) bulkBy.set(r.code, r);
   const bulkNote = (code) => { const b = bulkBy.get(code); return b ? `. 작년 ${md(b.date)} ${won(b.net)} 대량 판매가 있던 매장입니다` : ''; };
 
+  // 영업담당자별: 지금 영업 중인 담당 매장만, 전년비는 작년에도 있던 매장끼리 (대량 판매를 뺀 값도 함께)
+  const mt = load('managers.csv'), mgrOf = new Map();
+  if (mt && mt.rows.length) { const ci = mt.head.indexOf('store_code'), mi = mt.head.indexOf('manager'); for (const r of mt.rows) if (r[mi] && r[mi].trim()) mgrOf.set(r[ci], r[mi].trim()); }
+  const bulkSum = groupNet(lyDow.filter(isBulk), 'code'), mg = new Map();
+  if (mgrOf.size) for (const [code, net] of nowBy) {
+    if (!isOpen(name.get(code))) continue;
+    const m = mgrOf.get(code) || '담당자 미지정', o = mg.get(m) || { manager: m, stores: 0, day_net: 0, day_cmp: 0, day_ly: 0, month_net: 0, cmp: 0, ly: 0, bulk: 0, red: [] };
+    const ly = lyBy.get(code) || 0, dn = dayStore.get(code) || 0, dl = lyDayStore.get(code) || 0;
+    o.stores++; o.day_net += dn; o.month_net += net;
+    if (ly > 0) { o.cmp += net; o.ly += ly; o.day_cmp += dn; o.day_ly += dl; o.bulk += bulkSum.get(code) || 0; if (net / ly - 1 < -0.05) o.red.push({ store: name.get(code), diff: net - ly, yoy: net / ly - 1, bulk: bulkBy.has(code) }); }
+    mg.set(m, o);
+  }
+  const managers = [...mg.values()].sort((a, b) => b.month_net - a.month_net).map((o) => ({ manager: o.manager, stores: o.stores, day_net: o.day_net, day_yoy: growth(o.day_cmp, o.day_ly), month_net: o.month_net,
+    month_yoy: growth(o.cmp, o.ly), month_yoy_ex_bulk: o.bulk ? growth(o.cmp, o.ly - o.bulk) : null, red_count: o.red.length, red_stores: o.red.sort((a, b) => a.diff - b.diff).slice(0, 3) }));
+
   const label = stale ? `${md(last)}` : '어제';
   const s1 = [`${md(last)}(${dow(last)}) 순매출은 ${won(dayNet)}입니다.` + (dayYoy == null ? ' 비교할 작년 자료가 없습니다.' : ` 작년 같은 요일(${won(total(lyDay))})보다 ${versus(dayYoy)}.`)];
   if (dayBulk.length) {
@@ -88,10 +103,12 @@ function build(load, targets, today) {
     (+last.slice(8) >= dim ? `${+ym.slice(5)}월은 ${won(monthNet)}으로 마감했습니다.` : `지금 추세라면 ${+ym.slice(5)}월은 약 ${won(projected)}으로 마감할 것으로 보입니다.`) + (target ? ` 목표 ${won(target)}의 ${(pace * 100).toFixed(1)}% 수준입니다(현재 달성률 ${(rate * 100).toFixed(1)}%).` : '')];
   const s3 = watch.length ? [`이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 ${watch.length}곳입니다. 줄어든 금액이 큰 순서입니다.`, ...watch.slice(0, 5).map((x) => `${x.store}: 누계 ${won(x.net)}, 작년보다 ${won(Math.abs(x.diff))} 적음(${signed(x.yoy)})${bulkNote(x.code)}`)] : ['이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 없습니다.'];
 
+  const s4 = managers.map((m) => `${m.manager}(${m.stores}개 매장): 전일 ${won(m.day_net)}${m.day_yoy == null ? '' : `(${signed(m.day_yoy)})`}, 이번 달 ${won(m.month_net)}${m.month_yoy == null ? '' : `(${signed(m.month_yoy)}${m.month_yoy_ex_bulk == null ? '' : `, 작년 대량 판매를 빼면 ${signed(m.month_yoy_ex_bulk)}`})`}, 빨간불 매장 ${m.red_count}곳`);
+
   const headline = `${label} ${won(dayNet)}` + (dayYoy == null ? '' : `, 작년 같은 요일보다 ${signed(dayYoy)}`) + `. 이번 달 누계 ${won(monthNet)}` + (dowYoy == null ? '' : `(${signed(dowYoy)})`);
   const notice = stale ? `어제(${md(shift(today, -1))}) 매출이 아직 올라오지 않아 ${md(last)} 마감 기준으로 정리했습니다.` : '';
-  const sections = [{ title: `${label} 마감 매출`, lines: s1 }, { title: '이번 달 흐름', lines: s2 }, { title: '챙겨볼 매장', lines: s3 }];
-  return { date: last, weekday: dow(last), stale, headline, notice, signal, sections, day_net: dayNet, day_yoy: dayYoy, month_net: monthNet, month_yoy: dowYoy };
+  const sections = [{ title: `${label} 마감 매출`, lines: s1 }, { title: '이번 달 흐름', lines: s2 }, { title: '챙겨볼 매장', lines: s3 }, ...(s4.length ? [{ title: '영업담당자별', lines: s4 }] : [])];
+  return { date: last, weekday: dow(last), stale, headline, notice, signal, sections, managers, day_net: dayNet, day_yoy: dayYoy, month_net: monthNet, month_yoy: dowYoy };
 }
 const toText = (r) => [`${r.date} (${r.weekday}) 매출 리포트`, r.headline, r.notice, ...r.sections.map((s) => `\n[${s.title}]\n` + s.lines.map((l) => '- ' + l).join('\n'))].filter(Boolean).join('\n') + '\n';
 
