@@ -314,6 +314,7 @@ function toCsv(head, rows) {
 }
 // 매장 리포트용: 자료 파일을 읽어 {head, rows}로 (managers.csv는 저장 공간에만 있음)
 function loadCsv(name) {
+  const ly = mergedLy(name); if (ly) return ly.table;
   const p = name === 'managers.csv' ? path.join(dataDir, name) : currentFile(name);
   return p && fs.existsSync(p) ? parseCsv(fs.readFileSync(p, 'utf8')) : null;
 }
@@ -341,6 +342,32 @@ function currentFile(name) {
   if (fs.existsSync(up)) return up;
   const base = path.join(root, 'data', name);
   return fs.existsSync(base) ? base : null;
+}
+// 해가 바뀌면 지난해 기록(hist_store_daily, month_*)을 전년 자료(ly_*)에 이어 붙여 읽습니다. 파일은 고치지 않습니다.
+// 이어 붙일 것이 없으면(올해 안) null → 원래 파일을 그대로 씁니다.
+const LY_PAIR = { 'ly_store_daily.csv': 'hist_store_daily.csv', 'ly_month_item.csv': 'month_item.csv', 'ly_month_member.csv': 'month_member.csv', 'ly_month_saletype.csv': 'month_saletype.csv' };
+const lyCache = new Map();
+function curYear() {
+  const f = currentFile('store_daily.csv'); if (!f) return '';
+  const fd = fs.openSync(f, 'r'), b = Buffer.alloc(2048); let n = 0;
+  try { n = fs.readSync(fd, b, 0, 2048, 0); } finally { fs.closeSync(fd); }
+  const m = b.toString('utf8', 0, n).match(/\n(\d{4})-\d{2}-\d{2},/); return m ? m[1] : '';
+}
+function mergedLy(name) {
+  if (!Object.hasOwn(LY_PAIR, name)) return null;
+  const lf = currentFile(name), pf = currentFile(LY_PAIR[name]), year = curYear();
+  if (!lf || !pf || !year) return null;
+  const key = [year, lf, fs.statSync(lf).mtimeMs, pf, fs.statSync(pf).mtimeMs].join('|'), c = lyCache.get(name);
+  if (c && c.key === key) return c.val;
+  const past = parseCsv(fs.readFileSync(pf, 'utf8')), older = past.rows.filter((r) => r[0].slice(0, 4) < year);
+  let val = null;
+  if (older.length) {
+    const ly = parseCsv(fs.readFileSync(lf, 'utf8')), have = new Set(ly.rows.map((r) => r[0].slice(0, 7))), order = ly.head.map((h) => past.head.indexOf(h));
+    const add = older.filter((r) => !have.has(r[0].slice(0, 7))).map((r) => order.map((i) => (i >= 0 ? r[i] : '')));
+    if (add.length) { const rows = ly.rows.concat(add), text = toCsv(ly.head, rows); val = { table: { head: ly.head, rows }, text, gz: zlib.gzipSync(text) }; }
+  }
+  lyCache.set(name, { key, val });
+  return val;
 }
 // 이번 달 자료(srcName)를 한 달 합계로 바꿔 월별 기록(destName)에 붙입니다. 같은 달 줄이 있으면 바꿉니다.
 function appendMonthly(stage, srcName, destName, month, toRows) {
@@ -1477,6 +1504,12 @@ http.createServer((req, res) => {
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {
     // 민감 파일 보호: /data/에서는 매출 CSV와 meta.json만 공개 (accounts.json·visits.json 등 차단)
     if (pathname.endsWith('.json') && pathname !== '/data/meta.json') { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('페이지를 찾을 수 없습니다.'); }
+    const ly = mergedLy(path.basename(pathname));
+    if (ly) {
+      const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+      res.writeHead(200, { 'Content-Type': types['.csv'], 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
+      return res.end(gz ? ly.gz : ly.text);
+    }
     const up = path.join(dataDir, path.basename(pathname));
     if (fs.existsSync(up)) {
       res.writeHead(200, { 'Content-Type': types[path.extname(up)], 'Cache-Control': 'no-cache' });

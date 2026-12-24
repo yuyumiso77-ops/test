@@ -397,9 +397,9 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   <section class="fj-tab" id="tab-year" hidden>
   <section class="fj-section" id="year-summary">
     <div class="fj-sec-title">
-      <h2>2026년 연간 리포트</h2>
+      <h2><span class="fj-cy">2026</span>년 연간 리포트</h2>
       <span class="fj-label">파란 막대는 올해, 회색 막대는 작년 같은 달입니다. 이번 달은 지금까지 실적(진한 막대)과 마감 예상(옅은 막대)입니다.</span>
-      <div class="fj-legend" data-draw="month-legend"></div>
+      <div class="fj-legend" data-draw="month-legend" data-source="monthly"></div>
     </div>
     <div class="fj-kpis">
       <div class="fj-card" id="kpi-ytd">
@@ -409,7 +409,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
         <span class="fj-sub">이번 달 예상까지 <b data-draw="ytd-ytd_projected" data-source="ytd" data-field="ytd_projected" data-row="0">—</b></span>
       </div>
       <div class="fj-card" id="kpi-year">
-        <span class="fj-label">2026년 연간 예상</span>
+        <span class="fj-label"><span class="fj-cy">2026</span>년 연간 예상</span>
         <span class="fj-big" data-draw="ytd-year_forecast" data-source="ytd" data-field="year_forecast" data-row="0">—</span>
         <span class="fj-sub">작년 연간 <b data-draw="ytd-ly_year" data-source="ytd" data-field="ly_year" data-row="0">—</b> 대비 <b data-draw="ytd-year_yoy" data-source="ytd" data-field="year_yoy" data-row="0">—</b></span>
       </div>
@@ -2225,6 +2225,8 @@ dash.calc('retailer_mix', {
 
 // 월별 자료: 1월~지난달은 hist_store_daily, 이번 달은 store_daily
 window.FJ.mf = (r, p) => (!p.type || r.type === p.type) && (!p.store || r.store_code === p.store);
+// 월별 자료에는 지난해 달도 들어 있음(월 상세에서 고를 수 있게) → 연간 집계는 마지막 달과 같은 해만
+window.FJ.thisYear = (months) => (months.length ? months.filter((r) => r.month.slice(0, 4) === months[months.length - 1].month.slice(0, 4)) : months);
 window.FJ.monthName = (m) => `${+m.slice(5, 7)}월`;
 
 dash.calc('monthly', {
@@ -2268,7 +2270,8 @@ dash.calc('ytd', {
   inputs: ['monthly', 'ly_store_daily', 'store_daily'],
   title: '올해 누계',
   description: '올해 1월부터 마지막 판매일까지 누적 순매출과 작년 같은 기간(1월 1일~작년 같은 날짜) 대비, 월 평균(다 끝난 달 기준), 가장 많이 판 달, 연간 예상(올해 누계 + 이번 달 남은 예상 + 남은 달은 작년 같은 달 × 올해/작년 누계 비율)과 작년 연간',
-  fn: (months, ly, storeDaily) => {
+  fn: (allMonths, ly, storeDaily) => {
+    const months = window.FJ.thisYear(allMonths);
     if (!months.length) return [];
     const p = dash.params();
     const lastDay = d3.max(storeDaily, (r) => r.date), lyCut = window.FJ.sameDateLY(lastDay), lyYear = lyCut.slice(0, 4);
@@ -2398,7 +2401,8 @@ dash.calc('quarters', {
   inputs: ['monthly', 'ly_store_daily', 'store_daily', 'ytd'],
   title: '분기·반기 실적',
   description: '선택한 유통 형태·매장의 분기(1–4분기)와 반기 실적, 작년 같은 기간(진행 중이면 작년 같은 날짜까지) 대비, 마감 예상(이번 달 예상 + 남은 달은 작년 같은 달 × 올해/작년 누계 비율), 작년 전체, 연간 예상 대비 비중',
-  fn: (months, ly, storeDaily, ytd) => {
+  fn: (allMonths, ly, storeDaily, ytd) => {
+    const months = window.FJ.thisYear(allMonths);
     const p = dash.params();
     const last = d3.max(storeDaily, (r) => r.date), lyCut = window.FJ.sameDateLY(last), y = last.slice(0, 4), ly0 = lyCut.slice(0, 4);
     const lyRows = ly.filter((r) => window.FJ.mf(r, p) && r.date.startsWith(ly0));
@@ -3119,7 +3123,7 @@ dash.calc('mgr_month', {
     const mm = window.FJ.mgrMap(managers);
     if (!mm.size) return [];
     const out = [];
-    const rows = window.FJ.allDaily(hist, cur).filter((r) => mm.has(r.store_code) && (!type || r.type === type));
+    const cy = window.FJ.curMonthOf(cur).slice(0, 4), rows = window.FJ.allDaily(hist, cur).filter((r) => r.date.startsWith(cy) && mm.has(r.store_code) && (!type || r.type === type));
     for (const [k, v] of d3.group(rows, (r) => `${mm.get(r.store_code)}|${r.date.slice(0, 7)}`)) {
       const [manager, month] = k.split('|'); out.push({ manager, month, net: d3.sum(v, (r) => +r.net) });
     }
@@ -3553,7 +3557,9 @@ dash.draw('ytd-best', (el) => {
 }));
 
 dash.draw('month-legend', (el) => {
-  el.replaceChildren(...[['2026년', dash.colors[0]], ['2025년 같은 달', 'var(--cds-chart-muted)']].map(([n, c]) => {
+  const d = dash.data('monthly'), y = d.status === 'ok' && d.data.length ? +d.data[d.data.length - 1].month.slice(0, 4) : null;
+  if (y) document.querySelectorAll('.fj-cy').forEach((x) => { x.textContent = y; });
+  el.replaceChildren(...[[y ? `${y}년` : '올해', dash.colors[0]], [y ? `${y - 1}년 같은 달` : '작년 같은 달', 'var(--cds-chart-muted)']].map(([n, c]) => {
     const it = document.createElement('span');
     const sw = document.createElement('i'); sw.className = 'fj-sw'; sw.style.background = c;
     it.append(sw, document.createTextNode(n));
@@ -3564,12 +3570,12 @@ dash.draw('month-legend', (el) => {
 dash.draw('monthly-chart', (el) => {
   const d = dash.data('monthly');
   if (FJ.notOk(el, d)) return;
-  const rows = d.data;
+  const rows = FJ.thisYear(d.data);
   if (!rows.length) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
   el.replaceChildren();
   const W = el.clientWidth || 600, H = 260, m = { t: 24, r: 6, b: 24, l: 40 };
   const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
-    .attr('role', 'img').attr('aria-label', '2026년 월별 순매출 막대 차트, 이번 달은 실적과 마감 예상');
+    .attr('role', 'img').attr('aria-label', `${rows[0].month.slice(0, 4)}년 월별 순매출 막대 차트, 이번 달은 실적과 마감 예상`);
   const top = d3.max(rows, (r) => Math.max(r.net, r.projected || 0, r.ly_net || 0)) || 1;
   const y = d3.scaleLinear().domain([0, top]).nice().range([H - m.b, m.t]);
   const ticks = y.ticks(4);
@@ -3628,7 +3634,7 @@ dash.draw('monthly-rows', (tb) => {
   tb.replaceChildren(...d.data.slice().reverse().map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.month;
     const name = document.createElement('td');
-    name.textContent = FJ.monthName(r.month) + (r.partial ? ` (${r.days}일까지)` : '');
+    name.textContent = (r.month.slice(0, 4) === d.data[d.data.length - 1].month.slice(0, 4) ? '' : `${r.month.slice(2, 4)}년 `) + FJ.monthName(r.month) + (r.partial ? ` (${r.days}일까지)` : '');
     const net = document.createElement('td'); net.className = 'n';
     const a = document.createElement('div'); a.textContent = FJ.won(r.net); net.appendChild(a);
     if (r.partial && r.projected != null) { const b = document.createElement('div'); b.className = 'fj-cd'; b.textContent = `예상 ${FJ.won(r.projected)}`; net.appendChild(b); }
@@ -3998,8 +4004,8 @@ dash.draw('month-trend-charts', (el) => {
   const d = dash.data('monthly'), l = dash.data('ly_monthly');
   if (FJ.notOk(el, d)) return;
   el.replaceChildren();
-  const ty = new Map(d.data.map((r) => [r.month, r])), lyM = new Map(l.status === 'ok' ? l.data.map((r) => [r.month, r]) : []);
-  const months = d.data.map((r) => r.month), lk = (mo) => (+mo.slice(0, 4) - 1) + mo.slice(4);
+  const tyRows = FJ.thisYear(d.data), ty = new Map(tyRows.map((r) => [r.month, r])), lyM = new Map(l.status === 'ok' ? l.data.map((r) => [r.month, r]) : []);
+  const months = tyRows.map((r) => r.month), lk = (mo) => (+mo.slice(0, 4) - 1) + mo.slice(4);
   const specs = [['객단가', 'aov', FJ.compact], ['영수증 수', 'receipts', (v) => FJ.int(v)], ['평균 할인율', 'discount', FJ.pct], ['반품률', 'return_rate', FJ.pct]];
   const cells = specs.map(() => el.appendChild(document.createElement('div')));
   specs.forEach(([title, k, fmt], i) => {
