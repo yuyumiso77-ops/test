@@ -13,7 +13,7 @@
   --color-fg: #17191c; --color-fg-muted: #646b75; --color-bg: #f6f7f9; --color-panel: #ffffff; --color-border-line: #e3e6ea;
   --cds-chart-grid: #eceef1; --cds-chart-axis: #d5d9de; --cds-text-secondary: #646b75;
   --cds-surface-popover: #ffffff; --cds-border: #e3e6ea; --cds-shadow-popover: 0 6px 20px rgb(0 0 0 / 0.14);
-  --c1: #2f5fd0; --c2: #e0782b; --c3: #1f9a8a; --color-ok: #138a52; --color-bad: #c8372d; --cds-chart-reference: #b9bfc8; --cds-chart-muted: #aab1bb;
+  --c1: #2f5fd0; --c2: #e0782b; --c3: #1f9a8a; --color-ok: #138a52; --color-warn: #946200; --color-bad: #c8372d; --cds-chart-reference: #b9bfc8; --cds-chart-muted: #aab1bb;
   --font-anthropic-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-anthropic-serif: var(--font-anthropic-sans);
   --cds-gap-xs: 4px; --cds-gap-sm: 8px; --cds-gap-md: 12px; --cds-gap-lg: 16px; --cds-gap-xl: 32px; --cds-pad-lg: 18px; --cds-radius: 10px;
@@ -25,7 +25,7 @@
     --color-fg: #eceef1; --color-fg-muted: #9aa1ab; --color-bg: #111317; --color-panel: #1a1d22; --color-border-line: #2b2f36;
     --cds-chart-grid: #23272d; --cds-chart-axis: #3a3f47; --cds-text-secondary: #9aa1ab;
     --cds-surface-popover: #23272e; --cds-border: #2b2f36;
-    --c1: #338ced; --c2: #e76624; --c3: #00a888; --color-ok: #3fc483; --color-bad: #ff6b5e; --cds-chart-reference: #5b626c; --cds-chart-muted: #6b727d;
+    --c1: #338ced; --c2: #e76624; --c3: #00a888; --color-ok: #3fc483; --color-warn: #e3b341; --color-bad: #ff6b5e; --cds-chart-reference: #5b626c; --cds-chart-muted: #6b727d;
     color-scheme: dark;
   }
 }
@@ -33,13 +33,16 @@
 [hidden] { display: none !important; }
 html, body { margin: 0; }
 body { background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
-#dash-root { max-width: 1120px; margin: 0 auto; padding-block: 32px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+#dash-root { max-width: 1120px; margin: 0 auto; padding-block: 14px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .fj-title { font-weight: 700; letter-spacing: -0.02em; }
 .fj-big { font-weight: 700; letter-spacing: -0.02em; }
 .dash-select { font: inherit; font-size: 14px; color: var(--color-fg); background-color: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 8px; padding: 6px 10px; min-width: 140px; }
 .load-error { border: 1px solid #c8372d; border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
-.site-bar { max-width: 1120px; margin: 0 auto; padding-top: 14px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--color-fg-muted); }
-.site-bar a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.site-bar { max-width: 1120px; margin: 0 auto; padding-top: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 12px; color: var(--color-fg-muted); }
+.site-bar #site-updated { margin-right: auto; }
+.site-bar a { color: inherit; text-decoration: none; padding: 2px 0; }
+.site-bar a:hover, .site-bar a:focus-visible { color: var(--color-fg); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 640px) { .site-bar #site-updated { flex: 1 1 0; min-width: 70%; } .site-bar a[href="/logout"] { order: 1; } .site-bar a:not([href="/logout"]) { order: 2; } }
 .site-bar .warn { color: var(--color-bad); }
 </style>
 <script src="vendor/d3.min.js"></script>
@@ -151,23 +154,26 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 <style>
 .fj { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
 .fj-head { display: flex; flex-direction: column; gap: var(--cds-gap-sm); }
-.fj-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; text-wrap: balance; }
-.fj-brand { display: flex; align-items: center; gap: 13px; }
-.fj-logo-mark { height: 1.15em; width: auto; flex: 0 0 auto; font-size: var(--cds-font-size-title); }
+.fj-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: 17px; margin: 0; text-wrap: balance; }
+.fj-brand { display: flex; align-items: center; gap: 9px; }
+.fj-logo-mark { height: 24px; width: auto; flex: 0 0 auto; }
 .fj-logo-mark.fj-logo-dark { display: none; }
 @media (prefers-color-scheme: dark) {
   .fj-logo-mark.fj-logo-light { display: none; }
   .fj-logo-mark.fj-logo-dark { display: inline-block; }
 }
-.fj-lede { margin: 0; font-size: var(--cds-font-size-subheading); line-height: 1.6; max-width: 62ch; color: var(--color-fg); }
-.fj-verdict { margin: 0 0 12px; font-size: var(--cds-font-size-subheading); font-weight: 700; letter-spacing: -0.01em; line-height: 1.5; padding: 11px 14px; border-radius: 10px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-left-width: 4px; word-break: keep-all; }
-.fj-verdict:empty { display: none; }
-.fj-verdict-good { border-left-color: var(--color-ok); }
-.fj-verdict-warn { border-left-color: #d2a106; }
-.fj-verdict-bad { border-left-color: var(--color-bad); }
-.fj-lede b { font-weight: var(--cds-font-weight-medium); font-variant-numeric: tabular-nums; }
+.fj-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.fj-msg { min-height: 132px; word-break: keep-all; }
+.fj-msg p { margin: 0; }
+.fj-msg-k { font-size: 15px; color: var(--color-fg-muted); }
+.fj-msg-n { margin: 6px 0 10px; font-size: clamp(38px, 7.2vw, 68px); font-weight: 500; line-height: 1.12; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.fj-msg-n b { font-weight: 800; white-space: nowrap; }
+.fj-msg-n .ok { color: var(--color-ok); } .fj-msg-n .warn { color: var(--color-warn); } .fj-msg-n .bad { color: var(--color-bad); }
+.fj-msg-s { font-size: 17px; line-height: 1.55; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.fj-msg-s b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
-.fj-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md) var(--cds-gap-lg); align-items: flex-end; }
+.fj-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .fj-controls { width: 100%; } .fj-ctl { flex: 1 1 0; min-width: 0; } .fj-ctl .dash-select { width: 100%; min-width: 0; } }
 .fj-ctl { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
 .fj-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); letter-spacing: 0.02em; }
 .fj-clear { appearance: none; border: 1px solid var(--color-border-line); background: transparent; color: var(--color-fg); border-radius: var(--cds-radius); padding: 5px 12px; font: inherit; font-size: var(--cds-font-size-caption); cursor: pointer; }
@@ -339,7 +345,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 .fj-tabs button.is-on { color: var(--color-fg); border-bottom-color: var(--color-fg); }
 .fj-tabs button:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
 @media (max-width: 640px) { .fj-tabs { flex-wrap: wrap; overflow-x: visible; } .fj-tabs button { padding: 8px 10px; } }
-.fj-tab { display: flex; flex-direction: column; gap: var(--cds-gap-xl); }
+.fj-tab { display: flex; flex-direction: column; gap: var(--cds-gap-xl); scroll-margin-top: 9999px; } /* 주소의 #tab-… 때문에 화면이 아래로 밀려 열리지 않게 */
 .fj-mini { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fj-mini h3 { margin: 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
 .fj-target-bar { position: relative; height: 14px; border-radius: 7px; background: var(--cds-chart-grid); overflow: hidden; }
@@ -357,32 +363,33 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 </style>
 
 <div class="fj">
+  <div class="fj-top">
   <header class="fj-head" id="overview">
     <div class="fj-brand">
       <img class="fj-logo-mark fj-logo-light" src="/fj-logo-dark.png" alt="FJ">
       <img class="fj-logo-mark fj-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true">
       <h1 class="fj-title">FJ Sales Operations</h1>
     </div>
-    <p class="fj-note">ERP 판매정보현황 엑셀을 매장·일자·상품별로 합산했습니다. 순매출은 판매금액에서 반품을 뺀 금액입니다.</p>
   </header>
 
   <div class="fj-controls" id="filters">
-    <label class="fj-ctl"><span class="fj-label">유통 형태</span>
+    <label class="fj-ctl">
       <select class="dash-select" id="type-select" aria-label="유통 형태">
-        <option value="">전체</option>
+        <option value="">전체 유통</option>
         <option value="백화점">백화점</option>
         <option value="아울렛">아울렛</option>
         <option value="가두점">가두점</option>
         <option value="기타">기타</option>
       </select>
     </label>
-    <label class="fj-ctl" id="mgr-filter-wrap" style="display:none"><span class="fj-label">담당자</span>
+    <label class="fj-ctl" id="mgr-filter-wrap" style="display:none">
       <select class="dash-select" id="mgr-filter" data-draw="mgr-filter" aria-label="담당자"></select>
     </label>
-    <label class="fj-ctl"><span class="fj-label">매장</span>
+    <label class="fj-ctl">
       <select class="dash-select" id="store-select" data-draw="store-select" data-source="stores" aria-label="매장"></select>
     </label>
     <button type="button" class="fj-clear" id="clear-filters">필터 초기화</button>
+  </div>
   </div>
 
   <nav class="fj-tabs" role="tablist" aria-label="보기">
@@ -627,13 +634,13 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   </section>
 
   <section class="fj-tab" id="tab-now">
-  <p class="fj-verdict" data-draw="lede-verdict" data-source="yoy targets"></p>
-  <p class="fj-lede" data-read lang="ko"><span data-draw="scope">—</span>의 <span data-draw="period" data-source="kpi" data-field="last" data-row="0">—</span> 순매출은 <b data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</b>(전년 같은 기간 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b>, 전월 같은 기간 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b>), 확정금액은 <b data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</b>입니다. 지금 추세라면 <span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 마감 매출은 약 <b data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</b>으로 예상됩니다. 회원 매출 비중은 <b data-draw="m-member_share" data-source="members" data-field="member_share" data-row="0">—</b>, 신규 가입 회원은 <b data-draw="m-new_members" data-source="members" data-field="new_members" data-row="0">—</b>명입니다. 이 기간 매출 1위 매장은 <b data-draw="top-store" data-source="stores" data-field="store" data-row="0">—</b>입니다.<span data-draw="lede-cause" data-source="yoy retailer_mix"></span></p>
+  <div class="fj-msg" data-draw="lede-verdict" data-source="yoy kpi targets stores"></div>
   <div class="fj-kpis" id="kpis">
     <div class="fj-card" id="kpi-net">
       <span class="fj-label">순매출</span>
       <span class="fj-big" data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</span>
       <span class="fj-sub">전년 동기 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b> · 전월 동기 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b></span>
+      <span class="fj-sub">작년 같은 기간 <b data-draw="y-ly_net" data-source="yoy" data-field="ly_net" data-row="0">—</b></span>
       <span class="fj-sub">하루 평균 <b data-draw="k-per_day" data-source="kpi" data-field="per_day" data-row="0">—</b></span>
     </div>
     <div class="fj-card" id="kpi-forecast">
@@ -3304,12 +3311,13 @@ dash.draw('store-select', (sel) => {
   sel.onchange = () => dash.setParams({ store: sel.value });
 });
 
-dash.draw('scope', (el) => {
+FJ.mk = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
+FJ.scopeName = () => {
   const p = dash.params();
   const d = dash.data('stores');
   const name = p.store && d.status === 'ok' ? (d.data.find((r) => r.store_code === p.store) || {}).store : '';
-  el.textContent = name || (p.mgr ? `${p.mgr} 담당 ` : '') + (p.type ? `${p.type} 전체` : p.mgr ? '매장' : '전체 매장');
-});
+  return name || (p.mgr ? `${p.mgr} 담당 ` : '') + (p.type ? `${p.type} 전체` : p.mgr ? '매장' : '전체 매장');
+};
 
 // ── 숫자 ──
 const KPI = { 'k-net': 'won', 'k-confirmed': 'won', 'k-per_day': 'won', 'k-aov': 'won', 'k-returns': 'won',
@@ -3334,7 +3342,7 @@ dash.draw('fc-month', (el) => {
   el.textContent = d.status === 'ok' && d.data && d.data.length ? `${+d.data[0].last.slice(5, 7)}월` : '—';
 });
 
-const YOY = { 'y-yoy': 'signed', 'y-ly_month': 'won', 'y-projected_yoy': 'signed', 'y-ly_pace': 'won', 'y-ly_pace_yoy': 'signed' };
+const YOY = { 'y-yoy': 'signed', 'y-ly_net': 'won', 'y-ly_month': 'won', 'y-projected_yoy': 'signed', 'y-ly_pace': 'won', 'y-ly_pace_yoy': 'signed' };
 Object.entries(YOY).forEach(([name, kind]) => dash.draw(name, (el) => {
   const d = dash.data('yoy');
   if (d.status !== 'ok' || !d.data || !d.data.length) { el.textContent = '—'; el.className = ''; return; }
@@ -3349,15 +3357,7 @@ Object.entries(YOY).forEach(([name, kind]) => dash.draw(name, (el) => {
   el.className = r ? FJ.tone(r.yoy) : '';
 }));
 
-dash.draw('period', (el) => {
-  const d = dash.data('kpi');
-  el.textContent = d.status === 'ok' && d.data && d.data.length ? `${d.data[0].first.slice(0, 4)}년 ${FJ.md(d.data[0].first)}–${+d.data[0].last.slice(8, 10)}일` : '—';
-});
 
-dash.draw('top-store', (el) => {
-  const d = dash.data('stores');
-  el.textContent = d.status === 'ok' && d.data.length ? d.data[0].store : '—';
-});
 
 dash.draw('sw-weekday', (el) => { el.style.background = dash.colors[0]; });
 dash.draw('sw-weekend', (el) => { el.style.background = dash.colors[1]; });
@@ -4173,7 +4173,7 @@ dash.draw('cause', (el) => {
   if (y.status !== 'ok' || !y.data.length || y.data[0].ly_net == null) { el.replaceChildren(); return; }
   const c = y.data[0], amt = (v) => (v < 0 ? '-' : '+') + FJ.wonShort(Math.abs(v)) + '원', G = { 가두점: '대리점' };
   const dir = c.yoy == null ? '' : c.yoy > 0.005 ? '신장' : c.yoy < -0.005 ? '역신장' : '보합';
-  const it = [['전체', `순매출 ${FJ.signed(c.yoy)} (${dir}) · 작년 ${FJ.wonShort(c.ly_net)}원 → 올해 ${FJ.wonShort(c.net)}원.`]];
+  const it = []; // 전체 증감은 맨 위 핵심 메시지에 있으므로 되풀이하지 않음
   if (c.receipts_yoy != null || c.aov_yoy != null) {
     const main = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? '객수(방문·구매 건수)' : '객단가(1건당 금액)';
     it.push(['객수·객단가', `객수 ${FJ.signed(c.receipts_yoy)} · 객단가 ${FJ.signed(c.aov_yoy)} → 변화는 주로 ${main} 때문.`]);
@@ -4215,41 +4215,28 @@ dash.draw('cause', (el) => {
 });
 
 // 리드 문장에 붙는 한 줄 원인 코멘트
-dash.draw('lede-cause', (el) => {
-  const y = dash.data('yoy'), rm = dash.data('retailer_mix');
-  if (y.status !== 'ok' || !y.data.length || y.data[0].ly_net == null || y.data[0].yoy == null) { el.textContent = ''; return; }
-  const c = y.data[0], G = { 가두점: '대리점' };
-  const dir = c.yoy > 0.005 ? '신장' : c.yoy < -0.005 ? '역신장' : '보합';
-  let s = ` 이 ${dir}은 주로 객수 ${FJ.signed(c.receipts_yoy)}·객단가 ${FJ.signed(c.aov_yoy)}`;
-  s += (Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? ' 중 객수' : ' 중 객단가') + ' 영향이 큽니다.';
-  if (rm.status === 'ok' && rm.data.length) {
-    const byG = d3.rollups(rm.data.filter((r) => r.retailer !== '소계' && r.group !== '합계'), (v) => ({ net: d3.sum(v, (r) => +r.net), ly: d3.sum(v, (r) => +r.ly_net) }), (r) => r.group)
-      .map(([g, o]) => ({ g: G[g] || g, diff: o.net - o.ly })).filter((x) => isFinite(x.diff));
-    const up = byG.filter((x) => x.diff > 0).sort((a, b) => b.diff - a.diff)[0];
-    const dn = byG.filter((x) => x.diff < 0).sort((a, b) => a.diff - b.diff)[0];
-    const josa = (w) => { const k = w.charCodeAt(w.length - 1); return (k >= 0xAC00 && k <= 0xD7A3 && (k - 0xAC00) % 28 !== 0) ? '이' : '가'; };
-    if (up && dn) s += ` 유통형태로는 ${up.g}${josa(up.g)} 끌어올리고 ${dn.g}${josa(dn.g)} 끌어내렸습니다.`;
-  }
-  el.textContent = s;
-});
 
 // 요약 맨 위 한눈 판정 헤드라인 (상태 색 + 전년비 · 마감 전망 · 원인 핵심)
+// 첫 화면의 핵심 메시지 하나: "이번 달, 작년보다 몇 %". 색은 팀 신호등 기준(0% 이상 초록 · -5%까지 노랑 · 그 아래 빨강).
 dash.draw('lede-verdict', (el) => {
-  const y = dash.data('yoy'), tg = dash.data('targets');
-  if (y.status !== 'ok' || !y.data.length || y.data[0].yoy == null) { el.textContent = ''; el.className = 'fj-verdict'; return; }
-  const c = y.data[0];
-  const tgt = tg.status === 'ok' ? tg.data.find((r) => r.level === '전체' && r.proj_rate != null) : null;
-  const met = tgt ? tgt.proj_rate >= 1 : (c.projected_yoy != null && c.projected_yoy >= 0);
-  const basis = tgt ? `목표 ${FJ.signed(tgt.proj_rate - 1)}` : (c.projected_yoy != null ? `전년 같은 달 ${FJ.signed(c.projected_yoy)}` : '');
-  let tier, head;
-  if (met && c.yoy >= -0.02) { tier = 'good'; head = '🟢 좋음'; }
-  else if (!met && c.yoy <= -0.05) { tier = 'bad'; head = '🔴 위험'; }
-  else { tier = 'warn'; head = '🟡 주의'; }
-  const dr = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? ['객수', c.receipts_yoy] : ['객단가', c.aov_yoy];
-  const cause = dr[1] != null ? `${dr[0]}(${FJ.signed(dr[1])}) 영향이 큼` : '';
-  const proj = c.projected != null ? `마감 ${FJ.wonShort(c.projected)}원 전망` : '';
-  el.className = 'fj-verdict fj-verdict-' + tier;
-  el.textContent = `${head} · 전년비 ${FJ.signed(c.yoy)}` + (proj ? ` · ${proj}` : '') + (basis ? `(${basis})` : '') + (cause ? ` — ${cause}` : '');
+  const y = dash.data('yoy'), k = dash.data('kpi'), tg = dash.data('targets');
+  if (y.status !== 'ok' || k.status !== 'ok' || !y.data.length || !k.data.length) {
+    el.replaceChildren(FJ.mk('p', 'fj-msg-s', y.status === 'error' || k.status === 'error' ? '매출 자료를 불러오지 못했습니다.' : '불러오는 중…')); return;
+  }
+  const c = y.data[0], q = k.data[0], mon = FJ.monthName(q.last), d1 = +q.first.slice(8, 10), d2 = +q.last.slice(8, 10);
+  const scope = FJ.mk('span'); scope.textContent = FJ.scopeName();
+  const top = FJ.mk('p', 'fj-msg-k'); top.append(`${mon} ${d1 === d2 ? d1 : `${d1}–${d2}`}일 · `, scope);
+  const n = FJ.mk('h2', 'fj-msg-n'), s = FJ.mk('p', 'fj-msg-s'), won = (v) => FJ.mk('b', '', FJ.wonShort(v) + '원');
+  if (c.yoy == null) n.append(FJ.mk('b', '', FJ.wonShort(c.net) + '원'));
+  else if (Math.abs(c.yoy) < 0.0005) n.append(FJ.mk('b', 'ok', '작년과 같음'));
+  else n.append('작년보다 ', FJ.mk('b', c.yoy >= 0 ? 'ok' : c.yoy >= -0.05 ? 'warn' : 'bad', FJ.signed(c.yoy)));
+  if (c.yoy == null) s.append('작년 같은 기간 실적이 없어 비교하지 않았습니다.'); else s.append('지금까지 ', won(c.net));
+  if (c.projected != null) {
+    // 괄호에는 목표 대비만. 작년 대비 %를 또 쓰면 위의 큰 숫자와 부딪힙니다(자세한 숫자에 있음).
+    const t = tg.status === 'ok' ? tg.data.find((r) => r.level === '전체' && r.proj_rate != null) : null;
+    s.append(c.yoy == null ? ' 이대로면 ' : ', 이대로면 ', won(c.projected), ` 마감 예상${t ? ` (목표보다 ${FJ.signed(t.proj_rate - 1)})` : ''}`);
+  }
+  el.replaceChildren(top, n, s);
 });
 dash.draw('weak-points', (el) => {
   const x = dash.data('weak_ctx'), c = x.status === 'ok' && x.data[0];
@@ -4468,7 +4455,7 @@ dash.draw('mgr-filter', (sel) => {
   const d = dash.data('managers');
   const list = d.status === 'ok' ? Array.from(new Set(d.data.map((r) => r.manager).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ko')) : [];
   document.getElementById('mgr-filter-wrap').style.display = list.length && FJ.mgrOk ? '' : 'none';
-  sel.replaceChildren(new Option('전체', ''), ...list.map((m) => new Option(m, m)));
+  sel.replaceChildren(new Option('전체 담당자', ''), ...list.map((m) => new Option(m, m)));
   sel.value = dash.params().mgr || '';
   sel.onchange = () => dash.setParams({ mgr: sel.value, store: '' });
 });

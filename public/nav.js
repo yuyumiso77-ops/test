@@ -42,7 +42,7 @@
   GROUPS.forEach(([name, sub, src], gi) => {
     const g = $('div', 'fj-ngroup'); g.id = 'prod-g' + (gi + 1);
     const h = $('div', 'fj-ngroup-h');
-    h.append($('span', 'fj-ngroup-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
+    h.append($('b', '', name), $('span', 'fj-label', sub));
     g.append(h);
     if (src.ids) { for (const id of src.ids) move(document.getElementById(id), g); }
     if (src.box) {
@@ -69,7 +69,7 @@
     groups.forEach(([name, sub, srcId], gi) => {
       const g = $('div', 'fj-ngroup'); g.id = newId + '-g' + (gi + 1);
       const hd = $('div', 'fj-ngroup-h');
-      hd.append($('span', 'fj-ngroup-n', String(gi + 1)), $('b', '', name), $('span', 'fj-label', sub));
+      hd.append($('b', '', name), $('span', 'fj-label', sub));
       g.append(hd);
       const src = document.getElementById(srcId);
       if (src) { while (src.firstChild) g.append(src.firstChild); src.remove(); }
@@ -100,12 +100,15 @@
     const sInner = storeSec.querySelector('.fj');
     const g = $('div', 'fj-ngroup'); g.id = 'tab-store-g3';
     const hd = $('div', 'fj-ngroup-h');
-    hd.append($('span', 'fj-ngroup-n', '3'), $('b', '', '재고 로테이션'), $('span', 'fj-label', '매주 화요일 · 재고와 주간 판매로 재고 이동 추천(RT)'));
+    hd.append($('b', '', '재고 로테이션'), $('span', 'fj-label', '매주 화요일 · 재고와 주간 판매로 재고 이동 추천(RT)'));
     g.append(hd, rot);
     sInner.append(g);
     const snav = sInner.querySelector('.fj-gnav');
     if (snav) { const b = $('button', '', '재고 로테이션'); b.type = 'button'; b.onclick = () => g.scrollIntoView({ behavior: 'smooth', block: 'start' }); snav.append(b); }
   }
+
+  // 계산 방식 설명은 모든 탭의 맨 아래로 (나중에 만든 탭보다 위에 나오지 않게)
+  const foot = document.querySelector('.fj-foot'); if (foot) parent.append(foot);
 
   // ── 옛 해시 → 새 탭 매핑, 새 탭 해시 처리 ──
   const h = location.hash.slice(1);
