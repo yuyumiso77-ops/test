@@ -18,16 +18,12 @@
     if (!kpis) return;
     tab.dataset.grouped = '1';
 
-    // 3초 규칙: 맨 위에는 핵심 메시지 하나만. 숫자 카드는 모두 '자세한 숫자' 접기로.
+    // 3초 규칙: 핵심 메시지(1단계) → 순매출·마감 예상(2단계) → 나머지 지표(3단계). 숨기지 않고 크기로만 구분합니다.
     const msg = tab.querySelector('[data-draw="lede-verdict"]');
-    const more = $('details', 'fj-fold'); more.id = 'kpi-more';
-    const mh = $('summary', 'fj-fold-h'); mh.append($('b', '', '자세한 숫자'), $('span', 'fj-label', '전월 비교 · 마감 범위 · 확정금액 · 객단가 · 반품 · 할인율'));
-    const mb = $('div', 'fj-fold-body'); mb.append(kpis);
-    more.append(mh, mb);
-    if (msg) tab.prepend(msg, more); else tab.prepend(more);
+    if (msg) tab.prepend(msg, kpis); else tab.prepend(kpis);
 
     const nav = $('nav', 'fj-gnav'); nav.setAttribute('aria-label', '당월 매출 현황 바로 가기');
-    let anchor = more;
+    let anchor = kpis;
     GROUPS.forEach(([name, sub, open, ids], gi) => {
       const g = $('details', 'fj-ngroup'); g.id = 'now-g' + (gi + 1); if (open) g.open = true;
       const h = $('summary', 'fj-ngroup-h'); h.append($('b', '', name), $('span', 'fj-label', sub));
@@ -45,7 +41,7 @@
       b.onclick = () => { g.open = true; g.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
       nav.append(b);
     });
-    more.after(nav);
+    kpis.after(nav);
     const st = document.createElement('style');
     st.textContent = `.fj-gnav{position:sticky;top:0;z-index:5;display:flex;gap:4px 18px;flex-wrap:wrap;padding:8px 0;background:var(--color-bg);border-bottom:1px solid var(--color-border-line)}
 .fj-gnav button{appearance:none;border:0;background:none;color:var(--color-fg-muted);font:inherit;font-size:14px;padding:4px 0;cursor:pointer}
@@ -59,8 +55,6 @@ summary.fj-ngroup-h::after{content:"▾";margin-left:auto;color:var(--color-fg);
 .fj-ngroup[open]>summary.fj-ngroup-h>.fj-label{display:none}
 .fj-ngroup-h b{font-size:20px}
 .fj-ngroup-body{display:flex;flex-direction:column;gap:var(--cds-gap-xl,28px);padding:14px 0 10px}
-#kpi-more{margin:0}#kpi-more .fj-kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))}#kpi-more .fj-big{font-size:24px}
-@media(max-width:560px){#kpi-more>summary .fj-label{display:none}}
 .fj-tdph{display:flex;align-items:center;gap:8px}
 .fj-rlist li.fj-liph{grid-template-columns:1.6em 36px minmax(0,1fr) auto;align-items:center}`;
     document.head.append(st);

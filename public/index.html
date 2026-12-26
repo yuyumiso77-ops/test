@@ -163,14 +163,26 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
   .fj-logo-mark.fj-logo-dark { display: inline-block; }
 }
 .fj-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
-.fj-msg { min-height: 132px; word-break: keep-all; }
+.fj-msg { min-height: 118px; word-break: keep-all; }
 .fj-msg p { margin: 0; }
 .fj-msg-k { font-size: 15px; color: var(--color-fg-muted); }
-.fj-msg-n { margin: 6px 0 10px; font-size: clamp(38px, 7.2vw, 68px); font-weight: 500; line-height: 1.12; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
+.fj-msg-n { margin: 6px 0 10px; font-size: clamp(36px, 5.6vw, 60px); font-weight: 500; line-height: 1.12; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
 .fj-msg-n b { font-weight: 800; white-space: nowrap; }
+.fj-msg-t { font-size: 16px; font-weight: 600; letter-spacing: 0; vertical-align: middle; white-space: nowrap; }
 .fj-msg-n .ok { color: var(--color-ok); } .fj-msg-n .warn { color: var(--color-warn); } .fj-msg-n .bad { color: var(--color-bad); }
-.fj-msg-s { font-size: 17px; line-height: 1.55; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.fj-msg-s { font-size: 16px; line-height: 1.55; color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
 .fj-msg-s b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+/* 강조 2단계: 순매출·마감 예상 / 3단계: 나머지 지표(작게, 상자 없이, 늘 보임) */
+#kpis { display: flex; flex-direction: column; gap: 18px; word-break: keep-all; }
+.fj-lv2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 28px; padding: 16px 18px; background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 12px; }
+.fj-lv2 > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fj-lv2 .fj-label { font-size: 13px; }
+.fj-lv2 .fj-big { font-size: 28px; font-weight: 600; }
+.fj-lv3 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 20px; padding: 0 18px; }
+.fj-stat { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.fj-stat-v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+#kpis .fj-sub b { font-weight: 500; }
+@media (max-width: 640px) { .fj-lv3 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 4px; } }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
 .fj-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .fj-controls { width: 100%; } .fj-ctl { flex: 1 1 0; min-width: 0; } .fj-ctl .dash-select { width: 100%; min-width: 0; } }
@@ -634,46 +646,32 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   </section>
 
   <section class="fj-tab" id="tab-now">
-  <div class="fj-msg" data-draw="lede-verdict" data-source="yoy kpi targets stores"></div>
-  <div class="fj-kpis" id="kpis">
-    <div class="fj-card" id="kpi-net">
-      <span class="fj-label">순매출</span>
-      <span class="fj-big" data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</span>
-      <span class="fj-sub">전년 동기 대비 <b data-draw="y-yoy" data-source="yoy" data-field="yoy" data-row="0">—</b> · 전월 동기 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b></span>
-      <span class="fj-sub">작년 같은 기간 <b data-draw="y-ly_net" data-source="yoy" data-field="ly_net" data-row="0">—</b></span>
-      <span class="fj-sub">하루 평균 <b data-draw="k-per_day" data-source="kpi" data-field="per_day" data-row="0">—</b></span>
+  <div class="fj-msg" data-draw="lede-verdict" data-source="yoy kpi retailer_mix stores"></div>
+  <div id="kpis">
+    <div class="fj-lv2">
+      <div id="kpi-net">
+        <span class="fj-label">순매출 (반품을 뺀 금액)</span>
+        <span class="fj-big" data-draw="k-net" data-source="kpi" data-field="net" data-row="0">—</span>
+        <span class="fj-sub">작년 같은 기간 <b data-draw="y-ly_net" data-source="yoy" data-field="ly_net" data-row="0">—</b> · 전월 같은 기간 대비 <b data-draw="mom-mom" data-source="mom" data-field="mom" data-row="0">—</b></span>
+        <span class="fj-sub">하루 평균 <b data-draw="k-per_day" data-source="kpi" data-field="per_day" data-row="0">—</b></span>
+      </div>
+      <div id="kpi-forecast">
+        <span class="fj-label"><span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 마감 예상</span>
+        <span class="fj-big" data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</span>
+        <span class="fj-sub" data-draw="fc-target" data-source="target_progress"></span>
+        <span class="fj-sub">작년 같은 달 <b data-draw="y-ly_month" data-source="yoy" data-field="ly_month" data-row="0">—</b> 대비 <b data-draw="y-projected_yoy" data-source="yoy" data-field="projected_yoy" data-row="0">—</b> · 범위 <b data-draw="fc-low" data-source="forecast" data-field="low" data-row="0">—</b>–<b data-draw="fc-high" data-source="forecast" data-field="high" data-row="0">—</b></span>
+        <span class="fj-sub">작년 흐름대로면 <b data-draw="y-ly_pace" data-source="yoy" data-field="ly_pace" data-row="0">—</b> (<b data-draw="y-ly_pace_yoy" data-source="yoy" data-field="ly_pace_yoy" data-row="0">—</b>)</span>
+      </div>
     </div>
-    <div class="fj-card" id="kpi-forecast">
-      <span class="fj-label"><span data-draw="fc-month" data-source="forecast" data-field="last" data-row="0">—</span> 예상 마감</span>
-      <span class="fj-big" data-draw="fc-projected" data-source="forecast" data-field="projected" data-row="0">—</span>
-      <span class="fj-sub">범위 <b data-draw="fc-low" data-source="forecast" data-field="low" data-row="0">—</b>–<b data-draw="fc-high" data-source="forecast" data-field="high" data-row="0">—</b></span>
-      <span class="fj-sub">전년 같은 달 <b data-draw="y-ly_month" data-source="yoy" data-field="ly_month" data-row="0">—</b> 대비 <b data-draw="y-projected_yoy" data-source="yoy" data-field="projected_yoy" data-row="0">—</b></span>
-      <span class="fj-sub">전년 흐름대로면 <b data-draw="y-ly_pace" data-source="yoy" data-field="ly_pace" data-row="0">—</b> (<b data-draw="y-ly_pace_yoy" data-source="yoy" data-field="ly_pace_yoy" data-row="0">—</b>)</span>
-    </div>
-    <div class="fj-card" id="kpi-confirmed">
-      <span class="fj-label">확정금액</span>
-      <span class="fj-big" data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</span>
-      <span class="fj-sub">순매출의 <b data-draw="k-confirm_rate" data-source="kpi" data-field="confirm_rate" data-row="0">—</b></span>
-    </div>
-    <div class="fj-card" id="kpi-qty">
-      <span class="fj-label">판매 수량 (반품 차감)</span>
-      <span class="fj-big" data-draw="k-qty" data-source="kpi" data-field="qty" data-row="0">—</span>
-      <span class="fj-sub">판매 영수증 <b data-draw="k-receipts" data-source="kpi" data-field="receipts" data-row="0">—</b>건</span>
-    </div>
-    <div class="fj-card" id="kpi-aov">
-      <span class="fj-label">객단가</span>
-      <span class="fj-big" data-draw="k-aov" data-source="kpi" data-field="aov" data-row="0">—</span>
-      <span class="fj-sub">판매금액 ÷ 판매 영수증 수</span>
-    </div>
-    <div class="fj-card" id="kpi-returns">
-      <span class="fj-label">반품</span>
-      <span class="fj-big" data-draw="k-returns" data-source="kpi" data-field="returns" data-row="0">—</span>
-      <span class="fj-sub">판매금액 대비 <b data-draw="k-return_rate" data-source="kpi" data-field="return_rate" data-row="0">—</b></span>
-    </div>
-    <div class="fj-card" id="kpi-discount">
-      <span class="fj-label">평균 할인율</span>
-      <span class="fj-big" data-draw="k-discount" data-source="kpi" data-field="discount" data-row="0">—</span>
-      <span class="fj-sub">TAG가 대비 실제 판매가</span>
+    <div class="fj-lv3">
+      <div class="fj-stat" id="kpi-aov"><span class="fj-label">객단가</span><span><span class="fj-stat-v" data-draw="k-aov" data-source="kpi" data-field="aov" data-row="0">—</span></span><span class="fj-sub">판매금액 ÷ 영수증 수</span></div>
+      <div class="fj-stat" id="kpi-qty"><span class="fj-label">판매 수량 (반품 차감)</span><span><span class="fj-stat-v" data-draw="k-qty" data-source="kpi" data-field="qty" data-row="0">—</span></span><span class="fj-sub">영수증 <b data-draw="k-receipts" data-source="kpi" data-field="receipts" data-row="0">—</b>건</span></div>
+      <div class="fj-stat" id="kpi-discount"><span class="fj-label">평균 할인율</span><span><span class="fj-stat-v" data-draw="k-discount" data-source="kpi" data-field="discount" data-row="0">—</span></span><span class="fj-sub">TAG가 대비</span></div>
+      <div class="fj-stat" id="kpi-returns"><span class="fj-label">반품</span><span><span class="fj-stat-v" data-draw="k-returns" data-source="kpi" data-field="returns" data-row="0">—</span></span><span class="fj-sub">판매금액의 <b data-draw="k-return_rate" data-source="kpi" data-field="return_rate" data-row="0">—</b></span></div>
+      <div class="fj-stat" id="kpi-confirmed"><span class="fj-label">확정금액</span><span><span class="fj-stat-v" data-draw="k-confirmed" data-source="kpi" data-field="confirmed" data-row="0">—</span></span><span class="fj-sub">순매출의 <b data-draw="k-confirm_rate" data-source="kpi" data-field="confirm_rate" data-row="0">—</b></span></div>
+      <div class="fj-stat" id="kpi-member"><span class="fj-label">회원 매출 비중</span><span><span class="fj-stat-v" data-draw="m-member_share" data-source="members" data-field="member_share" data-row="0">—</span></span></div>
+      <div class="fj-stat" id="kpi-newmem"><span class="fj-label">신규 가입 회원</span><span><span class="fj-stat-v" data-draw="m-new_members" data-source="members" data-field="new_members" data-row="0">—</span>명</span></div>
+      <div class="fj-stat" id="kpi-top"><span class="fj-label">매출 1위 매장</span><span><span class="fj-stat-v" data-draw="top-store" data-source="stores" data-field="store" data-row="0">—</span></span></div>
     </div>
   </div>
 
@@ -4217,26 +4215,38 @@ dash.draw('cause', (el) => {
 // 리드 문장에 붙는 한 줄 원인 코멘트
 
 // 요약 맨 위 한눈 판정 헤드라인 (상태 색 + 전년비 · 마감 전망 · 원인 핵심)
-// 첫 화면의 핵심 메시지 하나: "이번 달, 작년보다 몇 %". 색은 팀 신호등 기준(0% 이상 초록 · -5%까지 노랑 · 그 아래 빨강).
+// 첫 화면 1단계: "작년보다 몇 %"와 그 이유 한 줄. 색은 팀 신호등 기준(0% 이상 초록 · -5%까지 노랑 · 그 아래 빨강).
+// 2단계(순매출·마감 예상)와 3단계(나머지 지표)는 바로 아래 #kpis에 늘 보입니다.
 dash.draw('lede-verdict', (el) => {
-  const y = dash.data('yoy'), k = dash.data('kpi'), tg = dash.data('targets');
+  const y = dash.data('yoy'), k = dash.data('kpi'), rm = dash.data('retailer_mix');
   if (y.status !== 'ok' || k.status !== 'ok' || !y.data.length || !k.data.length) {
     el.replaceChildren(FJ.mk('p', 'fj-msg-s', y.status === 'error' || k.status === 'error' ? '매출 자료를 불러오지 못했습니다.' : '불러오는 중…')); return;
   }
-  const c = y.data[0], q = k.data[0], mon = FJ.monthName(q.last), d1 = +q.first.slice(8, 10), d2 = +q.last.slice(8, 10);
-  const scope = FJ.mk('span'); scope.textContent = FJ.scopeName();
-  const top = FJ.mk('p', 'fj-msg-k'); top.append(`${mon} ${d1 === d2 ? d1 : `${d1}–${d2}`}일 · `, scope);
-  const n = FJ.mk('h2', 'fj-msg-n'), s = FJ.mk('p', 'fj-msg-s'), won = (v) => FJ.mk('b', '', FJ.wonShort(v) + '원');
-  if (c.yoy == null) n.append(FJ.mk('b', '', FJ.wonShort(c.net) + '원'));
-  else if (Math.abs(c.yoy) < 0.0005) n.append(FJ.mk('b', 'ok', '작년과 같음'));
-  else n.append('작년보다 ', FJ.mk('b', c.yoy >= 0 ? 'ok' : c.yoy >= -0.05 ? 'warn' : 'bad', FJ.signed(c.yoy)));
-  if (c.yoy == null) s.append('작년 같은 기간 실적이 없어 비교하지 않았습니다.'); else s.append('지금까지 ', won(c.net));
-  if (c.projected != null) {
-    // 괄호에는 목표 대비만. 작년 대비 %를 또 쓰면 위의 큰 숫자와 부딪힙니다(자세한 숫자에 있음).
-    const t = tg.status === 'ok' ? tg.data.find((r) => r.level === '전체' && r.proj_rate != null) : null;
-    s.append(c.yoy == null ? ' 이대로면 ' : ', 이대로면 ', won(c.projected), ` 마감 예상${t ? ` (목표보다 ${FJ.signed(t.proj_rate - 1)})` : ''}`);
+  const c = y.data[0], q = k.data[0], d1 = +q.first.slice(8, 10), d2 = +q.last.slice(8, 10);
+  const top = FJ.mk('p', 'fj-msg-k', `${FJ.monthName(q.last)} ${d1 === d2 ? d1 : `${d1}–${d2}`}일 · ${FJ.scopeName()}`), n = FJ.mk('h2', 'fj-msg-n'), s = FJ.mk('p', 'fj-msg-s');
+  if (c.yoy == null) { n.append(FJ.mk('b', '', FJ.wonShort(c.net) + '원')); s.append('작년 같은 기간 실적이 없어 비교하지 않았습니다.'); el.replaceChildren(top, n, s); return; }
+  const [tone, word] = c.yoy > -0.0005 ? ['ok', '좋음'] : c.yoy >= -0.05 ? ['warn', '주의'] : ['bad', '위험'];
+  if (Math.abs(c.yoy) < 0.0005) n.append(FJ.mk('b', tone, '작년과 같음')); else n.append('작년보다 ', FJ.mk('b', tone, FJ.signed(c.yoy)));
+  n.append(' ', FJ.mk('span', 'fj-msg-t ' + tone, word));
+  // 이유: 객수·객단가 중 크게 움직인 쪽 + 유통형태
+  const rec = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0), drv = rec ? c.receipts_yoy : c.aov_yoy;
+  if (drv != null && Math.abs(drv) >= 0.005 && drv * c.yoy > 0) s.append(rec ? '객수 ' : '객단가 ', FJ.mk('b', '', FJ.signed(drv)), ' 영향이 가장 큽니다.');
+  if (rm.status === 'ok') {
+    const g = d3.rollups(rm.data.filter((r) => r.retailer !== '소계' && r.group !== '합계'), (v) => d3.sum(v, (r) => +r.net) - d3.sum(v, (r) => +r.ly_net), (r) => r.group).filter((x) => isFinite(x[1])).sort((a, b) => b[1] - a[1]);
+    const nm = (x) => (x === '가두점' ? '대리점' : x), amt = (v) => (v < 0 ? '-' : '+') + FJ.wonShort(Math.abs(v)) + '원', up = g[0], dn = g[g.length - 1];
+    if (g.length > 1 && up[1] > 0 && dn[1] < 0) s.append(' 유통별로는 ', FJ.mk('b', '', `${nm(up[0])} ${amt(up[1])}`), ', ', FJ.mk('b', '', `${nm(dn[0])} ${amt(dn[1])}`), '입니다.');
   }
   el.replaceChildren(top, n, s);
+});
+dash.draw('fc-target', (el) => {
+  const p = dash.params(), tg = dash.data('target_progress'); // 전체 목표이므로 필터를 고르면 숨김
+  const t = tg.status === 'ok' && !p.type && !p.store && !p.mgr ? tg.data.find((r) => r.level === '전체' && r.proj_rate != null) : null;
+  el.style.display = t ? '' : 'none'; if (t) el.replaceChildren(`목표 ${FJ.won(t.target)} 대비 `, FJ.mk('b', '', FJ.signed(t.proj_rate - 1)));
+});
+dash.draw('top-store', (el) => {
+  const d = dash.data('stores');
+  el.closest('.fj-stat').style.display = dash.params().store ? 'none' : ''; // hidden을 쓰면 다시 그려지지 않음
+  el.textContent = d.status === 'ok' && d.data.length ? d.data[0].store : '—';
 });
 dash.draw('weak-points', (el) => {
   const x = dash.data('weak_ctx'), c = x.status === 'ok' && x.data[0];
