@@ -339,6 +339,16 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .s-flat{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .s-none{background:var(--panel-2)}.s-none .sigc-d{color:var(--muted)}
 @media(max-width:520px){.sigc{gap:3px}.sigc-c{min-height:48px;padding:4px}.sigc-v{font-size:11px}.sigc-y{display:none}}
+/* 매장 리포트 첫 화면 강조 3단계 */
+.rp #promo>.promo-sec:first-child>.promo-sum{border-top:0;margin-top:0;padding-top:0}
+.rp{--mid:#946200}.rp .hero h1{font-size:19px;font-weight:700}.rp .hero-logo{height:24px}.rp .hero .muted{font-size:12.5px}
+.msg{word-break:keep-all}.msg h2{display:block;margin:0;font-size:clamp(35px,9.6vw,54px);font-weight:500;line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums}.msg h2 b{font-weight:800;white-space:nowrap}.msg h2 span{font-size:16px;font-weight:700;letter-spacing:0;vertical-align:middle;white-space:nowrap}
+.msg .m-ok{color:var(--up)}.msg .m-mid{color:var(--mid)}.msg .m-bad{color:var(--down)}.msg p{margin:8px 0 0;font-size:16px;line-height:1.55;color:var(--muted)}.msg p b{color:var(--fg);font-weight:700;font-variant-numeric:tabular-nums}
+.lv2{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;word-break:keep-all}
+.lv2>div,.lv3>div{display:flex;flex-direction:column;gap:2px;min-width:0}.lv2 span,.lv3 span{font-size:12.5px;color:var(--muted)}.lv2 b{font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.lv2 small,.lv3 small{font-size:12px;line-height:1.45;color:var(--muted)}
+.lv3{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 12px;padding:0 16px;word-break:keep-all}.lv3 b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.lv3 i{font-style:normal;font-weight:600}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.tools a{display:flex;flex-direction:column;gap:3px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);text-decoration:none;word-break:keep-all}.tools a:hover,.tools a:focus-visible{border-color:var(--accent)}.tools b{font-size:14px;font-weight:600;color:var(--accent)}.tools em{font-style:normal;font-size:11px;font-weight:500;color:var(--muted)}.tools span{font-size:11.5px;line-height:1.45;color:var(--muted)}.tools strong{color:var(--down);font-weight:600}
+@media(prefers-color-scheme:dark){.rp{--mid:#e3b341}}
 .smodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 .smodal.show{display:flex}
 .smbox{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--accent);border-radius:18px;max-width:380px;width:100%;padding:26px 24px;text-align:center;box-shadow:var(--shadow-md)}
@@ -691,7 +701,7 @@ function rankSec(r) {
   const rows = r.ranks.map((x) => `<tr><td>${esc(x.label)}</td><td class="n">${esc(fmt(x.k, x.v))}</td>${x.by.map((b) => `<td class="n">${b.rank ? `<b class="${b.rank <= Math.ceil(b.n / 4) ? 'up' : b.rank > b.n - Math.ceil(b.n / 4) ? 'down' : ''}">${b.rank}위</b> / ${b.n}` : '—'}</td>`).join('')}</tr>`).join('');
   const tr = r.rankTrend.map((t) => `<span class="rk"><small>${+t.m.slice(5)}월</small><b>${t.rank}위</b><small>/ ${t.n}</small></span>`).join('');
   const n = r.ranks[0].by[0];
-  return `<section><h2>순위 · ${r.ranks[0].by.slice(0, 2).map((b) => `${esc(b.sn)} ${b.n}개 중 ${b.rank}위`).join(' · ')}</h2><p class="muted" style="margin:0 0 8px">이번 달 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
+  return `<section><h2>항목별 순위</h2><p class="muted" style="margin:0 0 8px">이번 달 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
 <div class="wrap"><table><thead><tr><th>기준</th><th class="n">우리 매장</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
 ${tr ? `<p class="muted" style="margin:12px 0 6px">월별 ${esc(n.sn)} 안 순위 (순매출)</p><div class="rks">${tr}</div>` : ''}</section>`;
 }
@@ -704,13 +714,13 @@ function targetSec(r) {
   const nudge = t.restDays > 0
     ? (behind ? `남은 <b>${t.restDays}일</b>, 하루 <b>${esc(won(t.dailyNeed))}</b>씩 팔면 목표 달성`
               : `이 속도면 목표 달성 순항 — 지금 페이스 유지`)
-    : (t.rate >= 1 ? '🎉 이번 달 목표 달성!' : '이번 달 마감 기준');
+    : (t.rate >= 1 ? '이번 달 목표 달성!' : '이번 달 마감 기준');
   return `<section class="goal" id="goal">
-<div class="gh"><h2>🎯 이번 달 목표</h2><span class="muted">${t.mNo}월 · 기준 ${esc(md(r.last))}${stale ? ` <b style="color:var(--down)">⚠ ${daysOld(r.last)}일 전·오래됨</b>` : ''}</span></div>
+<div class="gh"><h2>이번 달 목표</h2><span class="muted">${t.mNo}월 · 기준 ${esc(md(r.last))}${stale ? ` <b style="color:var(--down)">⚠ ${daysOld(r.last)}일 전·오래됨</b>` : ''}</span></div>
 <div class="gm-row"><span class="gm-lab">${t.mNo}월 목표</span><span class="gm-val">${esc(won(t.month))}</span></div>
 <div class="gbar ${behind ? 'behind' : 'ahead'}"><i style="width:${barPct.toFixed(1)}%"></i></div>
 <div class="gstat"><div><span>당월 실적</span><b>${esc(won(t.net))}</b></div><div><span>달성률</span><b class="${behind ? 'down' : 'up'}">${pct(t.rate)}</b></div><div><span>남은 목표</span><b>${esc(won(t.remain))}</b></div></div>
-<div class="gpace ${behind ? 'warn' : 'good'}">${behind ? '🟠' : '🟢'} 현재 추세 → 월말 예상 <b>${esc(won(t.projected))}</b> (목표의 <b>${pct(t.paceRate)}</b>) · ${nudge}</div>
+<div class="gpace ${behind ? 'warn' : 'good'}">현재 추세 → 월말 예상 <b>${esc(won(t.projected))}</b> (목표의 <b>${pct(t.paceRate)}</b>) · ${nudge}</div>
 <div class="gyear muted">연 목표 <b>${esc(won(t.annual))}</b> · 올해 누적 <b>${esc(won(t.ytd))}</b> (<b>${pct(t.annualRate)}</b> 달성)</div>
 </section>`;
 }
@@ -730,7 +740,23 @@ function benchSec(r) {
     normRow = `<div class="bm-row"><span class="bm-lab">정상가 비중 <span class="bm-t gray">세일 채널</span></span><span class="bm-me">${pct(b.normal.me)}</span><span class="bm-vs">${esc(chanN)} 평균 ${pct(b.normal.avg)}</span><span class="bm-gap muted">참고</span></div>`;
     note = '<p class="muted" style="font-size:11.5px;margin:9px 2px 0">아울렛은 세일 채널이라 정상가 비중은 참고용입니다. 이월 소진율 지표는 본사 재고(ATP) 연동 후 제공 예정.</p>';
   }
-  return `<section class="bm" id="bench"><div class="gh"><h2>📊 채널 비교 <span class="muted" style="font-size:12px;font-weight:400">· 익명 · ${esc(chanN)} ${b.rate.n}개 매장</span></h2></div>${rowP('목표 달성률', b.rate.me, b.rate.avg)}${rowG('전년 대비 성장', b.yoy.me, b.yoy.avg)}${normRow}${note}</section>`;
+  return `<section class="bm" id="bench"><div class="gh"><h2>채널 비교 <span class="muted" style="font-size:12px;font-weight:400">· 익명 · ${esc(chanN)} ${b.rate.n}개 매장</span></h2></div>${rowP('목표 달성률', b.rate.me, b.rate.avg)}${rowG('전년 대비 성장', b.yoy.me, b.yoy.avg)}${normRow}${note}</section>`;
+}
+// 첫 화면: 1단계 작년보다 몇 %(+얼마 차이·할 일) → 2단계 순매출·마감 예상 → 3단계 나머지 지표. 숨기지 않고 크기로만 구분.
+// 색은 팀 신호등 기준(0% 이상 초록 · -5%까지 노랑 · 그 아래 빨강) — 대시보드 첫 화면과 같음
+function headline(r, yoy, w7, l7) {
+  const mon = `${+r.ym.slice(5)}월`, t = r.target, gap = r.net - r.lyNet, B = (x) => `<b>${esc(x)}</b>`;
+  const [cls, word] = yoy == null ? ['', ''] : yoy > -0.0005 ? ['m-ok', '좋음'] : yoy >= -0.05 ? ['m-mid', '주의'] : ['m-bad', '위험'];
+  const big = yoy == null ? `<b>${esc(won(r.net))}</b>` : `${Math.abs(yoy) < 0.0005 ? `<b class="${cls}">작년과 같음</b>` : `작년보다 <b class="${cls}">${signed(yoy)}</b>`} <span class="${cls}">${word}</span>`;
+  const say = [];
+  if (yoy == null) say.push('작년 같은 기간 실적이 없어 비교하지 않았습니다.');
+  else if (Math.abs(gap) >= 1e4) say.push(`작년 같은 기간보다 ${B(won(Math.abs(gap)))} ${gap > 0 ? '많습니다' : '적습니다'}.`);
+  if (t && t.remain <= 0) say.push('이번 달 목표를 채웠습니다.');
+  else if (t && t.restDays > 0) say.push(t.paceRate >= 1 ? '지금 속도면 이번 달 목표를 채웁니다.' : `남은 ${t.restDays}일, 하루 ${B(won(t.dailyNeed))}씩 팔면 목표를 채웁니다.`);
+  const st = (k, v, sub) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`;
+  return `<div class="msg"><h2>${big}</h2><p>${say.join(' ')}</p></div>
+<div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div><div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 이번 달 같은 요일 평균'}</small></div></div>
+<div class="lv3">${st('최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}</div>`;
 }
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
   const yoy = r.lyNet > 0 ? r.net / r.lyNet - 1 : null, w7 = r.p7 > 0 ? r.s7 / r.p7 - 1 : null, l7 = r.l7 > 0 ? r.s7 / r.l7 - 1 : null;
@@ -746,24 +772,14 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   const bt = r.best.map((p, i) => `<tr><td class="n">${i + 1}</td><td><div class="pcell">${ph(p.itemNo)}<span>${esc(p.name.replace(/^KR\s*/, ''))}</span>${whTag(p.itemNo)}</div></td><td>${esc(p.cat)}</td><td class="n">${p.qty}</td><td class="n">${esc(won(p.net))}</td></tr>`).join('');
   const catT = r.net > 0 ? r.cats.map(([c, v]) => `${esc(c)} ${pct(v / r.net)}`).join(' · ') : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
+<title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main class="rp">
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
-<p class="lede">이번 달 순매출은 <b>${esc(won(r.net))}</b>이고, 작년 같은 기간 대비 <b class="${tone(yoy)}">${signed(yoy)}</b>입니다. 지금 추세라면 ${+r.ym.slice(5)}월 마감은 약 <b>${esc(won(r.projected))}</b>${r.lyMonth > 0 ? ` (작년 ${+r.ym.slice(5)}월 전체 ${esc(won(r.lyMonth))})` : ''}입니다.${r.ranks.length ? ' 순매출 순위는 ' + r.ranks[0].by.map((b) => `${esc(b.sn)} ${b.n}개 매장 중 <b>${b.rank}위</b>`).join(', ') + '입니다.' : ''}</p>
-${fb.countUrl ? `<a class="stock-btn count-btn" href="${esc(fb.countUrl)}"><span class="count-head">🧾 재고실사 시트 <span class="count-chip">회계용</span></span><span>품번·사진·전산수량 표를 바로 출력 — 로케이션·실사수량은 현장에서 기입 · 인쇄/PDF 저장</span></a>` : ''}
+${headline(r, yoy, w7, l7)}
+${(fb.countUrl || fb.displayUrl || fb.stockUrl) ? `<nav class="tools" aria-label="매장 업무">${fb.countUrl ? `<a href="${esc(fb.countUrl)}"><b>재고실사 시트 <em>회계용</em></b><span>품번·사진·전산수량 표 출력 · 로케이션·실사수량은 현장 기입 · 인쇄/PDF 저장</span></a>` : ''}${fb.displayUrl ? `<a href="${esc(fb.displayUrl)}"><b>상품 진열현황</b><span>우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a href="${esc(fb.stockUrl)}"><b>본사 창고 재고 확인</b><span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · <strong>${daysOld(fb.whAsof)}일 전·오래됨</strong>` : ''}</span></a>` : ''}</nav>` : ''}
 ${targetSec(r)}
-${benchSec(r)}
-${(fb.displayUrl || fb.stockUrl) ? `<div class="stock-row">${fb.displayUrl ? `<a class="stock-btn" href="${esc(fb.displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a class="stock-btn" href="${esc(fb.stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · ⚠ ${daysOld(fb.whAsof)}일 전·오래됨` : ''}</span></a>` : ''}</div>` : ''}
 ${questionSec(fb)}
 <section id="promo">${promoBlock(fb, (fb.questions && fb.questions[0] ? fb.questions[0].qdate : r.last))}</section>
-<div class="kpis">
-${r.ranks.length ? r.ranks[0].by.slice(0, 2).map((b) => `<div class="card"><span class="muted">${esc(b.sn)} 순위</span><span class="v">${b.rank}위 <small style="font-size:14px;font-weight:500">/ ${b.n}개</small></span><span class="s">이번 달 순매출 기준</span></div>`).join('') : ''}
-<div class="card"><span class="muted">순매출</span><span class="v">${esc(won(r.net))}</span><span class="s">작년 같은 기간 ${esc(won(r.lyNet))}</span></div>
-<div class="card"><span class="muted">최근 7일</span><span class="v">${esc(won(r.s7))}</span><span class="s">전주 대비 <b class="${tone(w7)}">${signed(w7)}</b> · 작년 같은 요일 <b class="${tone(l7)}">${signed(l7)}</b></span></div>
-<div class="card"><span class="muted">마감 예상</span><span class="v">${esc(won(r.projected))}</span><span class="s">남은 날은 이번 달 같은 요일 평균</span></div>
-<div class="card"><span class="muted">객단가</span><span class="v">${esc(won(r.aov))}</span><span class="s">영수증 ${r.receipts.toLocaleString('ko-KR')}건</span></div>
-<div class="card"><span class="muted">반품률</span><span class="v">${pct(r.rr)}</span><span class="s">반품 ${esc(won(r.returns))}</span></div>
-<div class="card"><span class="muted">회원 매출 비중</span><span class="v">${pct(r.memberShare)}</span><span class="s">신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명</span></div>
-</div>
+${benchSec(r)}
 ${rankSec(r)}
 <section><h2>일별 매출</h2><div class="bars">${bars}</div><div class="axis">${axis}</div>
 <div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년 같은 요일</span><span>옅은 막대 = 주말</span></div></section>
