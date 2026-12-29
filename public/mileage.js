@@ -37,6 +37,9 @@
       why: '반품했는데 쓴 마일리지를 돌려준 기록이 없어 고객이 손해를 본 건입니다. 남은 적립을 뺀 금액이고, 신호등 점수에는 넣지 않습니다.',
       cols: [['못 받은 금액', 'gap'], ['반품금액', 'amount']] },
   ];
+  // 여러 사람이 쓰는 것으로 보이는 번호: 최근 12개월에 같은 성별 신발을 sizes가지 이상 사이즈로 사고(반품 제외) 구매가 buys건 이상
+  const SHARE = { sizes: 4, buys: 10, months: 12 };
+  const mm = (s) => (+s < 15 ? 300 : 200) + +s; // 규격 55 = 255mm
   // 구매와 맞지 않는 마일리지: 이유
   const GAP = { over: '쌓은 것보다 더 많이 씀', return: '반품했는데 적립이 일부만 취소됨', double: '교환하면서 추가 적립이 두 번 붙음' };
   const MAXRATE = (code) => (code[0] === 'B' ? 0.17 : 0.15), RECENT = 3; // 가장 높은 적립률(기본+추가+행사), 최근 가입으로 보는 개월 수
@@ -142,13 +145,26 @@
         });
         return { over: over.filter(ok), pending: pending.filter(ok).sort((a, b) => d3.descending(a.gap, b.gap)), event: event.filter(ok).sort((a, b) => d3.descending(a.gap, b.gap)), end };
       })();
+      const shared = (() => {
+        const all = old(hc).concat(mc.map((r) => ({ ...r, month: cur }))), end = d3.max(all, (r) => r.month) || '', from = d3.range(SHARE.months - 1).reduce((m) => FJ.shiftDays(m + '-01', -1).slice(0, 7), end || '2000-01');
+        const use = all.filter((r) => r.month >= from), known = new Set(use.filter((r) => r.days).map((r) => r.month)), list = [];
+        d3.group(use, (r) => r.cust).forEach((v, id) => {
+          const buys = sum(v, 'buys'); if (!(buys >= SHARE.buys)) return;
+          const q = new Map(); v.forEach((r) => (r.shoes || '').split('|').forEach((x) => { const [k, c] = x.split(':'); if (c) q.set(k, (q.get(k) || 0) + +c); }));
+          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => mm(k.slice(1))).sort(d3.ascending), M = size('M'), W = size('W');
+          if (Math.max(M.length, W.length) < SHARE.sizes) return;
+          const code = d3.greatest(d3.rollups(v, (x) => sum(x, 'buys'), (r) => r.store_code), (x) => x[1])[0];
+          list.push({ cust: id, store_code: code, store: name.get(code) || code, buys, days: sum(v, 'days'), M, W, used: sum(v, 'used'), earned: sum(v, 'earned'), net: sum(v, 'net'), months: new Set(v.filter((r) => +r.earned || +r.used).map((r) => r.month)) });
+        });
+        return { list: list.filter(ok).sort((a, b) => d3.descending(a.used, b.used) || d3.descending(a.buys, b.buys)), missing: [...new Set(use.map((r) => r.month))].filter((m) => !known.has(m)).sort() };
+      })();
       // 신호등의 사용 비중 기준은 필터와 상관없이 전체 매장 평균
       const active = new Set(md.map((r) => r.store_code)), avg = new Map([[cur, sum(md, 'used') / d3.sum(active, (c) => net.get(c) || 0)]]);
       d3.group(old(hm), (r) => r.month).forEach((v, m) => { if (v.every((r) => n(r.net) != null)) avg.set(m, sum(v, 'used') / sum(v, 'net')); });
       return [{ avg, cur, last, done: !!last && FJ.shiftDays(last, 1).slice(0, 7) !== cur, has: md.length > 0,
         months: [...new Set([...(md.length ? [cur] : []), ...old(hm).map((r) => r.month)])].sort(),
         custMonths: new Set([...(mc.length ? [cur] : []), ...hc.map((r) => r.month)]),
-        rows: past.concat(now), cust: cu(old(hc)).concat(cu(mc, cur)), alerts: alerts.concat(G.over), pending: G.pending, event: G.event, end: G.end, weeks, name, typeOf }];
+        rows: past.concat(now), cust: cu(old(hc)).concat(cu(mc, cur)), alerts: alerts.concat(G.over), pending: G.pending, event: G.event, shared, end: G.end, weeks, name, typeOf }];
     },
   });
 
@@ -229,6 +245,10 @@
     return b;
   }
 
+  function saveCsv(name, rows) {
+    const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`, a = $('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = name + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
   // 구매와 마일리지가 맞지 않는 고객: 명단은 접어 두고, 엑셀용 파일로 받을 수 있습니다
   function gapBlock(D0, P) {
     const set = new Set(P.months), rows = D0.alerts.filter((r) => GAP[r.kind] && set.has(r.month)).sort((a, b) => d3.descending(a.gap, b.gap));
@@ -250,12 +270,11 @@
     if (rows.length || pend.length || ev.length) {
       const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
       btn.onclick = () => {
-        const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`, line = (a) => a.map(q).join(',');
-        const out = [line(['구분', '고객번호', '매장', '이유', '맞지 않는 금액', '날짜', '구매한 날짜', '적립', '사용', '필요한 지난 구매금액']),
-          ...rows.map((r) => line(['맞지 않음', r.cust, r.store, GAP[r.kind], r.gap, r.date, r.ref_date, r.kind === 'over' ? r.earned : '', r.kind === 'over' ? r.used : '', ''])),
-          ...pend.map((r) => line(['지난달 자료 필요', r.cust, r.store, '최근 가입인데 쌓은 것보다 더 씀', r.gap, r.date, '', r.earned, r.used, Math.round(r.need)])),
-          ...ev.map((r) => line(['행사 지급으로 보임', r.cust, r.store, '행사 기간 구매 고객, 5만원까지 더 씀', r.gap, r.date, '', r.earned, r.used, '']))];
-        const a = $('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv' })); a.download = `마일리지_안맞는고객_${P.name.replace(/ /g, '')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        const out = [(['구분', '고객번호', '매장', '이유', '맞지 않는 금액', '날짜', '구매한 날짜', '적립', '사용', '필요한 지난 구매금액']),
+          ...rows.map((r) => (['맞지 않음', r.cust, r.store, GAP[r.kind], r.gap, r.date, r.ref_date, r.kind === 'over' ? r.earned : '', r.kind === 'over' ? r.used : '', ''])),
+          ...pend.map((r) => (['지난달 자료 필요', r.cust, r.store, '최근 가입인데 쌓은 것보다 더 씀', r.gap, r.date, '', r.earned, r.used, Math.round(r.need)])),
+          ...ev.map((r) => (['행사 지급으로 보임', r.cust, r.store, '행사 기간 구매 고객, 5만원까지 더 씀', r.gap, r.date, '', r.earned, r.used, '']))];
+        saveCsv(`마일리지_안맞는고객_${P.name.replace(/ /g, '')}`, out);
       };
       b.append(btn);
     }
@@ -263,10 +282,26 @@
   }
 
   // 확인이 필요한 건: 유형마다 접어 두고, 누르면 매장·고객번호가 나옵니다
-  function alertBlock(data) {
-    const d = { data };
-    const b = block('부정 적립·사용 점검', d.data.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 매장에 먼저 확인해 보세요.' : '');
-    if (!d.data.length) { b.append($('p', 'fj-note', '평소와 다른 건이 없습니다.')); return b; }
+  function alertBlock(data, D0, P) {
+    const d = { data }, share = D0.shared.list.filter((r) => P.months.some((m) => r.months.has(m)));
+    const b = block('부정 적립·사용 점검', d.data.length || share.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 매장에 먼저 확인해 보세요.' : '');
+    if (D0.shared.missing.length) b.append($('p', 'fj-note', `${D0.shared.missing.map((m) => mName(m)).join('·')} 자료에는 신발 사이즈가 없어 '여러 사람이 쓰는 번호' 점검에서 빠졌습니다. 그 달 판매 엑셀을 다시 올리면 들어갑니다.`));
+    if (!d.data.length && !share.length) { b.append($('p', 'fj-note', '평소와 다른 건이 없습니다.')); return b; }
+    if (share.length) {
+      const x = $('details', 'mg-al'), s = $('summary'), body = $('div'), [w, t] = table(), tb = $('tbody'), key = 'shared'; x.id = 'mg-share';
+      s.append($('b', '', '여러 사람이 쓰는 것으로 보이는 번호'), $('span', '', FJ.int(share.length) + '명'));
+      t.append(head([['매장 · 고객번호'], ['구매', 'n'], ['1년 사용', 'n'], ['1년 적립', 'n mg-opt'], ['구매금액', 'n mg-opt']]));
+      const sizes = (r) => [['남', r.M], ['여', r.W]].filter(([, l]) => l.length).map(([g, l]) => `${g} ${l.length}가지 (${l.join(', ')})`);
+      share.forEach((r) => {
+        const tr = $('tr'), c = $('td', '', r.store); c.append($('small', '', r.cust), ...sizes(r).map((v) => $('small', '', v)));
+        const n1 = FJ.td(r.buys + '건', 'n'); n1.append($('small', '', r.days + '일'));
+        tr.append(c, n1, FJ.td(won(r.used), 'n mg-strong'), FJ.td(won(r.earned), 'n mg-opt'), FJ.td(FJ.won(r.net), 'n mg-opt')); tb.append(tr);
+      });
+      const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
+      btn.onclick = () => saveCsv('마일리지_여러사람번호', [['고객번호', '매장', '구매 건수', '구매한 날 수', '구매금액', '적립', '사용', '남자 신발 사이즈 수', '남자 사이즈', '여자 신발 사이즈 수', '여자 사이즈'], ...share.map((r) => [r.cust, r.store, r.buys, r.days, r.net, r.earned, r.used, r.M.length, r.M.join(' '), r.W.length, r.W.join(' ')])]);
+      t.append(tb); body.append($('p', 'fj-note', `최근 1년 동안 같은 성별 신발을 ${SHARE.sizes}가지 이상 사이즈로 사고(반품 제외) ${SHARE.buys}건 이상 산 번호입니다. 다른 손님 구매를 한 번호에 적립한 것일 수도 있고, 가족·동호회·선물 구매일 수도 있습니다. 금액은 최근 1년 합계이고, 신호등 점수에는 넣지 않습니다.`), w, btn); x.append(s, body);
+      x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x);
+    }
     KINDS.forEach((K) => {
       const rows = d.data.filter((r) => r.kind === K.k).sort((x, y) => d3.descending(K.by(x), K.by(y)));
       if (!rows.length) return;
@@ -367,7 +402,7 @@
     // 고객번호 기록은 올해와 작년만 보관합니다 (server.js writeMonthMileage)
     const keepFrom = `${+D0.months[D0.months.length - 1].slice(0, 4) - 1}-01`, gone = noCust.every((m) => m < keepFrom);
     const re = (what) => gone ? `${what} 올해와 작년 것만 보관합니다.` : `${noCust.map((m) => mName(m)).join('·')}은 ${what} 없습니다. 자료 올리기의 "지난달 마일리지 채우기"에 그 달 판매 엑셀을 다시 올리면 나옵니다.`;
-    if (known) { const set = new Set(P.months); el.append(lightBlock(L), gapBlock(D0, P), alertBlock(D0.alerts.filter((r) => !GAP[r.kind] && set.has(r.month)))); }
+    if (known) { const set = new Set(P.months); el.append(lightBlock(L), gapBlock(D0, P), alertBlock(D0.alerts.filter((r) => !GAP[r.kind] && set.has(r.month)), D0, P)); }
 
     // 차트: 당월은 주별+월별, 월간은 최근 13개월, 연간은 그해 월별+연도별
     const month = (m) => { const r = D0.rows.filter((x) => x.month === m); return { a: sum(r, 'earned'), b: sum(r, 'used') }; };

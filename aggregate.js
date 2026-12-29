@@ -52,7 +52,7 @@ const NEED = ['판매일자', '판매시간', '판매번호', '매장코드', '�
 const USED = new Set([...NEED, '색상명', '규격', 'ITEM번호', '적립마일리지', '사용마일리지', '프로모션명']);
 
 const MILE_HEAD = ['date', 'store_code', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales'];
-const MILE_CUST_HEAD = ['month', 'cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date', 'grant'];
+const MILE_CUST_HEAD = ['month', 'cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date', 'grant', 'buys', 'days', 'shoes']; // buys·days: 반품을 빼고 남은 구매 건수·구매한 날 수, shoes: 성별+사이즈별 신발 수량(판매-반품) 'M55:1|W30:2'
 // 행사로 따로 준 것으로 보이는 마일리지 (판매 자료에는 지급 기록이 없음). 2026년 자료에서 추정: 이 기간 구매 고객만 5만원까지 더 썼습니다.
 const MILE_GRANTS = [{ from: '2026-05-28', to: '2026-06-14', min: 200000, amount: 50000 }];
 const MILE_ALERT_HEAD = ['kind', 'date', 'store_code', 'cust', 'amount', 'earned', 'used', 'receipts', 'max_day', 'ref_date', 'other'];
@@ -310,17 +310,22 @@ async function aggregate(file) {
         if (useSale) { o.use_sales += r.amt; o.rec.add(r.receipt); }
       }
       if (/^F\d+$/.test(r.cust)) { // 회원번호 형식만 남깁니다
-        const o = bump(c, r.date.slice(0, 7) + r.cust + '\u0001' + r.storeCode, () => ({ month: r.date.slice(0, 7), cust: r.cust, store_code: r.storeCode, net: 0, earned: 0, used: 0, last_date: '', rec: new Set(), day: new Map() }));
+        const o = bump(c, r.date.slice(0, 7) + r.cust + '\u0001' + r.storeCode, () => ({ month: r.date.slice(0, 7), cust: r.cust, store_code: r.storeCode, net: 0, earned: 0, used: 0, last_date: '', rec: new Set(), day: new Map(), buy: new Map(), shoe: new Map() }));
         o.net += r.amt; o.earned += r.earned; o.used += r.used;
         if (r.sale) { o.rec.add(r.receipt); if (r.date > o.last_date) o.last_date = r.date; }
         if (r.earned || r.used) o.mile = true;
+        o.buy.set(r.receipt, (o.buy.get(r.receipt) || 0) + r.amt);
+        const shoe = /^F[A-Z]S([MW])/.exec(r.productCode), size = shoe && r.option.split('/').pop().replace(/\D/g, '');
+        if (size) o.shoe.set(shoe[1] + size, (o.shoe.get(shoe[1] + size) || 0) + (r.sale ? 1 : -1));
         if (MILE_GRANTS.some((g) => r.date >= g.from && r.date <= g.to)) o.day.set(r.date, (o.day.get(r.date) || 0) + (r.saleType === '정상' ? r.amt : 0));
       }
     }
     out['mileage_daily.csv'] = csv(MILE_HEAD, [...m.values()].map((o) => ({ ...o, use_receipts: o.rec.size }))
       .sort((a, b) => cmp(a.date, b.date) || cmp(a.store_code, b.store_code)));
     out['mileage_alerts.csv'] = csv(MILE_ALERT_HEAD, mileageAlerts(rows));
-    out['mileage_customer.csv'] = csv(MILE_CUST_HEAD, [...c.values()].filter((o) => o.mile).map((o) => ({ ...o, receipts: o.rec.size, grant: Math.max(0, ...MILE_GRANTS.map((g) => ([...o.day].some(([d, a]) => d >= g.from && d <= g.to && a >= g.min) ? g.amount : 0))) || '' }))
+    out['mileage_customer.csv'] = csv(MILE_CUST_HEAD, [...c.values()].filter((o) => o.mile).map((o) => ({ ...o, receipts: o.rec.size, grant: Math.max(0, ...MILE_GRANTS.map((g) => ([...o.day].some(([d, a]) => d >= g.from && d <= g.to && a >= g.min) ? g.amount : 0))) || '',
+      ...(() => { const live = [...o.buy].filter(([, a]) => a > 0); return { buys: live.length, days: new Set(live.map(([k]) => k.slice(0, 10))).size }; })(),
+      shoes: [...o.shoe].filter(([, q]) => q).sort((a, b) => cmp(a[0], b[0])).map(([k, q]) => k + ':' + q).join('|') }))
       .sort((a, b) => cmp(a.month, b.month) || cmp(a.cust, b.cust) || cmp(a.store_code, b.store_code)));
   }
 
