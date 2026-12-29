@@ -66,7 +66,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     hist_store_daily: 'hist_store_daily', month_item: 'month_item', month_member: 'month_member', ly_month_member: 'ly_month_member',
     month_saletype: 'month_saletype', ly_month_saletype: 'ly_month_saletype', month_product: 'month_product', month_product_store: 'month_product_store', targets: 'targets', managers: 'managers', competitors: 'competitors',
     cat_month: 'cat_month', cat_product: 'cat_product', item_map: 'item_map', store_stock: 'store_stock', rt_moves: 'rt_moves', rt_sales: 'rt_sales',
-    mileage_daily: 'mileage_daily', mileage_customer: 'mileage_customer', mileage_alerts: 'mileage_alerts', month_mileage: 'month_mileage',
+    mileage_daily: 'mileage_daily', mileage_customer: 'mileage_customer', mileage_alerts: 'mileage_alerts', month_mileage: 'month_mileage', month_mileage_customer: 'month_mileage_customer', month_mileage_alerts: 'month_mileage_alerts',
   };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
   const defaults = { type: '', store: '', mgr: '', pyear: '2026', pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2', rtq: '', rtcs: '', rtfrom: '', rtto: '', rtmgr: '', rtqmin: '', skustore: '' };
@@ -1371,7 +1371,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   <details class="fj-foot" id="about">
     <summary>데이터와 계산 방식</summary>
     <ul>
-      <li>원본: ERP 판매정보현황 엑셀 (이번 달 1일부터 마지막 판매일까지). 매장·일자·상품 단위 합계로 바꿔 저장합니다. 고객번호는 이번 달 마일리지 고객별 표에만 쓰고, 로그인한 사람만 볼 수 있습니다.</li>
+      <li>원본: ERP 판매정보현황 엑셀 (이번 달 1일부터 마지막 판매일까지). 매장·일자·상품 단위 합계로 바꿔 저장합니다. 고객번호는 마일리지 고객별 표와 점검 목록에만 쓰고(올해와 작년), 로그인한 사람만 볼 수 있습니다.</li>
       <li>순매출 = 판매금액 합계 (반품은 음수로 들어 있어 자동으로 빠집니다). 확정금액은 엑셀의 확정금액 열 합계입니다.</li>
       <li>반품 = 판매구분이 "반품"인 줄의 금액. 교환으로 인한 반품도 포함됩니다.</li>
       <li>객단가 = 판매 줄의 판매금액 ÷ 판매 영수증 수 (영수증 = 일자·매장·판매번호가 같은 묶음).</li>

@@ -93,6 +93,13 @@
     ['오늘 현장 점검', '오늘 가볼 매장, 부진 매장 목록, 점검 체크리스트', 'tab-weak'],
     ['담당자 성과', '담당자별 매출 실적', 'tab-mgr'],
   ]);
+  // ③ 고객 마일리지 → 별도 탭 (매장 관리 앞)
+  const mile = document.getElementById('mileage-section');
+  if (mile) {
+    const sec = $('section', 'fj-tab'), inner = $('div', 'fj'); sec.id = 'tab-mile'; sec.hidden = true; sec.append(inner); inner.append(mile);
+    parent.insertBefore(sec, document.getElementById('tab-store'));
+    mkBtn('tab-mile', '마일리지', document.querySelector('[data-tab="tab-store"]'));
+  }
   // 재고 로테이션(RT) 섹션을 '매장 관리' 탭으로 옮김 (당월 매출 현황 → 매장 관리)
   const rot = document.getElementById('rotation');
   const storeSec = document.getElementById('tab-store');
@@ -114,7 +121,7 @@
   const h = location.hash.slice(1);
   const MAP = {
     'tab-cat': 'tab-product', 'tab-sku': 'tab-product', 'tab-product': 'tab-product',
-    'tab-reco': 'tab-reco',
+    'tab-reco': 'tab-reco', 'tab-mile': 'tab-mile',
     'tab-year': 'tab-trend', 'tab-month': 'tab-trend', 'tab-trend': 'tab-trend',
     'tab-mgr': 'tab-store', 'tab-weak': 'tab-store', 'tab-visit': 'tab-store', 'tab-store': 'tab-store',
   };

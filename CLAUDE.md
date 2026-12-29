@@ -33,11 +33,11 @@ fj_auth    = base64url(id) + '.' + HMAC_sha256(authSecret, 'uid:'+id)
 
 ## 아키텍처
 - **대시보드 엔진**(`public/index.html` 상단 인라인): `dash.calc(id,{inputs,fn})`로 파생 데이터, `dash.draw(name,fn)`로 DOM 렌더. `run()`은 데이터 로드·`setParams`에서만 돈다. 숨김(`[hidden]`) 요소는 안 그린다. 필터는 `유통 형태(type)`·`매장(store)` 파라미터.
-- **탭 재구성**(런타임): `public/nav.js`가 원본 탭을 상위 탭으로 **병합**(추천/매출 추이/당월 매출 현황/상품 분석/매장 관리/경쟁 브랜드 동향)하고 접이식(`<details>`)으로 만든다. `public/now.js`는 **당월 매출 현황** 탭을 요약/흐름/매장·유통/고객 그룹으로 접이식 정리. 새 섹션을 그룹에 넣으려면 `now.js`/`nav.js`의 GROUPS에 섹션 id 추가.
+- **탭 재구성**(런타임): `public/nav.js`가 원본 탭을 상위 탭으로 **병합**(추천/매출 추이/당월 매출 현황/상품 분석/마일리지/매장 관리/경쟁 브랜드 동향)하고 접이식(`<details>`)으로 만든다. `public/now.js`는 **당월 매출 현황** 탭을 요약/흐름/매장·유통/고객 그룹으로 접이식 정리. 새 섹션을 그룹에 넣으려면 `now.js`/`nav.js`의 GROUPS에 섹션 id 추가.
   - 스크립트 순서: `voice.js` → `qhistory.js` → `now.js` → `nav.js`(모두 defer, 즉시 마운트). tab-weak에 붙인 섹션은 nav.js가 매장 관리로 옮긴다.
 - **FJ 헬퍼**(`window.FJ`): `won/wonShort/pct/signed/tone/int`, `sameDateLY/sameDayLY`(전년 같은 날짜/요일=364일 전), `lyPick`, `retailer`(유통사 분류), `groupTbody`(유통형태별 소계 행), `td/dayCell/barCell`, `li`(인사이트 리스트), `hbars/bars`. 추가하면 `return {...}` export에 등록.
 - **주요 데이터 소스**: `store_daily`(일별 매장 순매출: date,store_code,type,sales,net,tag,qty,receipts…), `ly_store_daily`(작년), 집계 calc(`kpi,yoy,retailer_mix,stores,stores_ly,members,weekday,cat_items,forecast,monthly` 등).
-- **마일리지**(`public/mileage.js`, 당월 매출 현황 > 고객): 판매정보현황의 `적립마일리지·사용마일리지` 열. `mileage_daily`(매장·일자), `month_mileage`(월·매장), `mileage_customer`(고객번호별, 이번 달만), `mileage_alerts`(이상 감지, 기준은 `aggregate.js`의 `MILE_RULE`). **고객번호가 있으므로 `dataDir`에만 두고 커밋·매장 공유 링크·외부 전송 금지.**
+- **마일리지**(`public/mileage.js`, 상단 `마일리지` 탭 `tab-mile`. 당월·월간·연간 전환, 매장 신호등): 판매정보현황의 `적립마일리지·사용마일리지` 열. `mileage_daily`(매장·일자), `month_mileage`(월·매장), `mileage_customer`(고객번호별), `mileage_alerts`(이상 감지, 기준은 `aggregate.js`의 `MILE_RULE`). 달이 바뀌면 `month_mileage*`에 쌓이고, 고객번호가 있는 두 파일은 올해와 작년만 남긴다. **고객번호가 있으므로 `dataDir`에만 두고 커밋·매장 공유 링크·외부 전송 금지.**
 - **색 팔레트**: 카테고리 `--c1/--c2/--c3`(라이트/다크 각각 검증 통과값), 상태색 `--color-ok`(초록)/`--color-bad`(빨강). 차트는 `dash.colors` 사용. 다크/라이트 토큰은 `--color-*`.
 - **정적 파일 gzip**: `server.js` 정적 서빙에서 CSV·JSON·JS를 gzip(메모리 캐시). 큰 CSV 전송량 절감.
 - **매장 공유 링크**: `storeReport.js`가 `/s/<code>/<sig>`(HMAC) 페이지와 `오늘의 질문` 피드백(`feedback.jsonl`, `/api/feedback`)을 담당.

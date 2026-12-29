@@ -380,22 +380,46 @@ function appendMonthly(stage, srcName, destName, month, toRows) {
   const keep = dest.rows.filter((r) => r[0] !== month);
   fs.writeFileSync(path.join(stage, destName), toCsv(dest.head, keep.concat(add.rows.map((r) => order.map((i) => (i >= 0 ? r[i] : ''))))));
 }
-// 마일리지 일별 자료 → 월·매장 합계. month_mileage.csv에서 같은 달은 새 값으로 바꿉니다.
-const MONTH_MILE_HEAD = ['month', 'store_code', 'type', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales'];
-function monthlyMileage(t) {
-  const ix = (h) => t.head.indexOf(h), cols = MONTH_MILE_HEAD.slice(3), by = new Map();
-  for (const r of t.rows) {
-    const k = r[ix('date')].slice(0, 7) + '\u0001' + r[ix('store_code')], o = by.get(k) || cols.map(() => 0);
-    cols.forEach((c, i) => { o[i] += Number(r[ix(c)]) || 0; }); by.set(k, o);
-  }
-  return [...by].map(([k, o]) => { const [m, code] = k.split('\u0001'); return [m, code, TYPES[code.charAt(0)] || '기타', ...o.map(String)]; });
+// 마일리지 월별 기록: 매장 합계(month_mileage), 고객번호별(month_mileage_customer), 점검 목록(month_mileage_alerts)
+const MONTH_MILE_HEAD = ['month', 'store_code', 'type', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales', 'net', 'member_receipts', 'member_sales'];
+const MONTH_MILE_CUST_HEAD = MILE_CUST_HEAD, MONTH_MILE_ALERT_HEAD = ['month', ...MILE_ALERT_HEAD];
+// read(파일 이름) → {head, rows} | null. 월별 기록에 넣을 줄을 만듭니다.
+function monthlyMileage(read) {
+  const by = new Map(), at = MONTH_MILE_HEAD;
+  const add = (t, cols, make) => {
+    if (!t) return;
+    const ix = (h) => t.head.indexOf(h);
+    for (const r of t.rows) {
+      const k = r[ix('date')].slice(0, 7) + '\u0001' + r[ix('store_code')];
+      if (make && !by.has(k)) by.set(k, at.slice(3).map(() => 0));
+      const o = by.get(k); if (o) cols.forEach((c) => { o[at.indexOf(c) - 3] += Number(r[ix(c)]) || 0; });
+    }
+  };
+  add(read('mileage_daily.csv'), at.slice(3, 8), true);
+  add(read('store_daily.csv'), ['net'], false);
+  add(read('member_daily.csv'), ['member_receipts', 'member_sales'], false);
+  const total = [...by].map(([k, o]) => { const [m, code] = k.split('\u0001'); return [m, code, TYPES[code.charAt(0)] || '기타', ...o.map(String)]; });
+  const months = [...new Set(total.map((r) => r[0]))].sort();
+  const c = read('mileage_customer.csv'), al = read('mileage_alerts.csv');
+  const pickCols = (t, head, month) => t.rows.map((r) => head.map((h) => { const i = t.head.indexOf(h); return h === 'month' ? (i >= 0 ? r[i] : month(r)) : i >= 0 ? r[i] : ''; }));
+  return {
+    total,
+    cust: c ? pickCols(c, MONTH_MILE_CUST_HEAD, () => months[0] || '') : [], // 예전 형식에는 month 열이 없음 (한 달짜리)
+    alerts: al ? pickCols(al, MONTH_MILE_ALERT_HEAD, (r) => r[al.head.indexOf('date')].slice(0, 7)) : [],
+  };
 }
-function writeMonthMileage(dir, add) {
-  const f = currentFile('month_mileage.csv'), months = new Set(add.map((r) => r[0]));
-  const keep = f ? parseCsv(fs.readFileSync(f, 'utf8')).rows.filter((r) => !months.has(r[0])) : [];
-  const rows = keep.concat(add).sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
-  const t = path.join(dir, `.month_mileage-${Date.now()}.csv`);
-  fs.writeFileSync(t, toCsv(MONTH_MILE_HEAD, rows)); fs.renameSync(t, path.join(dir, 'month_mileage.csv'));
+// 고객번호가 있는 기록은 자료 기준 올해와 작년 것만 남깁니다.
+function writeMonthMileage(dir, rec, months, latest) {
+  const from = `${Number(latest.slice(0, 4)) - 1}-01`, put = (name, head, rows, limit) => {
+    const f = currentFile(name), old = f ? parseCsv(fs.readFileSync(f, 'utf8')) : null;
+    const keep = old ? old.rows.map((r) => head.map((h) => { const i = old.head.indexOf(h); return i >= 0 ? r[i] : ''; })).filter((r) => !months.has(r[0])) : [];
+    const all = keep.concat(rows.filter((r) => months.has(r[0]))).filter((r) => !limit || r[0] >= from).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    const t = path.join(dir, `.${name}-${Date.now()}`);
+    fs.writeFileSync(t, toCsv(head, all)); fs.renameSync(t, path.join(dir, name));
+  };
+  put('month_mileage.csv', MONTH_MILE_HEAD, rec.total, false);
+  put('month_mileage_customer.csv', MONTH_MILE_CUST_HEAD, rec.cust, true);
+  put('month_mileage_alerts.csv', MONTH_MILE_ALERT_HEAD, rec.alerts, true);
 }
 // 새 자료가 다른 달이면, 지금 달 자료를 월별 기록(hist_store_daily, month_item)에 붙여 둡니다
 function rollMonth(stage, newFirst) {
@@ -436,12 +460,9 @@ function rollMonth(stage, newFirst) {
     for (const r of src.rows) { const code = r[src.head.indexOf('store_code')]; const o = by.get(code) || cols.map(() => 0); cols.forEach((c, i) => { o[i] += Number(r[src.head.indexOf(c)]) || 0; }); by.set(code, o); }
     return { head: ['month', 'store_code', 'type', ...cols], rows: [...by].map(([code, o]) => [oldMonth, code, typeOf.get(code) || '기타', ...o.map(String)]) };
   });
-  // 마일리지: 매장별 한 달 합계 (고객번호별 표는 이번 달만 두고 넘기지 않습니다)
-  const mdFile = currentFile('mileage_daily.csv');
-  if (mdFile) {
-    const rows = monthlyMileage(parseCsv(fs.readFileSync(mdFile, 'utf8'))).filter((r) => r[0] === oldMonth);
-    if (rows.length) writeMonthMileage(stage, rows);
-  }
+  // 마일리지: 매장 합계 · 고객번호별 · 점검 목록
+  const mile = monthlyMileage((name) => { const f = currentFile(name); return f ? parseCsv(fs.readFileSync(f, 'utf8')) : null; });
+  if (mile.total.some((r) => r[0] === oldMonth)) writeMonthMileage(stage, mile, new Set([oldMonth]), newFirst.slice(0, 7));
   // 판매형태: 매장·판매형태 합계 (원래 한 달 합계)
   appendMonthly(stage, 'saletype_store.csv', 'month_saletype.csv', oldMonth, (src) => ({
     head: ['month', 'store_code', 'type', ...src.head.slice(1)],
@@ -765,16 +786,17 @@ function handleUpload(req, res, by, kind = 'sales') {
         console.log(`매장별 재고 갱신: ${rows}줄 · 매장 ${stores}곳 · 이동추천 ${moves.length}건 (최근주 ${weeks.join('·')}) (${by})`);
         return done(200, { ok: true, kind, items: rows, stores, moves: moves.length, weeks, uploaded_at: new Date().toISOString(), persistent: !!volumeDir });
       }
-      if (kind === 'mileage') { // 지난달 판매 엑셀에서 마일리지 합계만 가져옵니다 (매출 자료는 건드리지 않음)
+      if (kind === 'mileage') { // 지난 판매 엑셀에서 마일리지만 가져옵니다 (매출 자료는 건드리지 않음)
         const { files, meta } = await aggregate(tmp);
         if (!meta.mileage) throw new Error('엑셀에 적립마일리지·사용마일리지 열이 없습니다. 판매정보현황 엑셀이 맞는지 확인해 주세요.');
         const sf = currentFile('store_daily.csv'), st = sf ? parseCsv(fs.readFileSync(sf, 'utf8')) : { head: [], rows: [] };
         const cur = st.rows.length ? st.rows[0][st.head.indexOf('date')].slice(0, 7) : '';
-        const rows = monthlyMileage(parseCsv(files['mileage_daily.csv'])).filter((r) => r[0] !== cur);
+        const rec = monthlyMileage((name) => (files[name] ? parseCsv(files[name]) : null)), rows = rec.total.filter((r) => r[0] !== cur);
         if (!rows.length) throw new Error(meta.first.slice(0, 7) === cur ? '이번 달 자료입니다. 맨 위 판매정보현황 칸에 올려 주세요.' : '이 엑셀에는 적립하거나 사용한 마일리지가 없습니다.');
         fs.mkdirSync(dataDir, { recursive: true });
-        writeMonthMileage(dataDir, rows);
-        const months = [...new Set(rows.map((r) => r[0]))].sort(), sum = (i) => rows.reduce((s, r) => s + Number(r[i]), 0);
+        const months = [...new Set(rows.map((r) => r[0]))].sort();
+        writeMonthMileage(dataDir, rec, new Set(months), [cur, ...months].sort().pop());
+        const sum = (i) => rows.reduce((s, r) => s + Number(r[i]), 0);
         console.log(`지난달 마일리지 추가: ${months.join('·')} (${by})`);
         return done(200, { ok: true, kind, months, earned: sum(3), used: sum(4), persistent: !!volumeDir });
       }
@@ -832,7 +854,7 @@ ol { margin: 0; padding-left: 1.3em; }
 <body>
 <main>
   <h1>자료 올리기</h1>
-  <p class="muted">ERP에서 내려받은 <b>판매정보현황 엑셀(이번 달 1일부터 어제까지)</b>을 올리면 대시보드가 바로 바뀝니다. 원본 엑셀은 저장하지 않고 합계만 남깁니다. 마일리지를 쌓거나 쓴 고객은 이번 달 <b>고객번호별 합계</b>를 저장하고, 로그인한 사람만 볼 수 있습니다.</p>
+  <p class="muted">ERP에서 내려받은 <b>판매정보현황 엑셀(이번 달 1일부터 어제까지)</b>을 올리면 대시보드가 바로 바뀝니다. 원본 엑셀은 저장하지 않고 합계만 남깁니다. 마일리지를 쌓거나 쓴 고객은 <b>고객번호별 월 합계</b>를 올해와 작년 것만 저장하고, 로그인한 사람만 볼 수 있습니다.</p>
   <details class="box" id="todo" open>
     <summary style="cursor:pointer;font-weight:700;list-style:none">📋 업로드 체크리스트 — 뭘 언제 올리나</summary>
     <div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">
@@ -882,7 +904,7 @@ ol { margin: 0; padding-left: 1.3em; }
   <button id="ksend" type="button" disabled>매장별 재고 올리기</button>
   <div class="box" id="kresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">지난달 마일리지 채우기</h1>
-  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 매장별 마일리지 합계만 가져와 월별 비교에 씁니다. 매출 자료는 바뀌지 않습니다.</p>
+  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 마일리지만 가져와 월간·연간 화면에 씁니다. 매출 자료는 바뀌지 않습니다. 같은 달을 다시 올리면 새 자료로 바뀝니다.</p>
   <label class="drop" for="gfile"><b id="gdrop-title">지난달 판매정보현황 고르기</b><span class="muted" id="gdrop-sub">.xlsx 여러 개 가능</span><input id="gfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="gsend" type="button" disabled>지난달 마일리지 올리기</button>
   <div class="box" id="gresult" hidden></div>
@@ -1585,6 +1607,8 @@ http.createServer((req, res) => {
     if (pathname === '/data/mileage_daily.csv') return send(res, 200, MILE_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/mileage_customer.csv') return send(res, 200, MILE_CUST_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/mileage_alerts.csv') return send(res, 200, MILE_ALERT_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
+    if (pathname === '/data/month_mileage_customer.csv') return send(res, 200, MONTH_MILE_CUST_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
+    if (pathname === '/data/month_mileage_alerts.csv') return send(res, 200, MONTH_MILE_ALERT_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/month_mileage.csv') return send(res, 200, MONTH_MILE_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/competitors.csv') return send(res, 200, COMP_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
   }
