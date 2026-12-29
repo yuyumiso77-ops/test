@@ -39,8 +39,7 @@
   ];
   // 여러 사람이 쓰는 것으로 보이는 번호: 최근 12개월에 같은 성별 신발을 sizes가지 이상 사이즈로 사고(반품 제외) 구매가 buys건 이상
   const SHARE = { sizes: 4, buys: 10, months: 12 };
-  // 회사에서 쓰는 사이즈 표기: 남자는 규격+20 (45W → 265), 여자는 규격+30 (20W → 250). 사용자가 정한 기준
-  const shoeSize = (g, s) => 200 + +s + (g === 'M' ? 20 : 30);
+  const shoeSize = (s) => 200 + +s; // 한국 사이즈(mm): 규격 앞에 2를 붙인 값 (남 45W → 245, 여 20W → 220)
   // 구매와 맞지 않는 마일리지: 이유
   const GAP = { over: '쌓은 것보다 더 많이 씀', return: '반품했는데 적립이 일부만 취소됨', double: '교환하면서 추가 적립이 두 번 붙음' };
   const MAXRATE = (code) => (code[0] === 'B' ? 0.17 : 0.15), RECENT = 3; // 가장 높은 적립률(기본+추가+행사), 최근 가입으로 보는 개월 수
@@ -152,7 +151,7 @@
         d3.group(use, (r) => r.cust).forEach((v, id) => {
           const buys = sum(v, 'buys'); if (!(buys >= SHARE.buys)) return;
           const q = new Map(); v.forEach((r) => (r.shoes || '').split('|').forEach((x) => { const [k, c] = x.split(':'); if (c) q.set(k, (q.get(k) || 0) + +c); }));
-          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => shoeSize(g, k.slice(1))).sort(d3.ascending), M = size('M'), W = size('W');
+          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => shoeSize(k.slice(1))).sort(d3.ascending), M = size('M'), W = size('W');
           if (Math.max(M.length, W.length) < SHARE.sizes) return;
           const code = d3.greatest(d3.rollups(v, (x) => sum(x, 'buys'), (r) => r.store_code), (x) => x[1])[0];
           list.push({ cust: id, store_code: code, store: name.get(code) || code, buys, days: sum(v, 'days'), M, W, used: sum(v, 'used'), earned: sum(v, 'earned'), net: sum(v, 'net'), months: new Set(v.filter((r) => +r.earned || +r.used).map((r) => r.month)) });
