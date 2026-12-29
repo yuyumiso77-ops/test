@@ -1,5 +1,5 @@
 // 판매정보현황 엑셀을 대시보드용 합계 CSV로 바꿉니다 (scripts/*.py와 같은 규칙).
-// 매장·일자·상품 단위 합계만 만듭니다. 고객번호는 마일리지 고객별 표(mileage_customer.csv)에만 남깁니다 — 저장 공간에만 두고 저장소에는 올리지 않습니다.
+// 매장·일자·상품 단위 합계만 만듭니다. 고객번호는 마일리지 고객별 표(mileage_customer.csv, mileage_alerts.csv)에만 남깁니다 — 저장 공간에만 두고 저장소에는 올리지 않습니다.
 const ExcelJS = require('exceljs');
 
 const TYPES = { C: '백화점', D: '아울렛', B: '가두점', A: '기타' };
@@ -49,6 +49,76 @@ const NEED = ['판매일자', '판매시간', '판매번호', '매장코드', '�
 
 const MILE_HEAD = ['date', 'store_code', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales'];
 const MILE_CUST_HEAD = ['cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date'];
+const MILE_ALERT_HEAD = ['kind', 'date', 'store_code', 'cust', 'amount', 'earned', 'used', 'receipts', 'max_day', 'ref_date', 'other'];
+
+// 부정 적립·사용 점검. 규칙에 걸린 건을 고를 뿐, 부정이라고 판정하지는 않습니다. 기준을 바꾸려면 여기만 고칩니다 (public/mileage.js의 설명 글도 함께).
+const MILE_RULE = { exchangeMin: 30, monthReceipts: 5, dayReceipts: 3, bigUse: 300000, maxRate: 0.2 };
+function mileageAlerts(rows) {
+  const min = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); return m ? +m[1] * 60 + +m[2] : NaN; };
+  // 시각을 모르면 같은 날이면 가까운 것으로 봅니다 (정상 교환을 이상으로 잡지 않도록)
+  const near = (a, b) => a.date === b.date && !(Math.abs(min(a.time) - min(b.time)) > MILE_RULE.exchangeMin);
+  const alerts = [], people = new Map();
+  for (const r of rows) if (/^F\d+$/.test(r.cust)) bump(people, r.cust + '\u0001' + r.storeCode, () => []).push(r);
+  for (const list of people.values()) {
+    list.sort((a, b) => cmp(a.date, b.date) || cmp(a.time, b.time) || cmp(a.receipt, b.receipt));
+    const base = { store_code: list[0].storeCode, cust: list[0].cust };
+    const sales = new Map(), returns = new Map(), pool = [];
+    for (const r of list) {
+      if (r.sale) {
+        const s = bump(sales, r.receipt, () => ({ date: r.date, time: r.time, amount: 0, earned: 0, used: 0, open: 0 }));
+        s.amount += r.amt; s.earned += r.earned; s.used += r.used;
+        if (r.amt > 0) { s.open++; pool.push(r); }
+        continue;
+      }
+      // 같은 상품·색상·규격·금액의 앞선 판매를 찾아, 그때 쌓고 쓴 마일리지가 반품에서 되돌려졌는지 봅니다
+      const x = bump(returns, r.receipt, () => ({ date: r.date, time: r.time, amount: 0, earned: 0, used: 0, ref: '' }));
+      const gap = (s) => Math.abs(s.earned + r.earned) + Math.abs(s.used + r.used);
+      const found = pool.filter((s) => s.productCode === r.productCode && s.option === r.option && s.amt === -r.amt);
+      if (!found.length) continue; // 지난달에 산 상품 등
+      const s = found.reduce((a, b) => (gap(b) < gap(a) ? b : a));
+      pool.splice(pool.indexOf(s), 1); sales.get(s.receipt).open--;
+      x.amount += s.amt; x.earned += s.earned + r.earned; x.used += s.used + r.used; x.ref = s.date;
+    }
+    const all = [...sales.values()], back = [...returns.values()];
+    // 1) 반품했는데 적립이 덜 취소됐거나 쓴 마일리지를 돌려준 기록이 없는 건. 바로 다시 산 교환은 뺍니다.
+    const left = { earned: Math.max(0, list.reduce((s, r) => s + r.earned, 0)), used: Math.max(0, list.reduce((s, r) => s + r.used, 0)) };
+    for (const x of back) {
+      const e = Math.min(Math.max(0, x.earned), left.earned), u = Math.min(Math.max(0, x.used), left.used);
+      if (!(e || u) || all.some((s) => s.amount > 0 && near(s, x))) continue;
+      left.earned -= e; left.used -= u;
+      alerts.push({ ...base, kind: 'return', date: x.date, amount: x.amount, earned: e, used: u, ref_date: x.ref });
+    }
+    // 2) 한 고객번호로 구매가 유난히 많은 경우. 전부 반품한 영수증과 교환 영수증은 세지 않습니다.
+    const live = all.filter((s) => s.open > 0 && !back.some((x) => near(s, x))), day = new Map();
+    for (const s of live) day.set(s.date, (day.get(s.date) || 0) + 1);
+    const top = Math.max(0, ...day.values()), tot = (k) => live.reduce((a, s) => a + s[k], 0);
+    if ((tot('earned') || tot('used')) && (live.length >= MILE_RULE.monthReceipts || top >= MILE_RULE.dayReceipts)) {
+      alerts.push({ ...base, kind: 'many', date: live[live.length - 1].date, amount: tot('amount'), earned: tot('earned'), used: tot('used'), receipts: live.length, max_day: top });
+    }
+    for (const s of all) {
+      // 3) 한 번에 많이 쓴 구매  4) 있을 수 없는 값 (구매금액보다 많이 씀, 적립률이 너무 높음)
+      if (s.used >= MILE_RULE.bigUse) alerts.push({ ...base, kind: 'big', date: s.date, amount: s.amount, earned: s.earned, used: s.used });
+      if (s.used > Math.max(0, s.amount) || s.earned > Math.max(0, s.amount) * MILE_RULE.maxRate) alerts.push({ ...base, kind: 'error', date: s.date, amount: s.amount, earned: s.earned, used: s.used });
+    }
+  }
+  // 5) 취소하고 같은 상품을 다른 번호로 다시 등록한 경우 (번호 바꿔 적립)
+  //    회원 → 다른 회원(swap)은 모두, 비회원 → 회원(late)은 산 날이 지난 뒤에 바꾼 것만 봅니다.
+  const same = (r) => [r.storeCode, r.productCode, r.option, Math.abs(r.amt)].join('\u0001'), sold = new Map(), moved = new Map(), taken = new Set();
+  for (const r of rows) if (r.sale && r.amt > 0) bump(sold, same(r), () => []).push(r);
+  for (const r of rows) {
+    if (r.sale || !r.amt) continue;
+    const list = sold.get(same(r)) || [], before = (s) => s.date < r.date || (s.date === r.date && s.time <= r.time);
+    if (list.some((s) => s.cust === r.cust && r.cust && near(s, r) && s.time >= r.time)) continue; // 같은 고객이 바로 다시 삼
+    const from = list.filter((s) => s.cust === r.cust && before(s)).pop();
+    const to = from && list.find((s) => !taken.has(s) && s.cust !== r.cust && /^F\d+$/.test(s.cust) && near(s, r) && (s.earned || s.used));
+    if (!to || (!r.cust && from.date >= to.date)) continue;
+    taken.add(to);
+    const o = bump(moved, to.receipt + '\u0001' + r.cust, () => ({ kind: r.cust ? 'swap' : 'late', date: to.date, store_code: to.storeCode, cust: to.cust, amount: 0, earned: 0, used: 0, ref_date: from.date, other: r.cust }));
+    o.amount += to.amt; o.earned += to.earned; o.used += to.used;
+  }
+  alerts.push(...moved.values());
+  return alerts.sort((a, b) => cmp(a.kind, b.kind) || cmp(a.date, b.date) || cmp(a.cust, b.cust));
+}
 
 function csv(columns, rows) {
   const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -83,7 +153,7 @@ async function aggregate(file) {
       time: text(r['판매시간']).trim(),
       hour: text(r['판매시간']).trim().slice(0, 2),
       saleType: text(r['판매형태']).trim(),
-      productCode: text(r['상품코드']).trim(),
+      productCode: text(r['상품코드']).trim(), option: text(r['색상명']).trim() + '/' + text(r['규격']).trim(),
       itemNo: (() => { const it = text(r['ITEM번호']).trim(); return (it.match(/^(\d{5})/) || [])[1] || it.split(/\s+/)[0] || ''; })(),
       productName: text(r['상품명']).trim(),
       line: text(r['라인']).trim() || '기타',
@@ -230,6 +300,7 @@ async function aggregate(file) {
     }
     out['mileage_daily.csv'] = csv(MILE_HEAD, [...m.values()].map((o) => ({ ...o, use_receipts: o.rec.size }))
       .sort((a, b) => cmp(a.date, b.date) || cmp(a.store_code, b.store_code)));
+    out['mileage_alerts.csv'] = csv(MILE_ALERT_HEAD, mileageAlerts(rows));
     out['mileage_customer.csv'] = csv(MILE_CUST_HEAD, [...c.values()].filter((o) => o.mile).map((o) => ({ ...o, receipts: o.rec.size }))
       .sort((a, b) => cmp(a.cust, b.cust) || cmp(a.store_code, b.store_code)));
   }
@@ -254,7 +325,7 @@ async function aggregate(file) {
   return { files: out, meta };
 }
 
-module.exports = { aggregate, TYPES, MILE_HEAD, MILE_CUST_HEAD };
+module.exports = { aggregate, TYPES, MILE_HEAD, MILE_CUST_HEAD, MILE_ALERT_HEAD };
 
 if (require.main === module) {
   // 명령줄: node aggregate.js 판매정보현황.xlsx 출력폴더

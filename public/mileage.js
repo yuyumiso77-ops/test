@@ -1,5 +1,5 @@
 // 고객 마일리지 적립·사용 현황 (당월 매출 현황 > 고객)
-// 자료: mileage_daily(매장·일자), mileage_customer(고객번호·매장, 이번 달만), month_mileage(월·매장)
+// 자료: mileage_daily(매장·일자), mileage_customer(고객번호·매장, 이번 달만), mileage_alerts(이상 감지, 이번 달만), month_mileage(월·매장)
 // 고객번호가 들어 있으므로 로그인한 대시보드에서만 씁니다. 매장 공유 링크에는 넣지 않습니다.
 (() => {
   const D = window.dash, FJ = window.FJ, after = document.getElementById('members-section');
@@ -10,6 +10,28 @@
   const TN = { 가두점: '대리점' };
   const STEP = 20;
   let sort = 'used', query = '', shown = STEP;
+  const openKinds = new Set();
+  // 이상 감지 유형. 기준값은 aggregate.js의 MILE_RULE과 같아야 합니다.
+  const KINDS = [
+    { k: 'swap', title: '취소한 뒤 다른 고객번호로 다시 등록', by: (r) => r.earned + r.used,
+      why: '한 고객의 구매를 취소하고, 30분 안에 같은 상품을 다른 고객번호로 다시 판 건입니다. 번호를 잘못 넣어 고친 것일 수도 있고, 마일리지를 다른 번호로 옮긴 것일 수도 있습니다.',
+      cols: [['새 번호 적립', 'earned'], ['새 번호 사용', 'used'], ['구매금액', 'amount', 'mg-opt']] },
+    { k: 'return', title: '반품했는데 마일리지가 덜 정리됨', by: (r) => r.earned + r.used,
+      why: '적립이 일부만 취소됐거나, 고객이 쓴 마일리지를 돌려준 기록이 없는 반품입니다. 30분 안에 다시 산 교환과 지난달에 산 상품의 반품은 뺐습니다.',
+      cols: [['덜 취소된 적립', 'earned'], ['안 돌려준 사용', 'used'], ['반품금액', 'amount', 'mg-opt']] },
+    { k: 'many', title: '한 고객번호로 구매가 유난히 많음', by: (r) => r.receipts, person: true,
+      why: '한 매장에서 한 달 5건 이상이거나 하루 3건 이상인 번호입니다. 단골일 수도 있고, 여러 사람의 구매를 한 번호로 모은 것일 수도 있습니다.',
+      cols: [['구매', 'receipts', '', '건'], ['하루 최대', 'max_day', '', '건'], ['적립', 'earned'], ['사용', 'used', 'mg-opt'], ['구매금액', 'amount', 'mg-opt']] },
+    { k: 'late', title: '비회원 구매를 며칠 뒤 회원 적립으로 바꿈', by: (r) => r.earned + r.used,
+      why: '번호 없이 판 상품을 다른 날 취소하고, 회원번호로 다시 등록한 건입니다. 실제 구매한 고객의 번호인지 확인해 보세요.',
+      cols: [['적립', 'earned'], ['사용', 'used'], ['구매금액', 'amount', 'mg-opt']] },
+    { k: 'big', title: '한 번에 30만원 이상 사용', by: (r) => r.used,
+      why: '한 구매에서 마일리지를 30만원 이상 쓴 건입니다. 본인 확인을 했는지 매장에 물어보세요.',
+      cols: [['사용', 'used'], ['구매금액', 'amount'], ['적립', 'earned', 'mg-opt']] },
+    { k: 'error', title: '금액이 맞지 않음', by: (r) => r.used + r.earned,
+      why: '구매금액보다 많이 썼거나, 구매금액의 20%를 넘게 쌓인 건입니다. 입력 오류일 수 있습니다.',
+      cols: [['사용', 'used'], ['적립', 'earned'], ['구매금액', 'amount']] },
+  ];
 
   const sec = $('section', 'fj-section'); sec.id = 'mileage-section';
   sec.innerHTML = `
@@ -28,6 +50,20 @@
 .mg-bar input,.mg-bar select{font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-bg);color:var(--color-fg);min-width:0}
 .mg-bar input{flex:1 1 180px;max-width:280px}
 .mg-more{align-self:flex-start;margin-top:10px}
+.mg-al{border:1px solid var(--color-border-line);border-radius:12px;background:var(--color-panel);margin-top:8px;overflow:hidden}
+.mg-al>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:13px 16px;word-break:keep-all}
+.mg-al>summary::-webkit-details-marker{display:none}
+.mg-al>summary:focus-visible{outline:2px solid var(--color-fg);outline-offset:-2px;border-radius:12px}
+.mg-al>summary b{font-weight:var(--cds-font-weight-medium);flex:1 1 auto;min-width:0}
+.mg-al>summary span{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.mg-al>summary::after{content:"▾";opacity:.45;transition:transform .15s}
+.mg-al[open]>summary::after{transform:rotate(180deg)}
+.mg-al>div{padding:0 16px 14px}
+.mg-top{margin:0;font-size:14px;word-break:keep-all}
+.mg-al p{margin:0 0 8px;word-break:keep-all}
+#mileage-section .mg-al :is(th,td){background:var(--color-panel)}
+.mg-al td small{display:block;color:var(--color-fg-muted);font-size:12px;font-variant-numeric:tabular-nums}
+.mg-al td:first-child{white-space:normal;word-break:keep-all}
 .mg-id{font-variant-numeric:tabular-nums}
 @media (max-width:560px){.mg-opt{display:none}#mileage-section .fj-table td,#mileage-section .fj-table th{padding-left:6px;padding-right:6px}#mileage-section .mg-st td:first-child{white-space:normal;word-break:keep-all}}`;
   document.head.append(st);
@@ -71,6 +107,44 @@
       return out.sort((a, b) => d3.ascending(a.m, b.m)).slice(-13).map((r, i, l) => ({ ...r, label: (i === 0 || r.m.slice(5) === '01' ? r.m.slice(2, 4) + '년 ' : '') + +r.m.slice(5) + '월' }));
     },
   });
+
+  D.calc('mileage_alert', {
+    inputs: ['mileage_alerts', 'store_daily'],
+    title: '마일리지 확인이 필요한 건', description: '선택한 유통 형태·매장에서 번호를 바꾼 재등록, 반품 정리 누락, 구매가 많은 고객번호, 큰 금액 사용, 금액 오류',
+    fn: (al, sd) => {
+      const codes = FJ.pick(sd, D.params()), name = new Map(sd.map((r) => [r.store_code, r.store]));
+      return al.filter((r) => codes.has(r.store_code)).map((r) => ({ ...r, store: name.get(r.store_code) || r.store_code, amount: +r.amount, earned: +r.earned, used: +r.used, receipts: +r.receipts, max_day: +r.max_day }));
+    },
+  });
+
+  // 확인이 필요한 건: 유형마다 접어 두고, 누르면 매장·고객번호가 나옵니다
+  function alertBlock() {
+    const d = D.data('mileage_alert');
+    if (d.status !== 'ok') return null;
+    const b = block('부정 적립·사용 점검', d.data.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 매장에 먼저 확인해 보세요.' : '');
+    if (!d.data.length) { b.append($('p', 'fj-note', '평소와 다른 건이 없습니다.')); return b; }
+    const many = d3.rollups(d.data, (v) => v.length, (r) => r.store).filter((r) => r[1] >= 3).sort((x, y) => d3.descending(x[1], y[1]));
+    if (many.length > 1) b.append($('p', 'mg-top', '확인할 건이 많은 매장: ' + many.slice(0, 5).map(([n, c]) => `${n} ${c}건`).join(', ') + (many.length > 5 ? ` 외 ${many.length - 5}곳` : '')));
+    KINDS.forEach((K) => {
+      const rows = d.data.filter((r) => r.kind === K.k).sort((x, y) => d3.descending(K.by(x), K.by(y)));
+      if (!rows.length) return;
+      const x = $('details', 'mg-al'), s = $('summary'), body = $('div'), [w, t] = table(), tb = $('tbody');
+      s.append($('b', '', K.title), $('span', '', rows.length + (K.person ? '명' : '건')));
+      t.append(head([['매장 · 고객번호'], ...K.cols.map(([n, , c]) => [n, 'n ' + (c || '')])]));
+      rows.forEach((r) => {
+        const tr = $('tr'), c = $('td', '', r.store);
+        const md = FJ.md(r.date), ref = r.ref_date && r.ref_date !== r.date ? ` (${FJ.md(r.ref_date)} 구매)` : '';
+        c.append($('small', '', K.k === 'swap' ? `${r.other} → ${r.cust}` : r.cust));
+        if (!K.person) c.append($('small', '', md + (K.k === 'return' ? ' 반품' : K.k === 'swap' || K.k === 'late' ? ' 다시 등록' : '') + ref));
+        tr.append(c, ...K.cols.map(([, k, cls, unit]) => FJ.td(unit ? r[k] + unit : r[k] ? won(r[k]) : '—', 'n ' + (cls || ''))));
+        tb.append(tr);
+      });
+      t.append(tb); body.append($('p', 'fj-note', K.why), w); x.append(s, body);
+      x.open = openKinds.has(K.k); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](K.k));
+      b.append(x);
+    });
+    return b;
+  }
 
   // 적립·사용 나란한 막대 + 막대 위 금액
   function pairs(el, rows, aria) {
@@ -120,6 +194,7 @@
       card('마일리지 쓴 고객', FJ.int(v.users) + '명', `한 명당 ${v.users ? FJ.won(v.used / v.users) : '—'} · 구매 ${FJ.int(v.ur)}건`),
       card('쓴 구매의 객단가', FJ.won(v.aov), `안 쓴 회원 구매 ${FJ.won(v.naov)}`));
     el.append(k);
+    const al = alertBlock(); if (al) el.append(al);
 
     const g = $('div', 'fj-grid2'), wb = block('주별 적립·사용'), mb = block('월별 적립·사용'), wc = $('div', 'fj-chart short'), mc = $('div', 'fj-chart short');
     wb.append(legend(), wc); g.append(wb, mb); el.append(g);

@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
-const { aggregate, TYPES, MILE_HEAD, MILE_CUST_HEAD } = require('./aggregate');
+const { aggregate, TYPES, MILE_HEAD, MILE_CUST_HEAD, MILE_ALERT_HEAD } = require('./aggregate');
 
 // 정적 파일 gzip 압축 캐시 (CSV·JSON 등 텍스트 전송량을 크게 줄임)
 const COMPRESSIBLE = new Set(['.csv', '.json', '.js', '.css', '.svg', '.html', '.txt', '.webmanifest', '.map']);
@@ -1584,6 +1584,7 @@ http.createServer((req, res) => {
     if (pathname === '/data/managers.csv') return send(res, 200, MANAGER_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/mileage_daily.csv') return send(res, 200, MILE_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/mileage_customer.csv') return send(res, 200, MILE_CUST_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
+    if (pathname === '/data/mileage_alerts.csv') return send(res, 200, MILE_ALERT_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/month_mileage.csv') return send(res, 200, MONTH_MILE_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
     if (pathname === '/data/competitors.csv') return send(res, 200, COMP_HEAD.join(',') + '\n', { 'Content-Type': 'text/csv; charset=utf-8' });
   }
