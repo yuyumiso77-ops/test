@@ -182,7 +182,7 @@
         const own = d3.group(shared.use, (r) => r.cust), list = [];
         d3.group(old(ha).concat(ma.map((r) => ({ ...r, month: cur }))).filter((r) => r.month >= shared.from).map((r) => net2({ ...r, earned: +r.earned, used: +r.used })).filter((r) => r.kind !== 'owed'), (r) => r.cust).forEach((v, id) => {
           const months = [...new Set(v.map((r) => r.month))].sort(); if (months.length < REPEAT.months) return;
-          const c = own.get(id) || [], shops = d3.rollups(c, (x) => sum(x, 'buys'), (r) => r.store_code).sort((a, b) => d3.descending(a[1], b[1])).map(([code, buys]) => ({ code, buys, store: name.get(code) || code }));
+          const c = own.get(id) || [], shops = d3.groups(c, (r) => r.store_code).map(([code, x]) => { const m = x.filter((r) => +r.buys > 0).map((r) => r.month).sort(); return { code, buys: sum(x, 'buys'), store: name.get(code) || code, from: m[0] || '', to: m[m.length - 1] || '' }; }).sort((a, b) => d3.descending(a.buys, b.buys));
           if (!shops.length) shops.push({ code: v[0].store_code, buys: 0, store: name.get(v[0].store_code) || v[0].store_code });
           if (!shops.some((x) => ok({ store_code: x.code }))) return;
           list.push({ cust: id, store_code: shops[0].code, store: shops[0].store, shops, both: shops.length > 1 && shops[1].buys >= REPEAT.both, months, many: new Set(v.filter((r) => r.kind === 'many' && r.store_code === shops[0].code).map((r) => r.month)).size, // 가장 많이 산 매장 기준 (멘트용)
@@ -281,7 +281,7 @@
   // 매장 확인 멘트: 유형마다 [사실 줄, 물어볼 것, 답을 볼 때 참고]. '부정'이라는 말은 쓰지 않습니다.
   const kd = (d) => `${d.slice(0, 4) === String(new Date().getFullYear()) ? '' : d.slice(0, 4) + '년 '}${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
   const bought = (r) => (r.ref_date && r.ref_date !== r.date ? ` (${kd(r.ref_date)} 구매)` : '');
-  const shopText = (r) => r.shops.filter((x) => x.buys > 0).map((x) => `${x.store} ${x.buys}건`).join(', ');
+  const shopText = (r) => r.shops.filter((x) => x.buys > 0).sort((a, b) => d3.ascending(a.from, b.from)).map((x) => `${x.store} ${x.buys}건 (${x.from === x.to ? mName(x.from) : `${+x.from.slice(5)}~${mName(x.to)}`})`).join(' → '); // 먼저 산 매장부터
   const MENT = {
     shared: (r) => [[`최근 1년 구매 ${r.buys}건 (${r.days}일)`, `${r.kinds.filter((x) => x.hit).map((x) => x.k).join(', ')} 사이즈가 여러 가지`],
       ['어떤 고객님이신가요? (가족, 동호회, 단체 구매 등)', '최근 구매 3건은 어느 분이 사 가셨나요?'], '본사에서 가입자 이름과 가입 매장을 먼저 확인한 뒤에 보내세요. "단골이에요"로 끝나면 최근 구매 3건을 다시 물어보세요.'],
@@ -379,14 +379,14 @@
         if (i === 0 && often) group(`${REPEAT.often}개월 이상 · 먼저 보세요`, often);
         if (i === often && often < rep.length) group(`${REPEAT.months}~${REPEAT.often - 1}개월`, rep.length - often);
         const tr = $('tr'), c = $('td', '', r.store); c.append($('small', '', r.cust));
-        if (r.both) c.append($('small', 'mg-both', '두 매장 이상에서 자주 삼: ' + shopText(r)));
+        if (r.both) c.append($('small', 'mg-both', '매장을 옮겨 가며 자주 삼: ' + shopText(r)));
         c.append($('small', '', mText(r.months)), $('small', '', r.why.map(([k, n]) => `${k} ${n}건`).join(' · ')));
         if (r.share) c.append($('small', '', '여러 사람이 쓰는 것으로 보이는 번호에도 있음'));
         c.append(mentBtn('repeat', r));
         tr.append(c, FJ.td(r.months.length + '개월', 'n mg-strong'), FJ.td(won(r.used), 'n'), FJ.td(r.buys + '건', 'n mg-opt'), FJ.td(FJ.won(r.net), 'n mg-opt')); tb.append(tr);
       });
       const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
-      btn.onclick = () => saveCsv('마일리지_계속걸리는번호', [['고객번호', '많이 산 매장', '걸린 달 수', '걸린 달', '이유', '매장별 구매', '두 매장 이상에서 자주 삼', '여러 사람이 쓰는 번호', '1년 구매 건수', '구매금액', '적립', '사용'], ...rep.map((r) => [r.cust, r.store, r.months.length, r.months.join(' '), r.why.map(([k, n]) => `${k} ${n}건`).join(', '), shopText(r), r.both ? 'O' : '', r.share ? 'O' : '', r.buys, r.net, r.earned, r.used])]);
+      btn.onclick = () => saveCsv('마일리지_계속걸리는번호', [['고객번호', '많이 산 매장', '걸린 달 수', '걸린 달', '이유', '매장별 구매', '매장을 옮겨 가며 자주 삼', '여러 사람이 쓰는 번호', '1년 구매 건수', '구매금액', '적립', '사용'], ...rep.map((r) => [r.cust, r.store, r.months.length, r.months.join(' '), r.why.map(([k, n]) => `${k} ${n}건`).join(', '), shopText(r), r.both ? 'O' : '', r.share ? 'O' : '', r.buys, r.net, r.earned, r.used])]);
       t.append(tb); body.append($('p', 'fj-note', `최근 1년 중 ${REPEAT.months}개월 이상 아래 점검에 걸린 번호입니다. 자주 오는 단골이나 구매대행일 수도 있으니 본사에서 가입자를 먼저 확인해 보세요. 고객이 손해를 본 건은 세지 않습니다. 금액은 최근 1년 합계이고, 신호등 점수에 따로 더하지 않습니다.`), w, btn); x.append(s, body);
       x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x);
     }
