@@ -98,6 +98,18 @@
 .mg-al td small{display:block;color:var(--color-fg-muted);font-size:12px;font-variant-numeric:tabular-nums}
 .mg-al td:first-child{white-space:normal;word-break:keep-all}
 .mg-strong{font-weight:600}
+.mg-ment{appearance:none;font:inherit;font-size:13px;line-height:1;padding:8px 12px;margin-top:6px;border:1px solid var(--color-border-line);border-radius:8px;background:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.mg-ment:hover{border-color:var(--color-fg-muted)}
+.mg-ment:focus-visible,.mg-dlg button:focus-visible,.mg-dlg textarea:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.mg-dlg{width:min(520px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-sizing:border-box;padding:20px;border:1px solid var(--color-border-line);border-radius:14px;background:var(--color-panel);color:var(--color-fg);word-break:keep-all}
+.mg-dlg::backdrop{background:rgba(0,0,0,.5)}
+.mg-dlg h3{margin:0 0 12px;font-size:17px;font-weight:600}
+.mg-dlg textarea{display:block;width:100%;box-sizing:border-box;height:min(400px,46dvh);min-height:150px;margin:10px 0;padding:12px;font:inherit;font-size:16px;line-height:1.55;border:1px solid var(--color-border-line);border-radius:10px;background:var(--color-bg);color:var(--color-fg);resize:vertical}
+.mg-dlg p{margin:0 0 8px;font-size:14px;line-height:1.5;color:var(--color-fg-muted)}
+.mg-dlg p b{color:var(--color-fg);font-weight:600}
+.mg-dbtn{display:flex;gap:8px;margin-top:14px}
+.mg-dbtn button{appearance:none;font:inherit;font-size:15px;padding:12px 16px;border:1px solid var(--color-border-line);border-radius:10px;background:var(--color-bg);color:var(--color-fg);cursor:pointer}
+.mg-dbtn button:first-child{flex:1;background:var(--color-fg);color:var(--color-bg);border-color:var(--color-fg);font-weight:600}
 .mg-id{font-variant-numeric:tabular-nums}
 @media (max-width:560px){.mg-opt{display:none}#mileage-section .fj-table td,#mileage-section .fj-table th{padding-left:6px;padding-right:6px}#mileage-section .mg-st td:first-child{white-space:normal;word-break:keep-all}}`;
   document.head.append(st);
@@ -249,6 +261,51 @@
     return b;
   }
 
+  // 매장 확인 멘트: 유형마다 [사실 줄, 물어볼 것, 답을 볼 때 참고]. '부정'이라는 말은 쓰지 않습니다.
+  const kd = (d) => `${d.slice(0, 4) === String(new Date().getFullYear()) ? '' : d.slice(0, 4) + '년 '}${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
+  const bought = (r) => (r.ref_date && r.ref_date !== r.date ? ` (${kd(r.ref_date)} 구매)` : '');
+  const MENT = {
+    shared: (r) => [[`최근 1년 구매 ${r.buys}건 (${r.days}일)`, `${r.kinds.filter((x) => x.hit).map((x) => x.k).join(', ')} 사이즈가 여러 가지`],
+      ['어떤 고객님이신가요? (가족, 동호회, 단체 구매 등)', '최근 구매 3건은 어느 분이 사 가셨나요?'], '본사에서 가입자 이름과 가입 매장을 먼저 확인한 뒤에 보내세요. "단골이에요"로 끝나면 최근 구매 3건을 다시 물어보세요.'],
+    swap: (r) => [[`${kd(r.date)}, 판매 취소 뒤 같은 상품을 다른 번호로 다시 등록`, `처음 번호 ${r.other}`, `바뀐 번호 ${r.cust}`],
+      ['번호를 바꾼 이유가 무엇인가요?', '실제 구매하신 고객님은 어느 번호인가요?', '두 전표를 사진으로 보내 주세요.'], '바뀐 번호가 다른 건에도 되풀이해서 나오는지 보세요.'],
+    many: (r) => [[`${mName(r.month)} 구매 ${r.receipts}건 (하루 최대 ${r.max_day}건)`],
+      ['한 분이 모두 구매하신 건가요, 나눠 결제하신 건가요?', '결제 카드가 모두 같은가요?'], '건마다 결제 카드가 다르면 여러 손님의 구매를 모았을 수 있습니다.'],
+    late: (r) => [[`${kd(r.date)}, 비회원 판매를 취소하고 회원번호로 다시 등록${bought(r)}`],
+      ['고객님이 직접 요청하셨나요?', '영수증은 확인하셨나요?', '처음 전표와 다시 등록한 전표를 사진으로 보내 주세요.'], '고객이 요청한 기록이나 영수증이 없으면 한 번 더 확인하세요.'],
+    big: (r) => [[`${kd(r.date)} 마일리지 ${won(r.used)} 사용`],
+      ['고객님이 직접 오셨나요?', '본인 확인은 어떻게 하셨나요?', '전표를 사진으로 보내 주세요.'], '"전화로 요청했다"거나 "대신 써 드렸다"고 하면 고객에게 직접 확인해야 합니다.'],
+    error: (r) => [[`${kd(r.date)} 구매금액 ${won(r.amount)}`, `적립 ${won(r.earned)}, 사용 ${won(r.used)}`],
+      ['금액이 맞지 않는데, 입력이 잘못된 건가요?', '전표를 사진으로 보내 주세요.'], '입력 오류라면 전산을 고쳤는지까지 확인하세요.'],
+    owed: (r) => [[`${kd(r.date)} 반품${bought(r)}`, `고객님이 돌려받지 못한 것으로 보이는 마일리지 ${won(r.gap)}`],
+      ['반품할 때 쓰신 마일리지를 돌려드렸나요?', '아직이면 복구 요청을 부탁드립니다.', '고객님께 안내하셨는지도 알려 주세요.'], '고객이 손해를 본 건입니다. 따지기보다 복구를 부탁하는 건으로 보내세요.'],
+    over: (r) => [[`${mName(r.month)}까지 쌓은 것보다 ${won(r.gap)} 더 사용`],
+      ['행사나 본사에서 따로 받은 마일리지가 있나요?', '번호를 합치거나 옮긴 적이 있나요?'], '매장이 모르겠다고 하면 본사에 지급 기록을 확인하세요.'],
+    return: (r) => [[`${kd(r.date)} 반품${bought(r)}`, `반품 뒤에도 남아 있는 마일리지 ${won(r.gap)}`],
+      ['반품할 때 적립 취소가 빠졌나요?', '빠졌다면 정정을 부탁드립니다.', '반품 전표를 사진으로 보내 주세요.'], '한 매장에서 여러 건이면 반품 처리 방법을 함께 안내하세요.'],
+    double: (r) => [[`${kd(r.date)} 교환${bought(r)}`, `추가 적립이 두 번 된 것으로 보이는 마일리지 ${won(r.gap)}`],
+      ['교환할 때 처음 추가 적립을 취소하셨나요?', '빠졌다면 정정을 부탁드립니다.', '교환 전표를 사진으로 보내 주세요.'], '한 매장에서 여러 건이면 교환 처리 방법을 함께 안내하세요.'],
+  };
+  function mentBtn(kind, r) {
+    const btn = $('button', 'mg-ment', '확인 멘트'); btn.type = 'button'; btn.setAttribute('aria-label', `${r.store} ${r.cust} 확인 멘트`);
+    btn.onclick = () => openMent(kind, r); return btn;
+  }
+  function openMent(kind, r) {
+    const [facts, asks, tip] = MENT[kind](r), top = [`■ ${r.store}`, ...(kind === 'swap' ? [] : [`■ 고객번호 ${r.cust}`]), ...facts.map((t) => '■ ' + t)].join('\n');
+    const first = `매니저님, 안녕하세요. 마일리지 정기 점검 중 확인 부탁드릴 건이 있습니다.\n\n${top}\n\n${asks.map((t, i) => `${i + 1}) ${t}`).join('\n')}\n\n확인되시면 회신 부탁드립니다. 감사합니다.`;
+    const again = `매니저님, 안녕하세요. 지난번 문의드린 마일리지 건을 다시 한번 확인 부탁드립니다.\n\n${top}\n\n${asks.map((t, i) => `${i + 1}) ${t}`).join('\n')}\n\n회신 주시면 점검을 마무리하겠습니다. 감사합니다.`;
+    const x = $('dialog', 'mg-dlg'), h = $('h3', '', '매장 확인 멘트'), seg = $('div', 'mg-seg'), ta = $('textarea'), p1 = $('p'), p2 = $('p', '', '고객번호가 들어 있으니 단체방 말고 매장 담당자에게 1:1로 보내세요.'), bar = $('div', 'mg-dbtn'), copy = $('button', '', '복사하기'), close = $('button', '', '닫기');
+    h.id = 'mg-dlg-h'; x.setAttribute('aria-labelledby', h.id); ta.setAttribute('aria-label', '보낼 멘트 (고칠 수 있음)'); ta.value = first; p1.append($('b', '', '참고 '), document.createTextNode(tip)); copy.type = close.type = 'button';
+    [['첫 문의', first], ['다시 묻기', again]].forEach(([t, v], i, l) => { const b = $('button', '', t); b.type = 'button'; b.setAttribute('aria-pressed', String(i === 0)); b.onclick = () => { ta.value = v; copy.textContent = '복사하기'; [...seg.children].forEach((c) => c.setAttribute('aria-pressed', String(c === b))); }; seg.append(b); });
+    copy.onclick = async () => {
+      let ok = true;
+      try { await navigator.clipboard.writeText(ta.value); } catch (e) { ta.focus(); ta.select(); ok = document.execCommand('copy'); } // 복사 권한이 막힌 브라우저
+      copy.textContent = ok ? '✓ 복사됐습니다' : '글을 길게 눌러 복사해 주세요';
+    };
+    ta.oninput = () => { copy.textContent = '복사하기'; };
+    close.onclick = () => x.close(); x.onclick = (e) => { if (e.target === x) { const b = x.getBoundingClientRect(); if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom) x.close(); } }; x.addEventListener('close', () => x.remove());
+    bar.append(copy, close); x.append(h, seg, ta, p1, p2, bar); document.body.append(x); x.showModal(); copy.focus();
+  }
   function saveCsv(name, rows) {
     const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`, a = $('a');
     a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' })); a.download = name + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -259,11 +316,11 @@
     const pend = set.has(D0.end) ? D0.pending : [], ev = D0.event.filter((r) => set.has(r.month)), b = block('구매와 마일리지가 맞지 않는 고객', '산 금액으로 설명되지 않는 마일리지입니다. 전산 처리나 판매 자료에 없는 지급(온라인·본사 지급 등) 때문일 수도 있으니 먼저 확인해 보세요.'); b.id = 'mg-gap';
     const fold = (key, title, val, body) => { const x = $('details', 'mg-al'), s = $('summary'), in_ = $('div'); s.append($('b', '', title), $('span', '', val)); in_.append(...body); x.append(s, in_); x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x); };
     const people = (l) => FJ.int(new Set(l.map((r) => r.cust)).size) + '명';
-    const cell = (r, ...lines) => { const c = $('td', '', r.store); lines.filter(Boolean).forEach((t) => c.append($('small', '', t))); return c; };
+    const cell = (r, ...lines) => { const c = $('td', '', r.store); lines.filter(Boolean).forEach((t) => c.append(typeof t === 'string' ? $('small', '', t) : t)); return c; };
     const tbl = (cols, rs, make) => { const [w, t] = table(), tb = $('tbody'); t.append(head(cols)); rs.forEach((r) => { const tr = $('tr'); tr.append(...make(r)); tb.append(tr); }); t.append(tb); return w; };
     const when = (r) => (r.kind === 'over' ? '' : ` · ${FJ.md(r.date)}` + (r.ref_date && r.ref_date !== r.date ? ` (${FJ.md(r.ref_date)} 구매)` : ''));
     if (rows.length) fold('gap', '구매보다 마일리지가 많은 고객', `${people(rows)} · ${won(d3.sum(rows, (r) => r.gap))}`, [tbl([['매장 · 고객번호'], ['안 맞는 금액', 'n'], ['적립', 'n mg-opt'], ['사용', 'n mg-opt']], rows, (r) =>
-      [cell(r, r.cust, GAP[r.kind] + when(r) + (r.grant ? ` · 행사 지급 ${won(r.grant)}은 뺌` : '')), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(r.kind === 'over' ? won(r.earned) : '—', 'n mg-opt'), FJ.td(r.kind === 'over' ? won(r.used) : '—', 'n mg-opt')])]);
+      [cell(r, r.cust, GAP[r.kind] + when(r) + (r.grant ? ` · 행사 지급 ${won(r.grant)}은 뺌` : ''), mentBtn(r.kind, r)), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(r.kind === 'over' ? won(r.earned) : '—', 'n mg-opt'), FJ.td(r.kind === 'over' ? won(r.used) : '—', 'n mg-opt')])]);
     else b.append($('p', 'fj-note', '구매보다 마일리지가 많은 고객이 없습니다.'));
     if (pend.length) {
       const miss = [...new Set(pend.flatMap((r) => r.miss))].sort(), all = $('p', 'fj-note', `최근 가입했는데 쌓은 것보다 더 쓴 고객입니다. ${miss.map((m) => mName(m)).join('·')} 판매 엑셀을 "지난달 마일리지 채우기"에 올리면 맞는지 자동으로 가려집니다. 필요한 구매금액은 가장 높은 적립률로 쌓았다고 쳐도 그만큼은 샀어야 한다는 뜻입니다.`);
@@ -288,7 +345,7 @@
   // 확인이 필요한 건: 유형마다 접어 두고, 누르면 매장·고객번호가 나옵니다
   function alertBlock(data, D0, P) {
     const d = { data }, share = D0.shared.list.filter((r) => P.months.some((m) => r.months.has(m)));
-    const b = block('부정 적립·사용 점검', d.data.length || share.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 매장에 먼저 확인해 보세요.' : '');
+    const b = block('부정 적립·사용 점검', d.data.length || share.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 먼저 확인해 보세요. "확인 멘트"를 누르면 매장에 보낼 글이 나옵니다.' : '');
     if (D0.shared.missing.length) b.append($('p', 'fj-note', `${D0.shared.missing.map((m) => mName(m)).join('·')} 자료에는 옷(또는 신발) 사이즈가 없어 '여러 사람이 쓰는 번호' 점검에 다 들어가지 못했습니다. 그 달 판매 엑셀을 다시 올리면 들어갑니다.`));
     if (!d.data.length && !share.length) { b.append($('p', 'fj-note', '평소와 다른 건이 없습니다.')); return b; }
     if (share.length) {
@@ -300,7 +357,7 @@
       share.forEach((r, i) => {
         if (i === 0 && two) group('두 가지 이상에서 걸림 · 먼저 보세요', two);
         if (i === two && two < share.length) group('한 가지에서만 걸림', share.length - two);
-        const tr = $('tr'), c = $('td', '', r.store); c.append($('small', '', r.cust), ...sizes(r).map((v) => $('small', '', v)));
+        const tr = $('tr'), c = $('td', '', r.store); c.append($('small', '', r.cust), ...sizes(r).map((v) => $('small', '', v)), mentBtn('shared', r));
         const n1 = FJ.td(r.buys + '건', 'n'); n1.append($('small', '', r.days + '일'));
         tr.append(c, n1, FJ.td(won(r.used), 'n mg-strong'), FJ.td(won(r.earned), 'n mg-opt'), FJ.td(FJ.won(r.net), 'n mg-opt')); tb.append(tr);
       });
@@ -321,6 +378,7 @@
         c.append($('small', '', K.k === 'swap' ? `${r.other} → ${r.cust}` : r.cust));
         if (K.person && mode === 'year') c.append($('small', '', mName(r.month)));
         if (!K.person) c.append($('small', '', md + (K.k === 'owed' ? ' 반품' : K.k === 'swap' || K.k === 'late' ? ' 다시 등록' : '') + ref));
+        c.append(mentBtn(K.k, r));
         tr.append(c, ...K.cols.map(([, k, cls, unit]) => FJ.td(unit ? r[k] + unit : r[k] ? won(r[k]) : '—', 'n ' + (cls || ''))));
         tb.append(tr);
       });
