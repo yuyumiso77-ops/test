@@ -7,5 +7,7 @@ uploaded/
 public/data/managers.csv
 managers*.csv
 competitors*.csv
+mileage_*.csv
+month_mileage.csv
 feedback*.jsonl
 .store_link_secret

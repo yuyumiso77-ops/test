@@ -34,7 +34,7 @@ Node 18 이상에서 `npm install` 후 실행합니다 (엑셀 읽기용 exceljs
 2. 대시보드 위쪽의 **자료 올리기**(`/upload`)에서 파일을 끌어다 놓고 **올리고 대시보드 갱신**을 누릅니다.
 3. 서버가 엑셀을 합산해(30초 안팎) 대시보드를 바로 바꿉니다. 대시보드 위쪽에 자료 기간과 갱신 시각이 나옵니다.
 
-원본 엑셀과 고객번호는 저장하지 않고 합계 CSV만 저장합니다.
+원본 엑셀은 저장하지 않고 합계 CSV만 저장합니다. 고객번호는 마일리지 고객별 표(`mileage_customer.csv`, 이번 달만)에만 남기며, 저장 공간(Volume)에만 있고 저장소에는 올리지 않습니다.
 
 새 달 자료(예: 12월 1일 자료)를 처음 올리면, 그전까지 쓰던 달(11월) 자료가 월별 기록(`hist_store_daily.csv`, `month_item.csv`)에 자동으로 옮겨집니다. 그래서 매달 마지막 날까지의 자료를 꼭 한 번 올린 뒤 다음 달로 넘어가 주세요.
 
@@ -79,6 +79,7 @@ node aggregate.js 판매정보현황.xlsx public/data
 | `public/data/gender_item_daily.csv` | 매장·일자·성별·아이템: 순매출, 수량 |
 | `public/data/month_member.csv`, `month_saletype.csv`, `month_product.csv` (+ `ly_` 2025년) | 월별 회원·판매형태·상품 상위 합계 |
 | `public/data/targets.csv` | 월 목표 (month, level: 전체/유통사/매장, key, target) |
+| `mileage_daily.csv`, `mileage_customer.csv`, `month_mileage.csv` (저장 공간에만) | 매장·일자별 / 고객번호·매장별(이번 달) / 월·매장별 적립·사용 마일리지 |
 | `public/data/member_daily.csv` | 매장·일자별: 회원/비회원 매출·영수증, 신규 가입 회원 수와 매출 (고객번호 없음) |
 | `scripts/aggregate_sales.py` | 엑셀 데이터를 매출 CSV로 합산하는 스크립트 |
 | `scripts/aggregate_gender.py` | 엑셀 데이터를 성별 CSV로 합산하는 스크립트 |

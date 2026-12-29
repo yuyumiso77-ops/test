@@ -1,5 +1,5 @@
 // 판매정보현황 엑셀을 대시보드용 합계 CSV로 바꿉니다 (scripts/*.py와 같은 규칙).
-// 고객번호 같은 원본 값은 내보내지 않고, 매장·일자·상품 단위 합계만 만듭니다.
+// 매장·일자·상품 단위 합계만 만듭니다. 고객번호는 마일리지 고객별 표(mileage_customer.csv)에만 남깁니다 — 저장 공간에만 두고 저장소에는 올리지 않습니다.
 const ExcelJS = require('exceljs');
 
 const TYPES = { C: '백화점', D: '아울렛', B: '가두점', A: '기타' };
@@ -47,6 +47,9 @@ async function readRows(file) {
 const NEED = ['판매일자', '판매시간', '판매번호', '매장코드', '매장명', '상품코드', '상품명', '판매구분', '판매형태', '고객번호',
   'TAG가', '판매수량', '판매금액', '확정금액', '년도', '라인', '성별', '아이템', '시즌'];
 
+const MILE_HEAD = ['date', 'store_code', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales'];
+const MILE_CUST_HEAD = ['cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date'];
+
 function csv(columns, rows) {
   const esc = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
   return [columns.join(','), ...rows.map((r) => columns.map((c) => esc(r[c])).join(','))].join('\n') + '\n';
@@ -89,6 +92,7 @@ async function aggregate(file) {
       gender: genderRaw === 'Man' ? '남성' : genderRaw === 'Woman' ? '여성' : '구분 없음',
       year: text(r['년도']).trim(), season: text(r['시즌']).trim(),
       cust, member: cust !== '',
+      earned: num(r['적립마일리지']), used: num(r['사용마일리지']), promo: text(r['프로모션명']).trim(),
     });
   }
   if (!rows.length) throw new Error('판매 줄을 하나도 찾지 못했습니다. 판매일자 열을 확인해 주세요.');
@@ -203,6 +207,33 @@ async function aggregate(file) {
     out['member_daily.csv'] = csv(['date', 'store_code', 'member_net', 'nonmember_net', 'member_sales', 'nonmember_sales', 'member_receipts', 'nonmember_receipts', 'new_members', 'new_member_net'], list);
   }
 
+  // mileage_daily, mileage_customer (적립·사용마일리지 열이 없는 엑셀이면 머리글만 만듭니다)
+  // 반품 줄의 마일리지는 음수라, 합계는 적립·사용 취소를 뺀 값입니다. event_earned = '마일리지' 행사가 붙은 판매의 적립액
+  {
+    const recUse = new Set();
+    for (const r of rows) if (r.sale && r.used > 0) recUse.add(r.receipt);
+    const m = new Map(), c = new Map();
+    for (const r of rows) {
+      const useSale = r.sale && recUse.has(r.receipt);
+      if (r.earned || r.used || useSale) {
+        const o = bump(m, r.date + '\u0001' + r.storeCode, () => ({ date: r.date, store_code: r.storeCode, earned: 0, used: 0, event_earned: 0, use_sales: 0, rec: new Set() }));
+        o.earned += r.earned; o.used += r.used;
+        if (r.promo.includes('마일리지')) o.event_earned += r.earned;
+        if (useSale) { o.use_sales += r.amt; o.rec.add(r.receipt); }
+      }
+      if (/^F\d+$/.test(r.cust)) { // 회원번호 형식만 남깁니다
+        const o = bump(c, r.cust + '\u0001' + r.storeCode, () => ({ cust: r.cust, store_code: r.storeCode, net: 0, earned: 0, used: 0, last_date: '', rec: new Set() }));
+        o.net += r.amt; o.earned += r.earned; o.used += r.used;
+        if (r.sale) { o.rec.add(r.receipt); if (r.date > o.last_date) o.last_date = r.date; }
+        if (r.earned || r.used) o.mile = true;
+      }
+    }
+    out['mileage_daily.csv'] = csv(MILE_HEAD, [...m.values()].map((o) => ({ ...o, use_receipts: o.rec.size }))
+      .sort((a, b) => cmp(a.date, b.date) || cmp(a.store_code, b.store_code)));
+    out['mileage_customer.csv'] = csv(MILE_CUST_HEAD, [...c.values()].filter((o) => o.mile).map((o) => ({ ...o, receipts: o.rec.size }))
+      .sort((a, b) => cmp(a.cust, b.cust) || cmp(a.store_code, b.store_code)));
+  }
+
   // gender_daily, gender_item_daily
   {
     const g = new Map(), gi = new Map();
@@ -219,11 +250,11 @@ async function aggregate(file) {
   }
 
   const net = rows.reduce((s, r) => s + r.amt, 0);
-  const meta = { first, last, rows: rows.length, stores: new Set(rows.map((r) => r.storeCode)).size, net };
+  const meta = { mileage: header.includes('적립마일리지') && header.includes('사용마일리지'), first, last, rows: rows.length, stores: new Set(rows.map((r) => r.storeCode)).size, net };
   return { files: out, meta };
 }
 
-module.exports = { aggregate };
+module.exports = { aggregate, TYPES, MILE_HEAD, MILE_CUST_HEAD };
 
 if (require.main === module) {
   // 명령줄: node aggregate.js 판매정보현황.xlsx 출력폴더

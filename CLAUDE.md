@@ -37,6 +37,7 @@ fj_auth    = base64url(id) + '.' + HMAC_sha256(authSecret, 'uid:'+id)
   - 스크립트 순서: `voice.js` → `qhistory.js` → `now.js` → `nav.js`(모두 defer, 즉시 마운트). tab-weak에 붙인 섹션은 nav.js가 매장 관리로 옮긴다.
 - **FJ 헬퍼**(`window.FJ`): `won/wonShort/pct/signed/tone/int`, `sameDateLY/sameDayLY`(전년 같은 날짜/요일=364일 전), `lyPick`, `retailer`(유통사 분류), `groupTbody`(유통형태별 소계 행), `td/dayCell/barCell`, `li`(인사이트 리스트), `hbars/bars`. 추가하면 `return {...}` export에 등록.
 - **주요 데이터 소스**: `store_daily`(일별 매장 순매출: date,store_code,type,sales,net,tag,qty,receipts…), `ly_store_daily`(작년), 집계 calc(`kpi,yoy,retailer_mix,stores,stores_ly,members,weekday,cat_items,forecast,monthly` 등).
+- **마일리지**(`public/mileage.js`, 당월 매출 현황 > 고객): 판매정보현황의 `적립마일리지·사용마일리지` 열. `mileage_daily`(매장·일자), `month_mileage`(월·매장), `mileage_customer`(고객번호별, 이번 달만). **고객번호가 있으므로 `dataDir`에만 두고 커밋·매장 공유 링크·외부 전송 금지.**
 - **색 팔레트**: 카테고리 `--c1/--c2/--c3`(라이트/다크 각각 검증 통과값), 상태색 `--color-ok`(초록)/`--color-bad`(빨강). 차트는 `dash.colors` 사용. 다크/라이트 토큰은 `--color-*`.
 - **정적 파일 gzip**: `server.js` 정적 서빙에서 CSV·JSON·JS를 gzip(메모리 캐시). 큰 CSV 전송량 절감.
 - **매장 공유 링크**: `storeReport.js`가 `/s/<code>/<sig>`(HMAC) 페이지와 `오늘의 질문` 피드백(`feedback.jsonl`, `/api/feedback`)을 담당.

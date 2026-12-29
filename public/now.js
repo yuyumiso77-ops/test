@@ -7,7 +7,7 @@
     ['요약', '신장·역신장 원인 · 어제 실적 · 월 마감 예상 · 목표 · 유통사별 합계', true, ['cause-sec', 'retailer-mix', 'brief', 'forecast', 'targets']],
     ['일별·주별 흐름', '매출 신호등 · 일별·요일별 · 실적표 · 주별 매출 · 시간대', true, ['daily', 'signal-cal', 'weekday-sec', 'daily-table-section', 'weekly', 'hours']],
     ['매장·유통', '매장별 · 유통사 베스트/워스트 · 유통·판매 형태', false, ['stores-section', 'retailers', '@types']],
-    ['고객', '회원·비회원 · 남성·여성', false, ['members-section', 'gender-section']],
+    ['고객', '회원·비회원 · 마일리지 적립·사용 · 남성·여성', false, ['members-section', 'mileage-section', 'gender-section']],
   ];
   const $ = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 
