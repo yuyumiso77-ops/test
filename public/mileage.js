@@ -12,8 +12,8 @@
   let sort = 'used', query = '', shown = STEP;
   let mode = 'now', pickM = '', pickY = ''; // now 당월 · month 월간 · year 연간
   // 매장 신호등: 한 달 점수. 3점 이상 빨강, 2점 노랑. 월간·연간도 같은 기준이고 연간은 한 달 평균 점수로 봅니다.
-  const POINT = { error: 3, swap: 2, return: 1, many: 1, late: 1, big: 1 }, RED = 3, YELLOW = 2, HIGH = 2; // HIGH: 순매출 중 사용 비중이 전체 평균의 몇 배면 1점
-  const SHORT = { error: '금액 오류', swap: '번호 바꿔 재등록', return: '반품 정리 누락', many: '잦은 구매', late: '뒤늦은 적립', big: '30만원 이상 사용' };
+  const POINT = { error: 3, swap: 2, over: 2, return: 1, double: 1, many: 1, late: 1, big: 1 }, RED = 3, YELLOW = 2, HIGH = 2; // HIGH: 순매출 중 사용 비중이 전체 평균의 몇 배면 1점
+  const SHORT = { error: '금액 오류', swap: '번호 바꿔 재등록', over: '쌓은 것보다 더 씀', return: '반품 적립 덜 취소', double: '추가 적립 두 번', many: '잦은 구매', late: '뒤늦은 적립', big: '30만원 이상 사용' };
   const LIGHT = { r: '위험', y: '주의', g: '정상' };
   const openKinds = new Set();
   // 이상 감지 유형. 기준값은 aggregate.js의 MILE_RULE과 같아야 합니다.
@@ -21,9 +21,6 @@
     { k: 'swap', title: '취소한 뒤 다른 고객번호로 다시 등록', by: (r) => r.earned + r.used,
       why: '한 고객의 구매를 취소하고, 30분 안에 같은 상품을 다른 고객번호로 다시 판 건입니다. 번호를 잘못 넣어 고친 것일 수도 있고, 마일리지를 다른 번호로 옮긴 것일 수도 있습니다.',
       cols: [['새 번호 적립', 'earned'], ['새 번호 사용', 'used'], ['구매금액', 'amount', 'mg-opt']] },
-    { k: 'return', title: '반품했는데 마일리지가 덜 정리됨', by: (r) => r.earned + r.used,
-      why: '적립이 일부만 취소됐거나, 고객이 쓴 마일리지를 돌려준 기록이 없는 반품입니다. 30분 안에 다시 산 교환과 지난달에 산 상품의 반품은 뺐습니다.',
-      cols: [['덜 취소된 적립', 'earned'], ['안 돌려준 사용', 'used'], ['반품금액', 'amount', 'mg-opt']] },
     { k: 'many', title: '한 고객번호로 구매가 유난히 많음', by: (r) => r.receipts, person: true,
       why: '한 매장에서 한 달 5건 이상이거나 하루 3건 이상인 번호입니다. 단골일 수도 있고, 여러 사람의 구매를 한 번호로 모은 것일 수도 있습니다.',
       cols: [['구매', 'receipts', '', '건'], ['하루 최대', 'max_day', '', '건'], ['적립', 'earned'], ['사용', 'used', 'mg-opt'], ['구매금액', 'amount', 'mg-opt']] },
@@ -36,7 +33,13 @@
     { k: 'error', title: '금액이 맞지 않음', by: (r) => r.used + r.earned,
       why: '구매금액보다 많이 썼거나, 구매금액의 20%를 넘게 쌓인 건입니다. 입력 오류일 수 있습니다.',
       cols: [['사용', 'used'], ['적립', 'earned'], ['구매금액', 'amount']] },
+    { k: 'owed', title: '고객이 돌려받지 못한 마일리지', by: (r) => r.gap,
+      why: '반품했는데 쓴 마일리지를 돌려준 기록이 없어 고객이 손해를 본 건입니다. 남은 적립을 뺀 금액이고, 신호등 점수에는 넣지 않습니다.',
+      cols: [['못 받은 금액', 'gap'], ['반품금액', 'amount']] },
   ];
+  // 구매와 맞지 않는 마일리지: 이유
+  const GAP = { over: '쌓은 것보다 더 많이 씀', return: '반품했는데 적립이 일부만 취소됨', double: '교환하면서 추가 적립이 두 번 붙음' };
+  const MAXRATE = (code) => (code[0] === 'B' ? 0.17 : 0.15), RECENT = 3; // 가장 높은 적립률(기본+추가+행사), 최근 가입으로 보는 개월 수
 
   const sec = $('section', 'fj-section'); sec.id = 'mileage-section';
   sec.innerHTML = `
@@ -90,6 +93,7 @@
 #mileage-section .mg-al :is(th,td){background:var(--color-panel)}
 .mg-al td small{display:block;color:var(--color-fg-muted);font-size:12px;font-variant-numeric:tabular-nums}
 .mg-al td:first-child{white-space:normal;word-break:keep-all}
+.mg-strong{font-weight:600}
 .mg-id{font-variant-numeric:tabular-nums}
 @media (max-width:560px){.mg-opt{display:none}#mileage-section .fj-table td,#mileage-section .fj-table th{padding-left:6px;padding-right:6px}#mileage-section .mg-st td:first-child{white-space:normal;word-break:keep-all}}`;
   document.head.append(st);
@@ -114,15 +118,34 @@
       const cu = (rows, m) => rows.filter(ok).map((r) => ({ month: m || r.month, id: r.cust, code: r.store_code, receipts: +r.receipts, net: +r.net, earned: +r.earned, used: +r.used, last: r.last_date }));
       const al = (rows, m) => rows.filter(ok).map((r) => ({ ...r, month: m || r.month, store: name.get(r.store_code) || r.store_code, amount: +r.amount, earned: +r.earned, used: +r.used, receipts: +r.receipts, max_day: +r.max_day }));
       const old = (rows) => rows.filter((r) => r.month !== cur);
+      // 반품에서 남은 적립과 돌려주지 않은 사용을 서로 뺍니다. 남으면 return(고객 이득), 모자라면 owed(고객 손해).
+      const net2 = (r) => { if (r.kind !== 'return') return { ...r, gap: r.earned }; const g = r.earned - r.used; return { ...r, kind: g > 0 ? 'return' : 'owed', gap: Math.abs(g) }; };
+      const alerts = al(old(ha)).concat(al(ma, cur)).map(net2).filter((r) => r.kind !== 'owed' || r.gap > 0);
       const weeks = Array.from(d3.group(daily, (r) => FJ.weekStart(r.date)), ([w, v]) => ({ w, a: sum(v, 'earned'), b: sum(v, 'used') })).sort((x, y) => d3.ascending(x.w, y.w));
       weeks.forEach((r) => { const e = FJ.shiftDays(r.w, 6), f = r.w < first ? first : r.w, l = e > last ? last : e; r.label = `${+f.slice(5, 7)}/${+f.slice(8)}~${+l.slice(8)}`; });
+      // 가입한 달부터 지금까지 자료가 다 있는 고객은 쌓은 것보다 더 쓸 수 없습니다. 매장 필터와 상관없이 전체 구매로 계산합니다.
+      const G = (() => {
+        const have = new Set([...(mc.length ? [cur] : []), ...hc.map((r) => r.month)]), end = [...have].sort().pop() || '', over = [], pending = [];
+        const next = (m) => FJ.shiftDays(m + '-28', 5).slice(0, 7), recent = d3.range(RECENT).reduce((m) => FJ.shiftDays(m + '-01', -1).slice(0, 7), end || '2000-01');
+        const owed = d3.rollup(old(ha).concat(ma).filter((r) => r.kind === 'return' && +r.used > +r.earned), (v) => sum(v, 'used') - sum(v, 'earned'), (r) => r.cust);
+        d3.group(old(hc).concat(mc.map((r) => ({ ...r, month: cur }))), (r) => r.cust).forEach((v, id) => {
+          const join = id.slice(1, 5) + '-' + id.slice(5, 7), used = sum(v, 'used'), earned = sum(v, 'earned'), gap = used - earned - (owed.get(id) || 0);
+          if (gap < 500 || !/-(0[1-9]|1[0-2])$/.test(join) || join > end) return; // 500원 미만은 끝자리 차이
+          const miss = []; for (let m = join; m <= end && miss.length < 30; m = next(m)) if (!have.has(m)) miss.push(m);
+          if (miss.length && join < recent) return;
+          const by = v.filter((r) => +r.used > 0), code = (by.length ? by : v).reduce((a, b) => (+b.used > +a.used ? b : a)).store_code;
+          const row = { kind: 'over', cust: id, store_code: code, store: name.get(code) || code, month: d3.max(by, (r) => r.month) || end, date: d3.max(v, (r) => r.last_date) || '', amount: sum(v, 'net'), earned, used, gap, join, miss };
+          if (miss.length) pending.push({ ...row, need: gap / MAXRATE(code) }); else over.push(row);
+        });
+        return { over: over.filter(ok), pending: pending.filter(ok).sort((a, b) => d3.descending(a.gap, b.gap)), end };
+      })();
       // 신호등의 사용 비중 기준은 필터와 상관없이 전체 매장 평균
       const active = new Set(md.map((r) => r.store_code)), avg = new Map([[cur, sum(md, 'used') / d3.sum(active, (c) => net.get(c) || 0)]]);
       d3.group(old(hm), (r) => r.month).forEach((v, m) => { if (v.every((r) => n(r.net) != null)) avg.set(m, sum(v, 'used') / sum(v, 'net')); });
       return [{ avg, cur, last, done: !!last && FJ.shiftDays(last, 1).slice(0, 7) !== cur, has: md.length > 0,
         months: [...new Set([...(md.length ? [cur] : []), ...old(hm).map((r) => r.month)])].sort(),
         custMonths: new Set([...(mc.length ? [cur] : []), ...hc.map((r) => r.month)]),
-        rows: past.concat(now), cust: cu(old(hc)).concat(cu(mc, cur)), alerts: al(old(ha)).concat(al(ma, cur)), weeks, name, typeOf }];
+        rows: past.concat(now), cust: cu(old(hc)).concat(cu(mc, cur)), alerts: alerts.concat(G.over), pending: G.pending, end: G.end, weeks, name, typeOf }];
     },
   });
 
@@ -174,7 +197,7 @@
       const count = {}, hist = v.slice().sort((a, b) => d3.ascending(a.month, b.month)).map((r) => {
         const al = (by.get(code) && by.get(code).get(r.month)) || [], high = r.net > 0 && r.used / r.net > d.avg.get(r.month) * HIGH;
         al.forEach((x) => { count[x.kind] = (count[x.kind] || 0) + 1; });
-        const p = d3.sum(al, (x) => POINT[x.kind]) + (high ? 1 : 0);
+        const p = d3.sum(al, (x) => POINT[x.kind] || 0) + (high ? 1 : 0);
         return { m: r.month, p, high, lv: lv(p) };
       });
       const p = d3.mean(hist, (h) => h.p), why = Object.keys(POINT).filter((k) => count[k]).map((k) => `${SHORT[k]} ${count[k]}건`);
@@ -199,7 +222,37 @@
     if (all.some((x) => x.lv === 'r')) b.append(list('r')); else b.append($('p', 'fj-note', '빨강 매장이 없습니다.'));
     const fold = (key, title, body) => { const x = $('details', 'mg-al'), s = $('summary'), in_ = $('div'); s.append($('b', '', title)); in_.append(body); x.append(s, in_); x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x); };
     if (all.some((x) => x.lv === 'y')) fold('yellow', `주의 매장 ${all.filter((x) => x.lv === 'y').length}곳`, list('y'));
-    fold('rule', '점수 기준', $('p', 'fj-note', `한 건마다 금액 오류 ${POINT.error}점, 번호 바꿔 재등록 ${POINT.swap}점, 반품 정리 누락·잦은 구매·뒤늦은 적립·30만원 이상 사용은 1점입니다. 순매출 중 마일리지 사용 비중이 전체 평균의 ${HIGH}배를 넘으면 1점을 더합니다. ${RED}점 이상은 빨강, ${YELLOW}점은 노랑입니다.` + (year ? ' 연간은 한 달 평균 점수입니다.' : '')));
+    fold('rule', '점수 기준', $('p', 'fj-note', `한 건마다 금액 오류 ${POINT.error}점, 번호 바꿔 재등록·쌓은 것보다 더 씀 ${POINT.swap}점, 반품 적립 덜 취소·추가 적립 두 번·잦은 구매·뒤늦은 적립·30만원 이상 사용은 1점입니다. 순매출 중 마일리지 사용 비중이 전체 평균의 ${HIGH}배를 넘으면 1점을 더합니다. ${RED}점 이상은 빨강, ${YELLOW}점은 노랑입니다.` + (year ? ' 연간은 한 달 평균 점수입니다.' : '')));
+    return b;
+  }
+
+  // 구매와 마일리지가 맞지 않는 고객: 명단은 접어 두고, 엑셀용 파일로 받을 수 있습니다
+  function gapBlock(D0, P) {
+    const set = new Set(P.months), rows = D0.alerts.filter((r) => GAP[r.kind] && set.has(r.month)).sort((a, b) => d3.descending(a.gap, b.gap));
+    const pend = set.has(D0.end) ? D0.pending : [], b = block('구매와 마일리지가 맞지 않는 고객', '산 금액으로 설명되지 않는 마일리지입니다. 전산 처리나 판매 자료에 없는 지급(온라인·본사 지급 등) 때문일 수도 있으니 먼저 확인해 보세요.'); b.id = 'mg-gap';
+    const fold = (key, title, val, body) => { const x = $('details', 'mg-al'), s = $('summary'), in_ = $('div'); s.append($('b', '', title), $('span', '', val)); in_.append(...body); x.append(s, in_); x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x); };
+    const people = (l) => FJ.int(new Set(l.map((r) => r.cust)).size) + '명';
+    const cell = (r, ...lines) => { const c = $('td', '', r.store); lines.filter(Boolean).forEach((t) => c.append($('small', '', t))); return c; };
+    const tbl = (cols, rs, make) => { const [w, t] = table(), tb = $('tbody'); t.append(head(cols)); rs.forEach((r) => { const tr = $('tr'); tr.append(...make(r)); tb.append(tr); }); t.append(tb); return w; };
+    const when = (r) => (r.kind === 'over' ? '' : ` · ${FJ.md(r.date)}` + (r.ref_date && r.ref_date !== r.date ? ` (${FJ.md(r.ref_date)} 구매)` : ''));
+    if (rows.length) fold('gap', '구매보다 마일리지가 많은 고객', `${people(rows)} · ${won(d3.sum(rows, (r) => r.gap))}`, [tbl([['매장 · 고객번호'], ['안 맞는 금액', 'n'], ['적립', 'n mg-opt'], ['사용', 'n mg-opt']], rows, (r) =>
+      [cell(r, r.cust, GAP[r.kind] + when(r)), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(r.kind === 'over' ? won(r.earned) : '—', 'n mg-opt'), FJ.td(r.kind === 'over' ? won(r.used) : '—', 'n mg-opt')])]);
+    else b.append($('p', 'fj-note', '구매보다 마일리지가 많은 고객이 없습니다.'));
+    if (pend.length) {
+      const miss = [...new Set(pend.flatMap((r) => r.miss))].sort(), all = $('p', 'fj-note', `최근 가입했는데 쌓은 것보다 더 쓴 고객입니다. ${miss.map((m) => mName(m)).join('·')} 판매 엑셀을 "지난달 마일리지 채우기"에 올리면 맞는지 자동으로 가려집니다. 필요한 구매금액은 가장 높은 적립률로 쌓았다고 쳐도 그만큼은 샀어야 한다는 뜻입니다.`);
+      fold('pend', '지난달 자료가 있어야 판단되는 고객', people(pend), [all, tbl([['매장 · 고객번호'], ['더 쓴 금액', 'n'], ['필요한 지난 구매', 'n']], pend, (r) => [cell(r, r.cust, mName(r.join, true) + ' 가입'), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(FJ.won(r.need), 'n')])]);
+    }
+    if (rows.length || pend.length) {
+      const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
+      btn.onclick = () => {
+        const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`, line = (a) => a.map(q).join(',');
+        const out = [line(['구분', '고객번호', '매장', '이유', '맞지 않는 금액', '날짜', '구매한 날짜', '적립', '사용', '필요한 지난 구매금액']),
+          ...rows.map((r) => line(['맞지 않음', r.cust, r.store, GAP[r.kind], r.gap, r.date, r.ref_date, r.kind === 'over' ? r.earned : '', r.kind === 'over' ? r.used : '', ''])),
+          ...pend.map((r) => line(['지난달 자료 필요', r.cust, r.store, '최근 가입인데 쌓은 것보다 더 씀', r.gap, r.date, '', r.earned, r.used, Math.round(r.need)]))];
+        const a = $('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv' })); a.download = `마일리지_안맞는고객_${P.name.replace(/ /g, '')}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+      b.append(btn);
+    }
     return b;
   }
 
@@ -219,7 +272,7 @@
         const md = FJ.md(r.date), ref = r.ref_date && r.ref_date !== r.date ? ` (${FJ.md(r.ref_date)} 구매)` : '';
         c.append($('small', '', K.k === 'swap' ? `${r.other} → ${r.cust}` : r.cust));
         if (K.person && mode === 'year') c.append($('small', '', mName(r.month)));
-        if (!K.person) c.append($('small', '', md + (K.k === 'return' ? ' 반품' : K.k === 'swap' || K.k === 'late' ? ' 다시 등록' : '') + ref));
+        if (!K.person) c.append($('small', '', md + (K.k === 'owed' ? ' 반품' : K.k === 'swap' || K.k === 'late' ? ' 다시 등록' : '') + ref));
         tr.append(c, ...K.cols.map(([, k, cls, unit]) => FJ.td(unit ? r[k] + unit : r[k] ? won(r[k]) : '—', 'n ' + (cls || ''))));
         tb.append(tr);
       });
@@ -308,7 +361,7 @@
     // 고객번호 기록은 올해와 작년만 보관합니다 (server.js writeMonthMileage)
     const keepFrom = `${+D0.months[D0.months.length - 1].slice(0, 4) - 1}-01`, gone = noCust.every((m) => m < keepFrom);
     const re = (what) => gone ? `${what} 올해와 작년 것만 보관합니다.` : `${noCust.map((m) => mName(m)).join('·')}은 ${what} 없습니다. 자료 올리기의 "지난달 마일리지 채우기"에 그 달 판매 엑셀을 다시 올리면 나옵니다.`;
-    if (known) { const set = new Set(P.months); el.append(lightBlock(L), alertBlock(D0.alerts.filter((r) => set.has(r.month)))); }
+    if (known) { const set = new Set(P.months); el.append(lightBlock(L), gapBlock(D0, P), alertBlock(D0.alerts.filter((r) => !GAP[r.kind] && set.has(r.month)))); }
 
     // 차트: 당월은 주별+월별, 월간은 최근 13개월, 연간은 그해 월별+연도별
     const month = (m) => { const r = D0.rows.filter((x) => x.month === m); return { a: sum(r, 'earned'), b: sum(r, 'used') }; };

@@ -71,12 +71,13 @@ function mileageAlerts(rows) {
         continue;
       }
       // 같은 상품·색상·규격·금액의 앞선 판매를 찾아, 그때 쌓고 쓴 마일리지가 반품에서 되돌려졌는지 봅니다
-      const x = bump(returns, r.receipt, () => ({ date: r.date, time: r.time, amount: 0, earned: 0, used: 0, ref: '' }));
+      const x = bump(returns, r.receipt, () => ({ date: r.date, time: r.time, amount: 0, earned: 0, used: 0, ref: '', back: 0, cut: 0 }));
       const gap = (s) => Math.abs(s.earned + r.earned) + Math.abs(s.used + r.used);
       const found = pool.filter((s) => s.productCode === r.productCode && s.option === r.option && s.amt === -r.amt);
       if (!found.length) continue; // 지난달에 산 상품 등
       const s = found.reduce((a, b) => (gap(b) < gap(a) ? b : a));
       pool.splice(pool.indexOf(s), 1); sales.get(s.receipt).open--;
+      x.back += s.amt; x.cut -= r.earned;
       x.amount += s.amt; x.earned += s.earned + r.earned; x.used += s.used + r.used; x.ref = s.date;
     }
     const all = [...sales.values()], back = [...returns.values()];
@@ -84,7 +85,13 @@ function mileageAlerts(rows) {
     const left = { earned: Math.max(0, list.reduce((s, r) => s + r.earned, 0)), used: Math.max(0, list.reduce((s, r) => s + r.used, 0)) };
     for (const x of back) {
       const e = Math.min(Math.max(0, x.earned), left.earned), u = Math.min(Math.max(0, x.used), left.used);
-      if (!(e || u) || all.some((s) => s.amount > 0 && near(s, x))) continue;
+      if (!(e || u)) continue;
+      const again = all.filter((s) => s.amount > 0 && near(s, x));
+      if (again.length) { // 교환: 추가 적립이 새 구매에도 다시 붙었을 때만 (취소된 적립률보다 새 구매의 적립률이 뚜렷이 높음)
+        const amt = again.reduce((a, s) => a + s.amount, 0), rate = again.reduce((a, s) => a + s.earned, 0) / amt;
+        if (e > u && x.back > 0 && rate - x.cut / x.back > 0.035) { left.earned -= e; alerts.push({ ...base, kind: 'double', date: x.date, amount: x.amount, earned: e - u, used: 0, ref_date: x.ref }); }
+        continue;
+      }
       left.earned -= e; left.used -= u;
       alerts.push({ ...base, kind: 'return', date: x.date, amount: x.amount, earned: e, used: u, ref_date: x.ref });
     }
