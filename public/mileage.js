@@ -39,7 +39,6 @@
   ];
   // 여러 사람이 쓰는 것으로 보이는 번호: 최근 12개월에 같은 성별 신발을 sizes가지 이상 사이즈로 사고(반품 제외) 구매가 buys건 이상
   const SHARE = { sizes: 4, buys: 10, months: 12 };
-  const shoeSize = (s) => 200 + +s; // 한국 사이즈(mm): 규격 앞에 2를 붙인 값 (남 45W → 245, 여 20W → 220)
   // 구매와 맞지 않는 마일리지: 이유
   const GAP = { over: '쌓은 것보다 더 많이 씀', return: '반품했는데 적립이 일부만 취소됨', double: '교환하면서 추가 적립이 두 번 붙음' };
   const MAXRATE = (code) => (code[0] === 'B' ? 0.17 : 0.15), RECENT = 3; // 가장 높은 적립률(기본+추가+행사), 최근 가입으로 보는 개월 수
@@ -151,7 +150,7 @@
         d3.group(use, (r) => r.cust).forEach((v, id) => {
           const buys = sum(v, 'buys'); if (!(buys >= SHARE.buys)) return;
           const q = new Map(); v.forEach((r) => (r.shoes || '').split('|').forEach((x) => { const [k, c] = x.split(':'); if (c) q.set(k, (q.get(k) || 0) + +c); }));
-          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => shoeSize(k.slice(1))).sort(d3.ascending), M = size('M'), W = size('W');
+          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => k.slice(1)).sort(d3.ascending).map((s) => s + 'W'), M = size('M'), W = size('W');
           if (Math.max(M.length, W.length) < SHARE.sizes) return;
           const code = d3.greatest(d3.rollups(v, (x) => sum(x, 'buys'), (r) => r.store_code), (x) => x[1])[0];
           list.push({ cust: id, store_code: code, store: name.get(code) || code, buys, days: sum(v, 'days'), M, W, used: sum(v, 'used'), earned: sum(v, 'earned'), net: sum(v, 'net'), months: new Set(v.filter((r) => +r.earned || +r.used).map((r) => r.month)) });
@@ -298,8 +297,8 @@
         tr.append(c, n1, FJ.td(won(r.used), 'n mg-strong'), FJ.td(won(r.earned), 'n mg-opt'), FJ.td(FJ.won(r.net), 'n mg-opt')); tb.append(tr);
       });
       const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
-      btn.onclick = () => saveCsv('마일리지_여러사람번호', [['고객번호', '매장', '구매 건수', '구매한 날 수', '구매금액', '적립', '사용', '남자 신발 사이즈 수', '남자 사이즈', '여자 신발 사이즈 수', '여자 사이즈'], ...share.map((r) => [r.cust, r.store, r.buys, r.days, r.net, r.earned, r.used, r.M.length, r.M.join(' '), r.W.length, r.W.join(' ')])]);
-      t.append(tb); body.append($('p', 'fj-note', `최근 1년 동안 같은 성별 신발을 ${SHARE.sizes}가지 이상 사이즈로 사고(반품 제외) ${SHARE.buys}건 이상 산 번호입니다. 다른 손님 구매를 한 번호에 적립한 것일 수도 있고, 가족·동호회·선물 구매일 수도 있습니다. 금액은 최근 1년 합계이고, 신호등 점수에는 넣지 않습니다.`), w, btn); x.append(s, body);
+      btn.onclick = () => saveCsv('마일리지_여러사람번호', [['고객번호', '매장', '구매 건수', '구매한 날 수', '구매금액', '적립', '사용', '남자 신발 규격 수', '남자 규격', '여자 신발 규격 수', '여자 규격'], ...share.map((r) => [r.cust, r.store, r.buys, r.days, r.net, r.earned, r.used, r.M.length, r.M.join(' '), r.W.length, r.W.join(' ')])]);
+      t.append(tb); body.append($('p', 'fj-note', `최근 1년 동안 같은 성별 신발을 ${SHARE.sizes}가지 이상 사이즈로 사고(반품 제외) ${SHARE.buys}건 이상 산 번호입니다. 다른 손님 구매를 한 번호에 적립한 것일 수도 있고, 가족·동호회·선물 구매일 수도 있습니다. 사이즈는 엑셀의 규격이고, 발볼(W·X)은 나누지 않고 모두 W로 적었습니다. 금액은 최근 1년 합계이고, 신호등 점수에는 넣지 않습니다.`), w, btn); x.append(s, body);
       x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x);
     }
     KINDS.forEach((K) => {
