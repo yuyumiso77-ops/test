@@ -52,13 +52,22 @@ const NEED = ['판매일자', '판매시간', '판매번호', '매장코드', '�
 const USED = new Set([...NEED, '색상명', '규격', 'ITEM번호', '적립마일리지', '사용마일리지', '프로모션명']);
 
 const MILE_HEAD = ['date', 'store_code', 'earned', 'used', 'event_earned', 'use_receipts', 'use_sales'];
-const MILE_CUST_HEAD = ['month', 'cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date', 'grant', 'buys', 'days', 'shoes']; // buys·days: 반품을 빼고 남은 구매 건수·구매한 날 수, shoes: 성별+사이즈별 신발 수량(판매-반품) 'M55:1|W30:2'
+const MILE_CUST_HEAD = ['month', 'cust', 'store_code', 'receipts', 'net', 'earned', 'used', 'last_date', 'grant', 'buys', 'days', 'shoes', 'wear']; // buys·days: 반품을 빼고 남은 구매 건수·구매한 날 수, shoes: 성별+사이즈별 신발 수량(판매-반품) 'M55:1|W30:2', wear: 옷은 종류(T 윗옷·B 바지·치마)+성별-사이즈 'TM-XL:1|BW-26:2'
 // 행사로 따로 준 것으로 보이는 마일리지 (판매 자료에는 지급 기록이 없음). 2026년 자료에서 추정: 이 기간 구매 고객만 5만원까지 더 썼습니다.
 const MILE_GRANTS = [{ from: '2026-05-28', to: '2026-06-14', min: 200000, amount: 50000 }];
 const MILE_ALERT_HEAD = ['kind', 'date', 'store_code', 'cust', 'amount', 'earned', 'used', 'receipts', 'max_day', 'ref_date', 'other'];
 
 // 부정 적립·사용 점검. 규칙에 걸린 건을 고를 뿐, 부정이라고 판정하지는 않습니다. 기준을 바꾸려면 여기만 고칩니다 (public/mileage.js의 설명 글도 함께).
 const MILE_RULE = { exchangeMin: 30, monthReceipts: 5, dayReceipts: 3, bigUse: 300000, maxRate: 0.2 };
+// 신발·옷 사이즈: 여러 사람이 쓰는 번호를 찾는 데 씁니다. 용품·모자처럼 사이즈가 없는 상품과, S·M·L로 나온 바지·치마는 빼고 셉니다.
+function sizeKey(productCode, size) {
+  const m = /^F[A-Z]([SJ])([MW])([A-Z]?)/.exec(productCode); if (!m) return null;
+  if (m[1] === 'S') { const n = size.replace(/\D/g, ''); return n ? ['shoe', m[2] + n] : null; }
+  const waist = /^W(\d\d)$/.exec(size);
+  if (waist) return ['wear', 'B' + m[2] + '-' + waist[1]];
+  const s = size.replace(/^0+/, '').replace('2XL', 'XXL').replace('XXXL', '3XL');
+  return !'APC'.includes(m[3]) && /^(XS|S|M|L|XL|XXL|3XL)$/.test(s) ? ['wear', 'T' + m[2] + '-' + s] : null;
+}
 function mileageAlerts(rows) {
   const min = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t); return m ? +m[1] * 60 + +m[2] : NaN; };
   // 시각을 모르면 같은 날이면 가까운 것으로 봅니다 (정상 교환을 이상으로 잡지 않도록)
@@ -300,7 +309,7 @@ async function aggregate(file) {
   {
     const recUse = new Set();
     for (const r of rows) if (r.sale && r.used > 0) recUse.add(r.receipt);
-    const m = new Map(), c = new Map();
+    const m = new Map(), c = new Map(), sizeText = (q) => [...q].filter(([, n]) => n).sort((a, b) => cmp(a[0], b[0])).map(([k, n]) => k + ':' + n).join('|');
     for (const r of rows) {
       const useSale = r.sale && recUse.has(r.receipt);
       if (r.earned || r.used || useSale) {
@@ -310,13 +319,13 @@ async function aggregate(file) {
         if (useSale) { o.use_sales += r.amt; o.rec.add(r.receipt); }
       }
       if (/^F\d+$/.test(r.cust)) { // 회원번호 형식만 남깁니다
-        const o = bump(c, r.date.slice(0, 7) + r.cust + '\u0001' + r.storeCode, () => ({ month: r.date.slice(0, 7), cust: r.cust, store_code: r.storeCode, net: 0, earned: 0, used: 0, last_date: '', rec: new Set(), day: new Map(), buy: new Map(), shoe: new Map() }));
+        const o = bump(c, r.date.slice(0, 7) + r.cust + '\u0001' + r.storeCode, () => ({ month: r.date.slice(0, 7), cust: r.cust, store_code: r.storeCode, net: 0, earned: 0, used: 0, last_date: '', rec: new Set(), day: new Map(), buy: new Map(), shoe: new Map(), wear: new Map() }));
         o.net += r.amt; o.earned += r.earned; o.used += r.used;
         if (r.sale) { o.rec.add(r.receipt); if (r.date > o.last_date) o.last_date = r.date; }
         if (r.earned || r.used) o.mile = true;
         o.buy.set(r.receipt, (o.buy.get(r.receipt) || 0) + r.amt);
-        const shoe = /^F[A-Z]S([MW])/.exec(r.productCode), size = shoe && r.option.split('/').pop().replace(/\D/g, '');
-        if (size) o.shoe.set(shoe[1] + size, (o.shoe.get(shoe[1] + size) || 0) + (r.sale ? 1 : -1));
+        const size = sizeKey(r.productCode, r.option.split('/').pop());
+        if (size) o[size[0]].set(size[1], (o[size[0]].get(size[1]) || 0) + (r.sale ? 1 : -1));
         if (MILE_GRANTS.some((g) => r.date >= g.from && r.date <= g.to)) o.day.set(r.date, (o.day.get(r.date) || 0) + (r.saleType === '정상' ? r.amt : 0));
       }
     }
@@ -325,7 +334,7 @@ async function aggregate(file) {
     out['mileage_alerts.csv'] = csv(MILE_ALERT_HEAD, mileageAlerts(rows));
     out['mileage_customer.csv'] = csv(MILE_CUST_HEAD, [...c.values()].filter((o) => o.mile).map((o) => ({ ...o, receipts: o.rec.size, grant: Math.max(0, ...MILE_GRANTS.map((g) => ([...o.day].some(([d, a]) => d >= g.from && d <= g.to && a >= g.min) ? g.amount : 0))) || '',
       ...(() => { const live = [...o.buy].filter(([, a]) => a > 0); return { buys: live.length, days: new Set(live.map(([k]) => k.slice(0, 10))).size }; })(),
-      shoes: [...o.shoe].filter(([, q]) => q).sort((a, b) => cmp(a[0], b[0])).map(([k, q]) => k + ':' + q).join('|') }))
+      shoes: sizeText(o.shoe), wear: sizeText(o.wear) }))
       .sort((a, b) => cmp(a.month, b.month) || cmp(a.cust, b.cust) || cmp(a.store_code, b.store_code)));
   }
 

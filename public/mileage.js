@@ -38,7 +38,8 @@
       cols: [['못 받은 금액', 'gap'], ['반품금액', 'amount']] },
   ];
   // 여러 사람이 쓰는 것으로 보이는 번호: 최근 12개월에 같은 성별 신발을 sizes가지 이상 사이즈로 사고(반품 제외) 구매가 buys건 이상
-  const SHARE = { sizes: 4, buys: 10, months: 12 };
+  const SHARE = { sizes: 4, tops: 4, bottoms: 5, buys: 10, months: 12 }; // 같은 성별로 산 사이즈 가짓수: 신발·윗옷·바지(치마)
+  const TOP_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
   // 구매와 맞지 않는 마일리지: 이유
   const GAP = { over: '쌓은 것보다 더 많이 씀', return: '반품했는데 적립이 일부만 취소됨', double: '교환하면서 추가 적립이 두 번 붙음' };
   const MAXRATE = (code) => (code[0] === 'B' ? 0.17 : 0.15), RECENT = 3; // 가장 높은 적립률(기본+추가+행사), 최근 가입으로 보는 개월 수
@@ -73,6 +74,7 @@
 .mg-al>summary::-webkit-details-marker{display:none}
 .mg-al>summary:focus-visible{outline:2px solid var(--color-fg);outline-offset:-2px;border-radius:12px}
 .mg-al>summary b{font-weight:var(--cds-font-weight-medium);flex:1 1 auto;min-width:0}
+.mg-group td{padding-top:14px;font-weight:var(--cds-font-weight-medium);color:var(--color-fg)}.mg-group td span{margin-left:8px;font-variant-numeric:tabular-nums}
 .mg-al>summary span{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .mg-al>summary::after{content:"▾";opacity:.45;transition:transform .15s}
 .mg-al[open]>summary::after{transform:rotate(180deg)}
@@ -146,16 +148,19 @@
       })();
       const shared = (() => {
         const all = old(hc).concat(mc.map((r) => ({ ...r, month: cur }))), end = d3.max(all, (r) => r.month) || '', from = d3.range(SHARE.months - 1).reduce((m) => FJ.shiftDays(m + '-01', -1).slice(0, 7), end || '2000-01');
-        const use = all.filter((r) => r.month >= from), known = new Set(use.filter((r) => r.days).map((r) => r.month)), list = [];
+        const use = all.filter((r) => r.month >= from), known = (k) => new Set(use.filter((r) => r[k]).map((r) => r.month)), list = [];
         d3.group(use, (r) => r.cust).forEach((v, id) => {
           const buys = sum(v, 'buys'); if (!(buys >= SHARE.buys)) return;
-          const q = new Map(); v.forEach((r) => (r.shoes || '').split('|').forEach((x) => { const [k, c] = x.split(':'); if (c) q.set(k, (q.get(k) || 0) + +c); }));
-          const size = (g) => [...q].filter(([k, c]) => k[0] === g && c > 0).map(([k]) => k.slice(1)).sort(d3.ascending).map((s) => s + 'W'), M = size('M'), W = size('W');
-          if (Math.max(M.length, W.length) < SHARE.sizes) return;
+          const count = (col) => { const q = new Map(); v.forEach((r) => (r[col] || '').split('|').forEach((x) => { const [k, c] = x.split(':'); if (c) q.set(k, (q.get(k) || 0) + +c); })); return [...q].filter(([, c]) => c > 0).map(([k]) => k); };
+          const shoes = count('shoes'), wear = count('wear'), pick = (l, p) => l.filter((k) => k.startsWith(p)).map((k) => k.slice(p.length)).sort(d3.ascending);
+          const tops = (g) => pick(wear, 'T' + g + '-').sort((a, b) => TOP_SIZES.indexOf(a) - TOP_SIZES.indexOf(b));
+          const kinds = [['신발', SHARE.sizes, ...['M', 'W'].map((g) => pick(shoes, g).map((s) => s + 'W'))], ['윗옷', SHARE.tops, tops('M'), tops('W')], ['바지·치마', SHARE.bottoms, pick(wear, 'BM-'), pick(wear, 'BW-')]]
+            .map(([k, min, M, W]) => ({ k, M, W, hit: Math.max(M.length, W.length) >= min })), hits = kinds.filter((x) => x.hit).length;
+          if (!hits) return;
           const code = d3.greatest(d3.rollups(v, (x) => sum(x, 'buys'), (r) => r.store_code), (x) => x[1])[0];
-          list.push({ cust: id, store_code: code, store: name.get(code) || code, buys, days: sum(v, 'days'), M, W, used: sum(v, 'used'), earned: sum(v, 'earned'), net: sum(v, 'net'), months: new Set(v.filter((r) => +r.earned || +r.used).map((r) => r.month)) });
+          list.push({ cust: id, store_code: code, store: name.get(code) || code, buys, days: sum(v, 'days'), kinds, hits, used: sum(v, 'used'), earned: sum(v, 'earned'), net: sum(v, 'net'), months: new Set(v.filter((r) => +r.earned || +r.used).map((r) => r.month)) });
         });
-        return { list: list.filter(ok).sort((a, b) => d3.descending(a.used, b.used) || d3.descending(a.buys, b.buys)), missing: [...new Set(use.map((r) => r.month))].filter((m) => !known.has(m)).sort() };
+        return { list: list.filter(ok).sort((a, b) => d3.descending(a.hits > 1, b.hits > 1) || d3.descending(a.used, b.used) || d3.descending(a.buys, b.buys)), missing: [...new Set(use.map((r) => r.month))].filter((m) => !known('days').has(m) || !known('wear').has(m)).sort() };
       })();
       // 신호등의 사용 비중 기준은 필터와 상관없이 전체 매장 평균
       const active = new Set(md.map((r) => r.store_code)), avg = new Map([[cur, sum(md, 'used') / d3.sum(active, (c) => net.get(c) || 0)]]);
@@ -284,21 +289,24 @@
   function alertBlock(data, D0, P) {
     const d = { data }, share = D0.shared.list.filter((r) => P.months.some((m) => r.months.has(m)));
     const b = block('부정 적립·사용 점검', d.data.length || share.length ? '평소와 다른 건만 골랐습니다. 부정이라는 뜻은 아니니 매장에 먼저 확인해 보세요.' : '');
-    if (D0.shared.missing.length) b.append($('p', 'fj-note', `${D0.shared.missing.map((m) => mName(m)).join('·')} 자료에는 신발 사이즈가 없어 '여러 사람이 쓰는 번호' 점검에서 빠졌습니다. 그 달 판매 엑셀을 다시 올리면 들어갑니다.`));
+    if (D0.shared.missing.length) b.append($('p', 'fj-note', `${D0.shared.missing.map((m) => mName(m)).join('·')} 자료에는 옷(또는 신발) 사이즈가 없어 '여러 사람이 쓰는 번호' 점검에 다 들어가지 못했습니다. 그 달 판매 엑셀을 다시 올리면 들어갑니다.`));
     if (!d.data.length && !share.length) { b.append($('p', 'fj-note', '평소와 다른 건이 없습니다.')); return b; }
     if (share.length) {
       const x = $('details', 'mg-al'), s = $('summary'), body = $('div'), [w, t] = table(), tb = $('tbody'), key = 'shared'; x.id = 'mg-share';
       s.append($('b', '', '여러 사람이 쓰는 것으로 보이는 번호'), $('span', '', FJ.int(share.length) + '명'));
       t.append(head([['매장 · 고객번호'], ['구매', 'n'], ['1년 사용', 'n'], ['1년 적립', 'n mg-opt'], ['구매금액', 'n mg-opt']]));
-      const sizes = (r) => [['남', r.M], ['여', r.W]].filter(([, l]) => l.length).map(([g, l]) => `${g} ${l.length}가지 (${l.join(', ')})`);
-      share.forEach((r) => {
+      const sizes = (r) => r.kinds.filter((x) => x.hit).map((x) => x.k + ' ' + [['남', x.M], ['여', x.W]].filter(([, l]) => l.length).map(([g, l]) => `${g} ${l.length}가지 (${l.join(', ')})`).join(' · '));
+      const two = share.filter((r) => r.hits > 1).length, group = (label, c) => { const tr = $('tr', 'mg-group'), td = $('td', '', label); td.colSpan = 5; td.append($('span', '', FJ.int(c) + '명')); tr.append(td); tb.append(tr); };
+      share.forEach((r, i) => {
+        if (i === 0 && two) group('두 가지 이상에서 걸림 · 먼저 보세요', two);
+        if (i === two && two < share.length) group('한 가지에서만 걸림', share.length - two);
         const tr = $('tr'), c = $('td', '', r.store); c.append($('small', '', r.cust), ...sizes(r).map((v) => $('small', '', v)));
         const n1 = FJ.td(r.buys + '건', 'n'); n1.append($('small', '', r.days + '일'));
         tr.append(c, n1, FJ.td(won(r.used), 'n mg-strong'), FJ.td(won(r.earned), 'n mg-opt'), FJ.td(FJ.won(r.net), 'n mg-opt')); tb.append(tr);
       });
       const btn = $('button', 'fj-clear mg-more', '엑셀용 파일 받기'); btn.type = 'button';
-      btn.onclick = () => saveCsv('마일리지_여러사람번호', [['고객번호', '매장', '구매 건수', '구매한 날 수', '구매금액', '적립', '사용', '남자 신발 규격 수', '남자 규격', '여자 신발 규격 수', '여자 규격'], ...share.map((r) => [r.cust, r.store, r.buys, r.days, r.net, r.earned, r.used, r.M.length, r.M.join(' '), r.W.length, r.W.join(' ')])]);
-      t.append(tb); body.append($('p', 'fj-note', `최근 1년 동안 같은 성별 신발을 ${SHARE.sizes}가지 이상 사이즈로 사고(반품 제외) ${SHARE.buys}건 이상 산 번호입니다. 다른 손님 구매를 한 번호에 적립한 것일 수도 있고, 가족·동호회·선물 구매일 수도 있습니다. 사이즈는 엑셀의 규격이고, 발볼(W·X)은 나누지 않고 모두 W로 적었습니다. 금액은 최근 1년 합계이고, 신호등 점수에는 넣지 않습니다.`), w, btn); x.append(s, body);
+      btn.onclick = () => saveCsv('마일리지_여러사람번호', [['고객번호', '매장', '구매 건수', '구매한 날 수', '구매금액', '적립', '사용', '걸린 항목', ...['신발', '윗옷', '바지·치마'].flatMap((k) => ['남자', '여자'].flatMap((g) => [`${g} ${k} 사이즈 수`, `${g} ${k} 사이즈`]))], ...share.map((r) => [r.cust, r.store, r.buys, r.days, r.net, r.earned, r.used, r.kinds.filter((x) => x.hit).map((x) => x.k).join(' '), ...r.kinds.flatMap((x) => [x.M, x.W].flatMap((l) => [l.length, l.join(' ')]))])]);
+      t.append(tb); body.append($('p', 'fj-note', `최근 1년 동안 ${SHARE.buys}건 이상 사면서, 같은 성별로 신발 ${SHARE.sizes}가지·윗옷 ${SHARE.tops}가지·바지(치마) ${SHARE.bottoms}가지 이상 사이즈를 산 번호입니다(반품 제외). 하나만 넘어도 나옵니다. 다른 손님 구매를 한 번호에 적립한 것일 수도 있고, 가족·동호회·선물 구매일 수도 있습니다. 옷은 선물이 많아 옷에서만 걸리면 더 약한 신호입니다. 신발은 발볼(W·X)을 나누지 않고 모두 W로 적었습니다. 금액은 최근 1년 합계이고, 신호등 점수에는 넣지 않습니다.`), w, btn); x.append(s, body);
       x.open = openKinds.has(key); x.addEventListener('toggle', () => openKinds[x.open ? 'add' : 'delete'](key)); b.append(x);
     }
     KINDS.forEach((K) => {
