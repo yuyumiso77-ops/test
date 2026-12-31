@@ -320,12 +320,15 @@ function loadCsv(name) {
   return p && fs.existsSync(p) ? parseCsv(fs.readFileSync(p, 'utf8')) : null;
 }
 // 매장 링크의 마일리지 신호등 (자료 파일이 바뀔 때만 다시 계산). 실패해도 매장 페이지는 열립니다.
-let mlCache = { key: '', map: new Map() };
+const ML_NONE = { cur: '', months: [], by: new Map() };
+let mlCache = { key: '', data: ML_NONE };
 function mileLights() {
   const key = ML.FILES.map((n) => { const f = currentFile(n); return f ? fs.statSync(f).mtimeMs : '-'; }).join('|');
-  if (key !== mlCache.key) { let map = new Map(); try { map = ML.lights(loadCsv); } catch (e) { console.error('마일리지 신호등 계산 실패:', e.message); } mlCache = { key, map }; }
-  return mlCache.map;
+  if (key !== mlCache.key) { let data = ML_NONE; try { data = ML.lights(loadCsv); } catch (e) { console.error('마일리지 신호등 계산 실패:', e.message); } mlCache = { key, data }; }
+  return mlCache.data;
 }
+// 한 매장의 신호등: now 이번 달, by 달마다, months 자료가 있는 달. 마일리지 기록이 없는 매장은 null
+function storeMile(code) { const d = mileLights(), by = d.by.get(code); return by ? { now: by.get(d.cur), by, months: d.months } : null; }
 // 매장별 2027 월 목표 (고정 자료). dataDir 우선, 없으면 저장소 기본. mtime 캐시.
 let tgtCache = { mtime: -1, map: null };
 function loadTargets(code) {
@@ -1439,7 +1442,7 @@ http.createServer((req, res) => {
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
       const disp = SR.loadDisplay(dataDir, sm[1]);
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: base + '/count', mile: mileLights().get(sm[1]) };
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: base + '/count', mile: storeMile(sm[1]) };
       recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }

@@ -316,6 +316,9 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .lv2>div,.lv3>div{display:flex;flex-direction:column;gap:2px;min-width:0}.lv2 span,.lv3 span{font-size:12.5px;color:var(--muted)}.lv2 b{font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.lv2 small,.lv3 small{font-size:12px;line-height:1.45;color:var(--muted)}
 .lv3{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 12px;padding:0 16px;word-break:keep-all}.lv3 b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.lv3 i{font-style:normal;font-weight:600}
 .lt{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}.lt-r{background:var(--down)}.lt-y{background:#e5ab00}.lt-g{background:var(--up)}
+.ml-yr{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}.ml-yr button{font:inherit;font-size:14px;font-weight:600;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--fg);cursor:pointer}.ml-yr button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.ml-yr button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ml-sum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;font-size:14px;color:var(--muted)}.ml-sum b{color:var(--fg);font-variant-numeric:tabular-nums}
+.ml-g{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;word-break:keep-all}.ml-g li{display:flex;flex-direction:column;gap:2px;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}.ml-g span,.ml-g small{font-size:12px;line-height:1.45;color:var(--muted)}.ml-g b{font-size:14px;font-weight:600;white-space:nowrap}.ml-g .lt{width:11px;height:11px;margin-right:5px}.ml-g .none{background:transparent;border-style:dashed}
 .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.tools a{display:flex;flex-direction:column;gap:3px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);text-decoration:none;word-break:keep-all}.tools a:hover,.tools a:focus-visible{border-color:var(--accent)}.tools b{font-size:14px;font-weight:600;color:var(--accent)}.tools em{font-style:normal;font-size:11px;font-weight:500;color:var(--muted)}.tools span{font-size:11.5px;line-height:1.45;color:var(--muted)}.tools strong{color:var(--down);font-weight:600}
 @media(prefers-color-scheme:dark){.rp{--mid:#e3b341}}
 .smodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
@@ -436,7 +439,22 @@ const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v
 const hbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => x.v));
   return `<div class="hb">${rows.map((x) => `<div class="hr"><span class="hn">${esc(x.k)}</span><span class="ht"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hv">${esc(x.t)}</span></div>`).join('')}</div>`; };
 const LEG = '<div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년</span></div>';
-function more(r) {
+// 마일리지 신호등 월별 현황: 연도 버튼으로 한 해씩. 색과 건수만 보여 줍니다.
+function mileYears(mile) {
+  if (!mile) return '';
+  const years = [...new Set(mile.months.map((m) => m.slice(0, 4)))].sort().reverse(); if (!years.length) return '';
+  const panel = (y, i) => {
+    const ms = Array.from({ length: 12 }, (_, k) => `${y}-${String(k + 1).padStart(2, '0')}`), has = ms.map((m) => mile.by.get(m)).filter(Boolean);
+    const sum = ['r', 'y', 'g'].map((k) => `<span><i class="lt lt-${k}"></i>${LIGHT[k]} <b>${has.filter((x) => x.lv === k).length}개월</b></span>`).join('');
+    const cell = (m) => { const x = mile.by.get(m), name = `<span>${+m.slice(5)}월</span>`;
+      return x ? `<li>${name}<b><i class="lt lt-${x.lv}"></i>${LIGHT[x.lv]}</b><small>확인할 건 ${x.n ? x.n + '건' : '없음'}${x.high ? '<br>사용 비중 높음' : ''}</small></li>` : `<li class="none">${name}<small>${mile.months.includes(m) ? '기록 없음' : '자료 없음'}</small></li>`; };
+    return `<div class="ml-y" data-y="${y}"${i ? ' hidden' : ''}><div class="ml-sum">${sum}</div><ul class="ml-g">${ms.map(cell).join('')}</ul></div>`;
+  };
+  return `<section id="mile"><h2>마일리지 신호등 월별 현황</h2><div class="ml-yr" role="group" aria-label="연도">${years.map((y, i) => `<button type="button" data-y="${y}" aria-pressed="${!i}">${y}년</button>`).join('')}</div>${years.map(panel).join('')}
+<p class="muted" style="margin:12px 0 0">본사 마일리지 정기 점검 결과입니다. '확인 필요'는 잘못했다는 뜻이 아니라 먼저 확인할 것이 있다는 뜻입니다.</p>
+<script>(function(){var s=document.getElementById('mile');s.querySelectorAll('.ml-yr button').forEach(function(b){b.addEventListener('click',function(){var y=b.getAttribute('data-y');s.querySelectorAll('.ml-yr button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});s.querySelectorAll('.ml-y').forEach(function(p){p.hidden=p.getAttribute('data-y')!==y;});});});})();</script></section>`;
+}
+function more(r, mile) {
   const g = (a, b) => (b > 0 ? a / b - 1 : null), out = [];
   const ytdY = g(r.ytd, r.lyYtd);
   out.push(`<section><h2>월별 추이 (올해 vs 작년)</h2><p class="muted" style="margin:0 0 8px">올해 누계 ${esc(won(r.ytd))} · 작년 같은 기간 ${esc(won(r.lyYtd))} · <b class="${tone(ytdY)}">${signed(ytdY)}</b>. 이번 달 막대는 ${esc(md(r.last))}까지, 회색 선은 작년 같은 기간입니다.</p>
@@ -452,6 +470,7 @@ ${vbars(r.months.map((x) => ({ v: x.net, ly: x.ly, a: `${+x.m.slice(5)}월`, t: 
   out.push(`<div class="two"><section><h2>성별 · 시즌</h2><ul>${genL}</ul><p class="muted" style="margin:10px 0 4px">시즌(상품 년도) 비중</p><ul>${r.season.map(([k, v]) => `<li>${esc(k)} ${pct(r.net ? v / r.net : null)} · ${esc(won(v))}</li>`).join('')}</ul></section>
 <section><h2>판매 형태 · 할인</h2><p class="muted" style="margin:0 0 8px">평균 할인율 ${pct(disc)} (TAG가 대비) · 확정금액 ${esc(won(r.confirmed))} · 판매 수량 ${r.qty.toLocaleString('ko-KR')}개</p><ul>${r.stypes.map(([k, v]) => `<li>${esc(k)} ${pct(r.net ? v / r.net : null)} · ${esc(won(v))}</li>`).join('')}</ul></section></div>`);
   out.push(`<section><h2>회원 · 비회원</h2><ul><li>회원 매출 비중 ${pct(r.memberShare)} · 회원 객단가 ${esc(won(r.memb.maov))} · 비회원 객단가 ${esc(won(r.memb.naov))}</li><li>신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명 · 신규 가입 고객 매출 ${esc(won(r.memb.newNet))}</li></ul></section>`);
+  out.push(mileYears(mile));
   const c = r.compInfo;
   if (c) {
     const o = c.brands.find((x) => x.k === '풋조이'), sh = o && c.T ? o.n / c.T : null, lsh = o && c.L ? o.l / c.L : null;
@@ -686,7 +705,7 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main class="rp">
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
-${headline(r, yoy, w7, l7, fb.mile)}
+${headline(r, yoy, w7, l7, fb.mile && fb.mile.now)}
 ${(fb.countUrl || fb.displayUrl || fb.stockUrl) ? `<nav class="tools" aria-label="매장 업무">${fb.countUrl ? `<a href="${esc(fb.countUrl)}"><b>재고실사 시트 <em>회계용</em></b><span>품번·사진·전산수량 표 출력 · 로케이션·실사수량은 현장 기입 · 인쇄/PDF 저장</span></a>` : ''}${fb.displayUrl ? `<a href="${esc(fb.displayUrl)}"><b>상품 진열현황</b><span>우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a href="${esc(fb.stockUrl)}"><b>본사 창고 재고 확인</b><span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · <strong>${daysOld(fb.whAsof)}일 전·오래됨</strong>` : ''}</span></a>` : ''}</nav>` : ''}
 ${targetSec(r)}
 ${questionSec(fb)}
@@ -695,7 +714,7 @@ ${rankSec(r)}
 <section><h2>일별 매출</h2><div class="bars">${bars}</div><div class="axis">${axis}</div>
 <div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년 같은 요일</span><span>옅은 막대 = 주말</span></div></section>
 ${signalCal(r)}
-${more(r)}
+${more(r, fb.mile)}
 <section><h2>상품 베스트 10</h2>${catT || whNote ? `<p class="muted" style="margin:0 0 8px">${catT ? `카테고리 비중: ${catT}` : ''}${catT && whNote ? '<br>' : ''}${whNote}</p>` : ''}<div class="wrap"><table><thead><tr><th class="n">순위</th><th>상품</th><th>카테고리</th><th class="n">수량</th><th class="n">순매출</th></tr></thead><tbody>${bt || '<tr><td colspan="5">판매 상품이 없습니다.</td></tr>'}</tbody></table></div></section>
 ${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" style="margin:0 0 8px">같은 유통 형태 매장들의 이번 달 베스트 15 중 우리 매장에서 아직 안 팔린 상품입니다. 재고와 진열을 확인해 주세요.${whNote}</p><ul class="plist">${r.missing.map((m) => `<li><div class="pcell">${ph(m.itemNo)}<span>${esc(m.name)}</span>${whTag(m.itemNo)}</div></li>`).join('')}</ul></section>` : ''}
 <section><h2>일별 실적표</h2><div class="wrap"><table><thead><tr><th>날짜</th><th class="n">순매출</th><th class="n">작년 같은 요일</th><th class="n">전년 대비<span class="cmp">동요일</span></th></tr></thead><tbody>${dtab}</tbody></table></div></section>
