@@ -316,9 +316,10 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .lv2>div,.lv3>div{display:flex;flex-direction:column;gap:2px;min-width:0}.lv2 span,.lv3 span{font-size:12.5px;color:var(--muted)}.lv2 b{font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.lv2 small,.lv3 small{font-size:12px;line-height:1.45;color:var(--muted)}
 .lv3{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 12px;padding:0 16px;word-break:keep-all}.lv3 b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.lv3 i{font-style:normal;font-weight:600}
 .lt{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}.lt-r{background:var(--down)}.lt-y{background:#e5ab00}.lt-g{background:var(--up)}
-.ml-yr{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 12px}.ml-yr button{font:inherit;font-size:14px;font-weight:600;padding:8px 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--fg);cursor:pointer}.ml-yr button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}.ml-yr button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.ml-sum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 12px;font-size:14px;color:var(--muted)}.ml-sum b{color:var(--fg);font-variant-numeric:tabular-nums}
-.ml-g{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:8px;word-break:keep-all}.ml-g li{display:flex;flex-direction:column;gap:2px;min-width:0;margin:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2)}.ml-g span,.ml-g small{font-size:12px;line-height:1.45;color:var(--muted)}.ml-g b{font-size:14px;font-weight:600;white-space:nowrap}.ml-g .lt{width:11px;height:11px;margin-right:5px}.ml-g .none{background:transparent;border-style:dashed}
+.ml-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:0 0 12px}.ml-top h2{margin:0}.ml-top h2::before{content:"";flex:0 0 auto;width:4px;height:17px;border-radius:3px;background:var(--accent);margin-right:9px}
+.ml-yr{display:flex;flex-wrap:wrap;gap:6px}.ml-yr button{font:inherit;font-size:13px;font-weight:600;padding:6px 13px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--muted);cursor:pointer}.ml-yr button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}.ml-yr button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ml-g{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(12,1fr);max-width:640px}.ml-g[hidden]{display:none}.ml-g li{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;margin:0}.ml-g i{display:flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;font-style:normal;font-size:12px;font-weight:700;line-height:1;color:#fff;font-variant-numeric:tabular-nums}.ml-g i:not([class*=lt-]){border:1px dashed var(--muted);opacity:.5}.ml-g i.lt-y{color:#221a00}.ml-g span{font-size:11px;color:var(--muted);white-space:nowrap}.ml-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.ml-note{margin:10px 0 0;word-break:keep-all}
+@media(prefers-color-scheme:dark){.ml-g i{color:#10130f}}
 .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.tools a{display:flex;flex-direction:column;gap:3px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);text-decoration:none;word-break:keep-all}.tools a:hover,.tools a:focus-visible{border-color:var(--accent)}.tools b{font-size:14px;font-weight:600;color:var(--accent)}.tools em{font-style:normal;font-size:11px;font-weight:500;color:var(--muted)}.tools span{font-size:11.5px;line-height:1.45;color:var(--muted)}.tools strong{color:var(--down);font-weight:600}
 @media(prefers-color-scheme:dark){.rp{--mid:#e3b341}}
 .smodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
@@ -439,20 +440,16 @@ const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v
 const hbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => x.v));
   return `<div class="hb">${rows.map((x) => `<div class="hr"><span class="hn">${esc(x.k)}</span><span class="ht"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hv">${esc(x.t)}</span></div>`).join('')}</div>`; };
 const LEG = '<div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년</span></div>';
-// 마일리지 신호등 월별 현황: 연도 버튼으로 한 해씩. 색과 건수만 보여 줍니다.
+// 마일리지 신호등 월별 현황: 한 해를 한 줄로. 동그라미 색은 신호등, 숫자는 확인할 건수입니다.
 function mileYears(mile) {
   if (!mile) return '';
   const years = [...new Set(mile.months.map((m) => m.slice(0, 4)))].sort().reverse(); if (!years.length) return '';
-  const panel = (y, i) => {
-    const ms = Array.from({ length: 12 }, (_, k) => `${y}-${String(k + 1).padStart(2, '0')}`), has = ms.map((m) => mile.by.get(m)).filter(Boolean);
-    const sum = ['r', 'y', 'g'].map((k) => `<span><i class="lt lt-${k}"></i>${LIGHT[k]} <b>${has.filter((x) => x.lv === k).length}개월</b></span>`).join('');
-    const cell = (m) => { const x = mile.by.get(m), name = `<span>${+m.slice(5)}월</span>`;
-      return x ? `<li>${name}<b><i class="lt lt-${x.lv}"></i>${LIGHT[x.lv]}</b><small>확인할 건 ${x.n ? x.n + '건' : '없음'}${x.high ? '<br>사용 비중 높음' : ''}</small></li>` : `<li class="none">${name}<small>${mile.months.includes(m) ? '기록 없음' : '자료 없음'}</small></li>`; };
-    return `<div class="ml-y" data-y="${y}"${i ? ' hidden' : ''}><div class="ml-sum">${sum}</div><ul class="ml-g">${ms.map(cell).join('')}</ul></div>`;
-  };
-  return `<section id="mile"><h2>마일리지 신호등 월별 현황</h2><div class="ml-yr" role="group" aria-label="연도">${years.map((y, i) => `<button type="button" data-y="${y}" aria-pressed="${!i}">${y}년</button>`).join('')}</div>${years.map(panel).join('')}
-<p class="muted" style="margin:12px 0 0">본사 마일리지 정기 점검 결과입니다. '확인 필요'는 잘못했다는 뜻이 아니라 먼저 확인할 것이 있다는 뜻입니다.</p>
-<script>(function(){var s=document.getElementById('mile');s.querySelectorAll('.ml-yr button').forEach(function(b){b.addEventListener('click',function(){var y=b.getAttribute('data-y');s.querySelectorAll('.ml-yr button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});s.querySelectorAll('.ml-y').forEach(function(p){p.hidden=p.getAttribute('data-y')!==y;});});});})();</script></section>`;
+  const cell = (m) => { const x = mile.by.get(m), mon = +m.slice(5) + '월', t = `${mon} ${x ? `${LIGHT[x.lv]}, 확인할 건 ${x.n ? x.n + '건' : '없음'}${x.high ? ', 사용 비중 높음' : ''}` : '자료 없음'}`;
+    return `<li title="${t}"><i class="${x ? 'lt-' + x.lv : ''}" aria-hidden="true">${x && x.n ? x.n : ''}</i><span aria-hidden="true">${mon}</span><span class="ml-sr">${t}</span></li>`; };
+  const panel = (y, i) => `<ul class="ml-g" data-y="${y}"${i ? ' hidden' : ''}>${Array.from({ length: 12 }, (_, k) => cell(`${y}-${String(k + 1).padStart(2, '0')}`)).join('')}</ul>`;
+  return `<section id="mile"><div class="ml-top"><h2>마일리지 신호등</h2><div class="ml-yr" role="group" aria-label="연도">${years.map((y, i) => `<button type="button" data-y="${y}" aria-pressed="${!i}">${y}년</button>`).join('')}</div></div>${years.map(panel).join('')}
+<p class="muted ml-note">숫자는 확인할 건수 · 빨강은 먼저 확인할 달</p>
+<script>(function(){var s=document.getElementById('mile');s.querySelectorAll('.ml-yr button').forEach(function(b){b.addEventListener('click',function(){var y=b.getAttribute('data-y');s.querySelectorAll('.ml-yr button').forEach(function(x){x.setAttribute('aria-pressed',String(x===b));});s.querySelectorAll('.ml-g').forEach(function(p){p.hidden=p.getAttribute('data-y')!==y;});});});})();</script></section>`;
 }
 function more(r, mile) {
   const g = (a, b) => (b > 0 ? a / b - 1 : null), out = [];
