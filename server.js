@@ -328,7 +328,7 @@ function mileLights() {
   return mlCache.data;
 }
 // 한 매장의 신호등: now 이번 달, by 달마다, months 자료가 있는 달. 마일리지 기록이 없는 매장은 null
-function storeMile(code) { const d = mileLights(), by = d.by.get(code); return by ? { now: by.get(d.cur), by, months: d.months } : null; }
+function storeMile(code) { const d = mileLights(), by = d.by.get(code); return by ? { cur: d.cur, now: by.get(d.cur), by, months: d.months } : null; }
 // 매장별 2027 월 목표 (고정 자료). dataDir 우선, 없으면 저장소 기본. mtime 캐시.
 let tgtCache = { mtime: -1, map: null };
 function loadTargets(code) {
