@@ -20,37 +20,6 @@ const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 const daysOld = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? Math.round((Date.parse(todayKST() + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 864e5) : null);
 const STALE_DAYS = 2;
 const isStale = (d) => { const n = daysOld(d); return n != null && n >= STALE_DAYS; };
-// 행사 기간에서 종료일 파싱 → 지났으면 종료로 인식 (명확히 끝나는 날짜가 있을 때만)
-const promoEnd = (period, refISO) => {
-  if (!period) return null;
-  const re = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})/g; let m; const toks = [];
-  while ((m = re.exec(period))) toks.push({ mo: +m[1], d: +m[2], end: m.index + m[0].length });
-  if (!toks.length) return null;
-  const last = toks[toks.length - 1], rem = period.slice(last.end);
-  if (/[~\-—]/.test(rem) && /^[\s~\-—]*$/.test(rem)) return null; // 끝 날짜 없이 열린 기간(상시형)은 종료 판단 안 함
-  if (last.mo < 1 || last.mo > 12 || last.d < 1 || last.d > 31) return null;
-  const ref = refISO ? new Date(refISO) : new Date();
-  let end = new Date(Date.UTC(ref.getUTCFullYear(), last.mo - 1, last.d));
-  if (end.getTime() < ref.getTime() - 180 * 864e5) end = new Date(Date.UTC(ref.getUTCFullYear() + 1, last.mo - 1, last.d));
-  return end;
-};
-const promoExpired = (period, refISO) => { const e = promoEnd(period, refISO); return !!e && e.getTime() < Date.parse(todayKST() + 'T00:00:00Z'); };
-// 행사 기간의 시작일(첫 날짜) → 날짜순 정렬 키
-const promoStart = (period, refISO) => {
-  const m = (period || '').match(/(\d{1,2})\s*[\/.월]\s*(\d{1,2})/);
-  if (!m) return null; const mo = +m[1], d = +m[2];
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  const ref = refISO ? new Date(refISO) : new Date();
-  let dt = new Date(Date.UTC(ref.getUTCFullYear(), mo - 1, d));
-  if (dt.getTime() < ref.getTime() - 180 * 864e5) dt = new Date(Date.UTC(ref.getUTCFullYear() + 1, mo - 1, d));
-  return dt;
-};
-const promoStartMs = (period, refISO) => { const s = promoStart(period, refISO); return s ? s.getTime() : Infinity; };
-// '기간' 칸 값이 실제 기간(날짜·범위·상시형)처럼 보이는지 — 내용이 잘못 들어간 경우를 가려냄
-const looksLikePeriod = (s) => /\d\s*[\/.월~\-–—]|\d{1,2}\s*일|상시|오픈|종료|까지|부터|매일|주말|평일|주중/.test(s || '');
-// 저장된 한 줄에서 '· 기간 X'의 X가 기간이 아니면 '기간' 라벨을 떼어 내용처럼 표시
-const fixPromoLine = (line) => { const p = String(line).split(' · '); for (let i = 1; i < p.length; i++) { const m = p[i].match(/^기간\s+(.+)$/); if (m && !looksLikePeriod(m[1])) p[i] = m[1]; } return p.join(' · '); };
-const promoLines = (message, refISO) => (message || '').split('\n').map((ln, i) => { const t = ln.trim(); const pm = t.match(/·\s*기간\s*([^·]+)/); let period = pm ? pm[1].trim() : ''; if (period && !looksLikePeriod(period)) period = ''; return { text: fixPromoLine(t), ended: promoExpired(period, refISO), key: promoStartMs(period, refISO), i }; }).filter((x) => x.text).sort((a, b) => a.key - b.key || a.i - b.i);
 const lyDate = (d) => (+d.slice(0, 4) - 1) + d.slice(4);
 const cat = (line) => (line === 'Shoes' || line === 'S(임시)' ? '골프화' : line === 'Glove' ? '장갑' : line === 'J line' || line === 'Socks' ? '어패럴' : '기타');
 const retailer = (s) => {
@@ -340,13 +309,13 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .s-none{background:var(--panel-2)}.s-none .sigc-d{color:var(--muted)}
 @media(max-width:520px){.sigc{gap:3px}.sigc-c{min-height:48px;padding:4px}.sigc-v{font-size:11px}.sigc-y{display:none}}
 /* 매장 리포트 첫 화면 강조 3단계 */
-.rp #promo>.promo-sec:first-child>.promo-sum{border-top:0;margin-top:0;padding-top:0}
 .rp{--mid:#946200}.rp .hero h1{font-size:19px;font-weight:700}.rp .hero-logo{height:24px}.rp .hero .muted{font-size:12.5px}
 .msg{word-break:keep-all}.msg h2{display:block;margin:0;font-size:clamp(35px,9.6vw,54px);font-weight:500;line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums}.msg h2 b{font-weight:800;white-space:nowrap}.msg h2 span{font-size:16px;font-weight:700;letter-spacing:0;vertical-align:middle;white-space:nowrap}
 .msg .m-ok{color:var(--up)}.msg .m-mid{color:var(--mid)}.msg .m-bad{color:var(--down)}.msg p{margin:8px 0 0;font-size:16px;line-height:1.55;color:var(--muted)}.msg p b{color:var(--fg);font-weight:700;font-variant-numeric:tabular-nums}
 .lv2{display:grid;grid-template-columns:1fr 1fr;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;word-break:keep-all}
 .lv2>div,.lv3>div{display:flex;flex-direction:column;gap:2px;min-width:0}.lv2 span,.lv3 span{font-size:12.5px;color:var(--muted)}.lv2 b{font-size:23px;font-weight:700;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.lv2 small,.lv3 small{font-size:12px;line-height:1.45;color:var(--muted)}
 .lv3{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:14px 12px;padding:0 16px;word-break:keep-all}.lv3 b{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}.lv3 i{font-style:normal;font-weight:600}
+.lt{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}.lt-r{background:var(--down)}.lt-y{background:#e5ab00}.lt-g{background:var(--up)}
 .tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.tools a{display:flex;flex-direction:column;gap:3px;padding:12px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--fg);text-decoration:none;word-break:keep-all}.tools a:hover,.tools a:focus-visible{border-color:var(--accent)}.tools b{font-size:14px;font-weight:600;color:var(--accent)}.tools em{font-style:normal;font-size:11px;font-weight:500;color:var(--muted)}.tools span{font-size:11.5px;line-height:1.45;color:var(--muted)}.tools strong{color:var(--down);font-weight:600}
 @media(prefers-color-scheme:dark){.rp{--mid:#e3b341}}
 .smodal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(10,12,16,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
@@ -367,15 +336,8 @@ tbody tr{transition:background .12s}tbody tr:hover{background:var(--panel-2)}tbo
 tr.me td{font-weight:700;background:var(--accent-soft)}
 .qt{font-size:11px;color:var(--accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
 .qs{display:flex;flex-wrap:wrap;gap:7px}.qs span{display:flex;flex-direction:column;gap:1px;min-width:92px;padding:8px 11px;border-radius:10px;background:var(--panel-2);border:1px solid var(--line)}.qs small{font-size:11px;color:var(--muted)}.qs b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}.qs em{font-style:normal;font-size:11px;font-weight:600;color:var(--muted);align-self:flex-start;padding:1px 6px;border-radius:999px;background:var(--line-soft)}.qs em.up{color:var(--up);background:var(--up-soft)}.qs em.down{color:var(--down);background:var(--down-soft)}
-.qi{font-size:13px;color:var(--muted)}.qp{font-size:13px;color:var(--muted);padding:7px 11px;background:var(--panel-2);border-radius:9px}.qc{border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:11px;display:flex;flex-direction:column;gap:9px;background:var(--panel);transition:border-color .15s,box-shadow .15s}.qc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.qc.done{background:var(--up-soft);border-color:transparent}.qc.done .qq{opacity:.8}.qq{font-weight:600;line-height:1.55}.qq b{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;margin-right:6px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}.qa{color:var(--up);font-size:14px;font-weight:500;white-space:pre-wrap}.pv-line{margin:1px 0}.pv-line.ended{color:var(--muted)}.pv-line.ended s{opacity:.75}.pv-tag{font-size:11px;font-weight:700;color:var(--muted);background:var(--panel-2);border:1px solid var(--line);border-radius:999px;padding:0 7px;margin-left:5px;vertical-align:1px}.pv-note{font-size:12px;color:var(--muted);margin-top:7px}.qc.done.allended{background:var(--panel-2);border-color:var(--line)}.qc.done.allended .qt{color:var(--muted)}
-.qtheme{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:2px 0 6px;padding:11px 15px;border-radius:12px;background:linear-gradient(100deg,var(--accent-soft),transparent 85%);border:1px solid var(--accent-soft)}.qdiv{margin:20px 0 2px;padding-top:14px;border-top:1px dashed var(--line);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:var(--muted)}
-.evrow{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel-2);transition:border-color .15s,box-shadow .15s}.evhead{display:flex;align-items:center;gap:10px;cursor:pointer;font-weight:600;font-size:15px}.evhead input{width:19px;height:19px;accent-color:var(--accent);flex:0 0 auto;cursor:pointer}.evfields{display:none;gap:7px;margin-top:9px}.evrow.on{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evrow.on .evfields{display:flex;flex-direction:column}.evpair{display:flex;gap:7px;flex-wrap:wrap}.evadd{align-self:flex-start;font:inherit;font-size:13px;color:var(--accent);background:transparent;border:1px dashed var(--line);border-radius:8px;padding:6px 11px;cursor:pointer}.evadd:hover{border-color:var(--accent);background:var(--accent-soft)}.evfields input{flex:1;min-width:150px;font:inherit;font-size:14px;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px}.evfields input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.evwarn{display:none;color:var(--down);font-size:13px;font-weight:600;margin:2px 0 0}
-.promo-upd{margin-top:10px}.promo-upd>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--accent);list-style:none;display:inline-block;padding:7px 14px;border:1px solid var(--accent);border-radius:9px;background:var(--accent-soft)}.promo-upd>summary::-webkit-details-marker{display:none}.promo-upd>summary::before{content:"✎ "}.promo-upd[open]>summary{margin-bottom:6px}.promo-upd .qc.promo{margin-top:8px}
-details.promo-sec>summary.promo-sum{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}
-details.promo-sec>summary.promo-sum::-webkit-details-marker{display:none}
-details.promo-sec>summary.promo-sum::before{content:"▸";color:var(--accent);transition:transform .15s;display:inline-block}
-details.promo-sec[open]>summary.promo-sum::before{transform:rotate(90deg)}
-.promo-sum .promo-hint{font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted)}
+.qi{font-size:13px;color:var(--muted)}.qp{font-size:13px;color:var(--muted);padding:7px 11px;background:var(--panel-2);border-radius:9px}.qc{border:1px solid var(--line);border-radius:13px;padding:14px;margin-top:11px;display:flex;flex-direction:column;gap:9px;background:var(--panel);transition:border-color .15s,box-shadow .15s}.qc:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}.qc.done{background:var(--up-soft);border-color:transparent}.qc.done .qq{opacity:.8}.qq{font-weight:600;line-height:1.55}.qq b{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:22px;padding:0 6px;margin-right:6px;border-radius:7px;background:var(--accent);color:#fff;font-size:12px;font-weight:700;vertical-align:1px}.qa{color:var(--up);font-size:14px;font-weight:500;white-space:pre-wrap}
+.qtheme{font-size:18px;font-weight:800;letter-spacing:-.01em;margin:2px 0 6px;padding:11px 15px;border-radius:12px;background:linear-gradient(100deg,var(--accent-soft),transparent 85%);border:1px solid var(--accent-soft)}
 details.q-allfold>summary.q-alldone{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:12px 14px;background:var(--up-soft);border:1px solid var(--up);border-radius:12px;color:var(--up);font-weight:800;font-size:15px;-webkit-tap-highlight-color:transparent}
 details.q-allfold>summary.q-alldone::-webkit-details-marker{display:none}
 details.q-allfold>summary.q-alldone .m{font-weight:500;color:var(--muted);font-size:12.5px}
@@ -389,10 +351,6 @@ details.voice-fold>summary.voice-head .m{font-weight:500;font-size:12.5px;color:
 details.voice-fold>summary.voice-head::after{content:"▸";margin-left:auto;color:var(--muted);transition:transform .15s;display:inline-block;font-size:14px}
 details.voice-fold[open]>summary.voice-head::after{transform:rotate(90deg)}
 details.voice-fold[open]>summary.voice-head{margin-bottom:10px}
-.promo-sum-txt{display:flex;flex-direction:column;gap:2px}
-.promo-eyebrow{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--accent)}
-.promo-main{color:var(--muted)}
-details.promo-sec>summary.promo-sum:hover{color:var(--accent)}
 .q-edit{margin-top:9px}.q-edit>summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--accent);list-style:none;display:inline-block;padding:6px 12px;border:1px solid var(--accent);border-radius:8px;background:var(--accent-soft)}.q-edit>summary::-webkit-details-marker{display:none}.q-edit>summary::before{content:"✎ "}.q-edit[open]>summary{margin-bottom:4px}.q-edit .qc.edit{border:0;background:transparent;box-shadow:none;padding:7px 0 0;margin:0;gap:7px}.q-edit .qc.edit:focus-within{box-shadow:none}
 .chips{display:flex;flex-wrap:wrap;gap:7px}.chips input{position:absolute;opacity:0;pointer-events:none}.chips span{display:inline-block;padding:7px 13px;border:1px solid var(--line);border-radius:999px;font-size:14px;cursor:pointer;background:var(--panel-2);transition:all .12s}.chips span:hover{border-color:var(--accent)}.chips input:checked+span{background:var(--accent);border-color:var(--accent);color:#fff}.chips input:focus-visible+span{outline:2px solid var(--accent);outline-offset:1px}
 .qc input[name=message],.qc textarea{font:inherit;font-size:15px;color:var(--fg);background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}.qc input[name=message]:focus,.qc textarea:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--panel)}.qc textarea{resize:vertical;min-height:68px;line-height:1.5}.qc button{align-self:flex-start;font:inherit;font-weight:700;color:#fff;background:var(--accent);border:0;border-radius:10px;padding:9px 20px;cursor:pointer;box-shadow:var(--shadow);transition:filter .12s,transform .06s}.qc button:hover{filter:brightness(1.08)}.qc button:active{transform:translateY(1px)}
@@ -579,7 +537,7 @@ function questions(r, past = []) {
     qs.push({ key: 'wkPlan', tag: '주말 계획', cat: '행사·판촉',
       q: '이번 주말 집중 판매할 상품 1~2개와 상품별 실행 계획을 알려주세요. 전면 진열·코디/세트 제안·고객 재안내 중 무엇을 할지 적고, 금요일까지 필요한 본사 지원이 있으면 가장 시급한 한 가지를 남겨주세요.' });
   }
-  return qs.map((x) => ({ ...x, qdate: y.d })); // 별도 공유(사은행사·프로모션)는 체크형으로 questionSec에서 별도 렌더
+  return qs.map((x) => ({ ...x, qdate: y.d }));
 }
 // 지난 주말(토·일) 매출 요약
 function weekendStats(r) {
@@ -611,56 +569,8 @@ function convTrend(fb) {
   return `<p class="muted" style="margin:12px 0 0">우리 매장 추정 구매율 (들어온 고객 중 산 고객): ${v.map((x) => `${+x.qdate.slice(5, 7)}/${+x.qdate.slice(8)} 약 ${CONVP[x.choice]}%`).join(' · ')}</p>`;
 }
 const CONVP = { '구매율 80% 이상': 85, '구매율 약 50%': 50, '구매율 약 33%': 33, '구매율 25% 이하': 20 };
-const PROMO_EVENTS = [['상품권 증정', '30·60·90만원 구간별 10%'], ['사은품 증정', '100만원 이상 구매 시 토트백 증정'], ['고객초대 이벤트', '우수고객 초청 원포인트 레슨'], ['카드 할인·프로모션', '롯데카드 5% 청구할인'], ['이월행사', '전시·이월상품 30% 할인'], ['기타 프로모션', '임직원 할인 10%']];
-// 등록된 행사 메시지(멀티라인)를 폼 상태(항목별 기간·내용 목록)로 되돌림 — 수정하기에서 미리 채우기용
-const parsePromo = (message, refISO) => {
-  const map = new Map();
-  (message || '').split('\n').forEach((ln) => {
-    const t = ln.trim(); if (!t) return;
-    const parts = t.split(' · '); const label = parts[0];
-    if (!PROMO_EVENTS.some(([l]) => l === label)) return;
-    const rest = parts.slice(1); let period = '', content = '';
-    if (rest[0] && /^기간\s/.test(rest[0])) {
-      const pv = rest[0].replace(/^기간\s*/, '');
-      if (looksLikePeriod(pv)) { period = pv; content = rest.slice(1).join(' · '); } // 올바른 기간
-      else content = [pv].concat(rest.slice(1)).join(' · '); // 기간 칸에 내용이 잘못 들어간 경우 → 내용으로
-    } else content = rest.join(' · ');
-    if (!map.has(label)) map.set(label, []);
-    map.get(label).push({ period, content });
-  });
-  for (const v of map.values()) v.sort((a, b) => promoStartMs(a.period, refISO) - promoStartMs(b.period, refISO)); // 항목 내 일정 날짜순
-  return map;
-};
-const PROMO_JS = "(function(){var f=document.getElementById('promoForm');if(!f)return;var PER=/\\d\\s*[\\/.월~\\-–—]|\\d{1,2}\\s*일|상시|오픈|종료|까지|부터|매일|주말|평일|주중/;var DT=f.closest('details');try{if(/[?&]sent=ok/.test(location.search)&&DT)DT.open=false;}catch(e){}function newpair(r){var p=r.querySelector('.evpair');var c=p.cloneNode(true);c.querySelectorAll('input').forEach(function(i){i.value='';});return c;}f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');function s(){r.classList.toggle('on',c.checked);}c.addEventListener('change',s);s();var add=r.querySelector('.evadd');if(add)add.addEventListener('click',function(){add.parentNode.insertBefore(newpair(r),add);var ins=add.previousSibling.querySelector('.evp');if(ins)ins.focus();});});f.addEventListener('submit',function(e){var o=[];var miss=[];f.querySelectorAll('.evrow').forEach(function(r){var c=r.querySelector('.evck');if(!c.checked)return;var t=c.getAttribute('data-l');var got=false;r.querySelectorAll('.evpair').forEach(function(pr){var p=(pr.querySelector('.evp').value||'').trim();var d=(pr.querySelector('.evd').value||'').trim();if(!p&&!d)return;if(p&&!d&&!PER.test(p)){d=p;p='';}if(!p)miss.push(t+' — 날짜(기간)');if(!d)miss.push(t+' — 내용');var s=t;if(p)s+=' · 기간 '+p;if(d)s+=' · '+d;o.push(s);got=true;});if(!got){o.push(t);miss.push(t+' — 날짜·내용 모두');}});if(!o.length){e.preventDefault();var w=f.querySelector('.evwarn');if(w)w.style.display='block';return;}if(miss.length&&!confirm('아래 항목이 비어 있어요:\\n\\n· '+miss.join('\\n· ')+'\\n\\n이대로 등록할까요?')){e.preventDefault();return;}f.querySelector('input[name=message]').value=o.join('\\n');if(DT)DT.open=false;});})();";
-// 행사·프로모션: 체크한 행사만 기간·내용 입력. 한 번 등록하면 유지되고, 바뀔 때만 변경(최근 30일)
-function promoBlock(fb, qdate) {
-  const last = (fb.list || []).filter((x) => x.qkey === 'promo' && x.qdate).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0];
-  const recent = last && (new Date(qdate) - new Date(last.qdate)) / 864e5 <= 30; // 최근 30일 내 공유면 유지
-  const pf = recent ? parsePromo(last.message, last.at) : null; // 수정하기: 등록된 행사 미리 채우기(날짜순)
-  const rows = PROMO_EVENTS.map(([l, ex]) => {
-    const entries = (pf && pf.get(l)) || [];
-    const pairs = (entries.length ? entries : [{ period: '', content: '' }]).map((en) =>
-      `<div class="evpair"><input class="evp" maxlength="40" placeholder="기간 (예: 12/1~12/14)" value="${esc(en.period || '')}"><input class="evd" maxlength="140" placeholder="내용 (예: ${esc(ex)})" value="${esc(en.content || '')}"></div>`).join('');
-    return `<div class="evrow"><label class="evhead"><input type="checkbox" class="evck" data-l="${esc(l)}"${entries.length ? ' checked' : ''}><span>${esc(l)}</span></label><div class="evfields">${pairs}<button type="button" class="evadd">➕ 하나 더 추가</button></div></div>`;
-  }).join('');
-  const form = `<form id="promoForm" method="post" action="${esc(fb.action)}" class="qc promo"><input type="hidden" name="qkey" value="promo"><input type="hidden" name="qdate" value="${esc(qdate)}"><input type="hidden" name="category" value="행사·판촉"><input type="hidden" name="question" value="행사·프로모션 · 사은행사/프로모션"><input type="hidden" name="message" value="">
-<div class="qq" style="font-weight:500">진행 중인 행사·프로모션이 있으면 <b>체크</b>하고 기간·내용을 적어 주세요.</div>${rows}<p class="evwarn">체크한 항목이 없어요. 하나 이상 체크해 주세요.</p><button type="submit">${recent ? '수정 등록' : '행사 등록'}</button></form><script>${PROMO_JS}</script>`;
-  if (recent) {
-    const when = new Date(last.at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric' });
-    const lines = promoLines(last.message, last.at);
-    const allEnded = lines.length > 0 && lines.every((l) => l.ended);
-    const anyEnded = lines.some((l) => l.ended);
-    const qaHtml = lines.length
-      ? lines.map((l) => l.ended ? `<div class="pv-line ended"><s>${esc(l.text)}</s> <span class="pv-tag">종료</span></div>` : `<div class="pv-line">${esc(l.text)}</div>`).join('')
-      : esc(last.message || '');
-    const note = allEnded ? '<div class="pv-note">행사 기간이 모두 지났어요. 새 행사가 있으면 아래에서 변경해 주세요.</div>'
-      : anyEnded ? '<div class="pv-note">기간이 지난 항목은 자동으로 종료 표시됩니다.</div>' : '';
-    return `<div class="qdiv"><span class="promo-sum-txt"><span class="promo-eyebrow">Event</span><span>행사·프로모션</span></span></div><div class="qc done${allEnded ? ' allended' : ''}"><div class="qt">${allEnded ? '종료됨' : '진행 중'} · ${esc(when)} 등록</div><div class="qa">${qaHtml}</div>${note}</div><details class="promo-upd"${allEnded ? ' open' : ''}><summary>행사 내용 수정하기</summary><p class="muted" style="margin:8px 0 2px">지금 등록된 행사가 아래에 채워져 있어요. 내용·기간을 고치거나 체크를 바꾼 뒤 <b>수정 등록</b>을 누르면 갱신됩니다. (매일 다시 입력할 필요는 없어요)</p>${form}</details>`;
-  }
-  return `<details class="promo-sec"><summary class="qdiv promo-sum"><span class="promo-sum-txt"><span class="promo-eyebrow">Event</span><span class="promo-main">행사·프로모션 <span class="promo-hint">(해당 시에만 · 눌러서 펼치기)</span></span></span></summary>${form}</details>`;
-}
 // 대충 입력 soft 경고: 너무 짧음(10자 미만)·"없음/특이사항없음/동일" 류·다른 질문과 같은 답이면 한 번 경고(제출은 다시 누르면 허용)
-const QGUARD_JS = "(function(){var fil=/^(없음|특이사항없음|동일|없어요|없습니다|무|해당없음|na|n\\/a|x|\\.|-|·)+$/i;var fs=[].slice.call(document.querySelectorAll('form.qc:not(.promo)'));fs.forEach(function(f){var ta=f.querySelector('textarea[name=message]');if(!ta)return;f.addEventListener('submit',function(e){var v=(ta.value||'').trim();if(f.dataset.warned==='1'){return;}var others=fs.filter(function(x){return x!==f;}).map(function(x){var t=x.querySelector('textarea[name=message]');return t?(t.value||'').trim():'';});var dup=v.length>0&&others.indexOf(v)>=0;var comp=v.replace(/\\s/g,'');var thin=comp.length>0&&comp.length<10;var fill=comp.length>0&&fil.test(comp);if(!(thin||fill||dup)){return;}e.preventDefault();f.dataset.warned='1';var w=f.querySelector('.qwarn');if(!w){w=document.createElement('div');w.className='qwarn';ta.parentNode.insertBefore(w,ta.nextSibling);}w.textContent=dup?'다른 질문과 같은 답이에요. 질문에 맞게 구체적으로 적어 주시면 큰 도움이 됩니다. (그래도 등록하려면 다시 눌러 주세요)':'조금만 더 구체적으로 적어 주시면 큰 도움이 됩니다 — 상품명·고객 반응·사유 등. (그래도 등록하려면 다시 눌러 주세요)';w.style.display='block';});ta.addEventListener('input',function(){var w=f.querySelector('.qwarn');if(w)w.style.display='none';});});})();";
+const QGUARD_JS = "(function(){var fil=/^(없음|특이사항없음|동일|없어요|없습니다|무|해당없음|na|n\\/a|x|\\.|-|·)+$/i;var fs=[].slice.call(document.querySelectorAll('form.qc'));fs.forEach(function(f){var ta=f.querySelector('textarea[name=message]');if(!ta)return;f.addEventListener('submit',function(e){var v=(ta.value||'').trim();if(f.dataset.warned==='1'){return;}var others=fs.filter(function(x){return x!==f;}).map(function(x){var t=x.querySelector('textarea[name=message]');return t?(t.value||'').trim():'';});var dup=v.length>0&&others.indexOf(v)>=0;var comp=v.replace(/\\s/g,'');var thin=comp.length>0&&comp.length<10;var fill=comp.length>0&&fil.test(comp);if(!(thin||fill||dup)){return;}e.preventDefault();f.dataset.warned='1';var w=f.querySelector('.qwarn');if(!w){w=document.createElement('div');w.className='qwarn';ta.parentNode.insertBefore(w,ta.nextSibling);}w.textContent=dup?'다른 질문과 같은 답이에요. 질문에 맞게 구체적으로 적어 주시면 큰 도움이 됩니다. (그래도 등록하려면 다시 눌러 주세요)':'조금만 더 구체적으로 적어 주시면 큰 도움이 됩니다 — 상품명·고객 반응·사유 등. (그래도 등록하려면 다시 눌러 주세요)';w.style.display='block';});ta.addEventListener('input',function(){var w=f.querySelector('.qwarn');if(w)w.style.display='none';});});})();";
 function questionSec(fb) {
   const qs = fb.questions || [];
   if (!qs.length) return '';
@@ -684,7 +594,7 @@ function questionSec(fb) {
   const qblock = allDone
     ? `<details class="q-allfold"><summary class="q-alldone">✅ 오늘의 질문 모두 답변 완료 <span class="m">${ansN}/${total} · 눌러서 보기·수정</span></summary><div class="q-foldbody">${qcards}</div></details>`
     : qcards;
-  const intro = allDone ? '' : `<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로, 사은행사·프로모션은 아래에서 체크해 주세요.</p>`;
+  const intro = allDone ? '' : `<p class="muted" style="margin:0 0 10px">질문별로 1~2줄씩 적어 주세요. 상품명과 실제 판매·상담 사례를 중심으로 적으면 됩니다.</p>`;
   return `<section id="today-q"><h2>오늘의 질문 <span class="muted" style="font-weight:400;margin-left:2px">· ${esc(md(qs[0].qdate))} 마감 기준</span><span class="qbadge">${ansN}/${total} 답변</span></h2>${theme ? `<div class="qtheme">${esc(theme)}</div>` : ''}${intro}${fb.sent === 'ok' ? '<p class="ok">✓ 등록되었습니다.</p>' : fb.sent === 'err' ? '<p class="bad">내용을 적은 뒤 다시 눌러 주세요.</p>' : ''}${qblock}${convTrend(fb)}<script>${QGUARD_JS}</script></section>`;
 }
 function voiceSec(fb) {
@@ -744,7 +654,9 @@ function benchSec(r) {
 }
 // 첫 화면: 1단계 작년보다 몇 %(+얼마 차이·할 일) → 2단계 순매출·마감 예상 → 3단계 나머지 지표. 숨기지 않고 크기로만 구분.
 // 색은 팀 신호등 기준(0% 이상 초록 · -5%까지 노랑 · 그 아래 빨강) — 대시보드 첫 화면과 같음
-function headline(r, yoy, w7, l7) {
+// 마일리지 신호등: 색과 건수만. 고객번호와 걸린 이유는 매장 링크에 넣지 않습니다.
+const LIGHT = { r: '확인 필요', y: '주의', g: '정상' };
+function headline(r, yoy, w7, l7, mile) {
   const mon = `${+r.ym.slice(5)}월`, t = r.target, gap = r.net - r.lyNet, B = (x) => `<b>${esc(x)}</b>`;
   const [cls, word] = yoy == null ? ['', ''] : yoy > -0.0005 ? ['m-ok', '좋음'] : yoy >= -0.05 ? ['m-mid', '주의'] : ['m-bad', '위험'];
   const big = yoy == null ? `<b>${esc(won(r.net))}</b>` : `${Math.abs(yoy) < 0.0005 ? `<b class="${cls}">작년과 같음</b>` : `작년보다 <b class="${cls}">${signed(yoy)}</b>`} <span class="${cls}">${word}</span>`;
@@ -756,7 +668,7 @@ function headline(r, yoy, w7, l7) {
   const st = (k, v, sub) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`;
   return `<div class="msg"><h2>${big}</h2><p>${say.join(' ')}</p></div>
 <div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div><div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 이번 달 같은 요일 평균'}</small></div></div>
-<div class="lv3">${st('최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}</div>`;
+<div class="lv3">${st('최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}${mile ? st('마일리지', `<em class="lt lt-${mile.lv}"></em>${LIGHT[mile.lv]}`, [mile.n || !mile.high ? `${mon} 확인할 건 ${mile.n ? mile.n + '건' : '없음'}` : '', mile.high ? '사용 비중 높음' : ''].filter(Boolean).join('<br>')) : ''}</div>`;
 }
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
   const yoy = r.lyNet > 0 ? r.net / r.lyNet - 1 : null, w7 = r.p7 > 0 ? r.s7 / r.p7 - 1 : null, l7 = r.l7 > 0 ? r.s7 / r.l7 - 1 : null;
@@ -774,11 +686,10 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main class="rp">
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
-${headline(r, yoy, w7, l7)}
+${headline(r, yoy, w7, l7, fb.mile)}
 ${(fb.countUrl || fb.displayUrl || fb.stockUrl) ? `<nav class="tools" aria-label="매장 업무">${fb.countUrl ? `<a href="${esc(fb.countUrl)}"><b>재고실사 시트 <em>회계용</em></b><span>품번·사진·전산수량 표 출력 · 로케이션·실사수량은 현장 기입 · 인쇄/PDF 저장</span></a>` : ''}${fb.displayUrl ? `<a href="${esc(fb.displayUrl)}"><b>상품 진열현황</b><span>우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a href="${esc(fb.stockUrl)}"><b>본사 창고 재고 확인</b><span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · <strong>${daysOld(fb.whAsof)}일 전·오래됨</strong>` : ''}</span></a>` : ''}</nav>` : ''}
 ${targetSec(r)}
 ${questionSec(fb)}
-<section id="promo">${promoBlock(fb, (fb.questions && fb.questions[0] ? fb.questions[0].qdate : r.last))}</section>
 ${benchSec(r)}
 ${rankSec(r)}
 <section><h2>일별 매출</h2><div class="bars">${bars}</div><div class="axis">${axis}</div>
