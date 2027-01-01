@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const FC = require('./public/forecast.js');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const won = (v) => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억원' : Math.abs(v) >= 1e4 ? Math.round(v / 1e4).toLocaleString('ko-KR') + '만원' : Math.round(v).toLocaleString('ko-KR') + '원';
@@ -67,6 +68,12 @@ function storeList(load) {
   }
   return [...by.values()].filter((s) => !/사용중지/.test(s.store));
 }
+// 이번 달에 아직 판 적이 없어도 최근 4주에 판 매장까지 (1월 1일처럼 쉬는 날만 있는 월초에 링크가 사라지지 않게). 순위·비교에는 쓰지 않음
+function linkStores(load) {
+  const list = storeList(load), last = table(load, 'store_daily.csv').reduce((a, r) => (r.date > a ? r.date : a), ''), have = new Set(table(load, 'store_daily.csv').map((r) => r.store_code)), more = new Map();
+  if (last) for (const r of table(load, 'hist_store_daily.csv')) if (!have.has(r.store_code) && r.date > shift(last, -28) && r.date < last && !/사용중지/.test(r.store)) more.set(r.store_code, { store_code: r.store_code, store: r.store, type: r.type, net: 0 });
+  return list.concat([...more.values()]);
+}
 
 function report(load, code, meta, targetMap) {
   const myT = targetMap && targetMap.get ? targetMap.get(code) : null;
@@ -83,12 +90,12 @@ function report(load, code, meta, targetMap) {
   const net = sum(mine, 'net'), sales = sum(mine, 'sales'), returns = sum(mine, 'returns'), receipts = sum(mine, 'receipts');
   const lyRange = ly.filter((r) => r.date >= lyDate(first) && r.date <= lyDate(last)), lyNet = sum(lyRange, 'net');
   const lyMonth = sum(ly.filter((r) => r.date.startsWith(lyDate(ym + '-01').slice(0, 7))), 'net');
-  // 마감 예상: 남은 날을 이번 달 같은 요일 평균으로 채움
+  // 마감 예상: 대시보드·아침 리포트와 같은 계산 (public/forecast.js)
   const allDays = []; for (let d = first; d <= last; d = shift(d, 1)) allDays.push(d);
   const byDow = new Map(); for (const d of allDays) { const k = dow(d); const o = byDow.get(k) || []; o.push(daily.get(d) || 0); byDow.set(k, o); }
   const avg = (k) => { const v = byDow.get(k) || []; return v.length ? v.reduce((a, b) => a + b, 0) / v.length : net / allDays.length; };
-  let rest = 0; for (let d = shift(last, 1); d.slice(0, 7) === ym; d = shift(d, 1)) rest += avg(dow(d));
-  const projected = net + rest;
+  const pastAll = table(load, 'hist_store_daily.csv').filter((r) => r.date.slice(0, 7) !== ym), mineF = (r) => r.store_code === code;
+  const projected = FC.month({ now: FC.sumBy(pastAll.concat(cur), mineF), ly: lyDaily, allNow: FC.sumBy(pastAll.concat(cur)), allLy: FC.sumBy(table(load, 'ly_store_daily.csv')) }, last).projected;
   // 최근 7일
   const w1 = allDays.slice(-7), w0 = w1.map((d) => shift(d, -7));
   const s7 = w1.reduce((a, d) => a + (daily.get(d) || 0), 0), p7 = w0.reduce((a, d) => a + (daily.get(d) || 0), 0);
@@ -135,7 +142,7 @@ function report(load, code, meta, targetMap) {
   const stypes = [...by(st, (r) => r.sale_type)].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   // 성별·아이템 (작년 같은 날짜와)
   const inLy = (r) => r.date >= lyDate(first) && r.date <= lyDate(last);
-  const gi = table(load, 'gender_item_daily.csv').filter((r) => r.store_code === code), lgi = table(load, 'ly_gender_item_daily.csv').filter((r) => r.store_code === code && inLy(r));
+  const gi = table(load, 'gender_item_daily.csv').filter((r) => r.store_code === code), lgi = table(load, 'ly_gender_item_daily.csv').filter((r) => r.store_code === code && inLy(r) && r.est !== '1'); // 추정값은 매장 하나로는 오차가 커서 쓰지 않음
   const gen = by(table(load, 'gender_daily.csv').filter((r) => r.store_code === code), (r) => r.gender), lgen = by(lgi, (r) => r.gender);
   const ik = (r) => `${cat(r.line)}·${r.item}`, items = by(gi, ik), litems = by(lgi, ik);
   const itemRows = [...items].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => ({ k, v, ly: litems.get(k) || 0 }));
@@ -469,7 +476,7 @@ ${vbars(r.months.map((x) => ({ v: x.net, ly: x.ly, a: `${+x.m.slice(5)}월`, t: 
   const bestH = r.hours.slice().sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => `${h}시`).join(', ');
   out.push(`<div class="two"><section><h2>요일별 하루 평균</h2>${hbars(r.dowAvg.map((x) => ({ k: x.k, v: x.v, t: `${won(x.v)} (${x.n}일)` })))}</section>
 <section><h2>시간대별 매출</h2><p class="muted" style="margin:0 0 8px">많이 파는 시간: ${esc(bestH || '—')}</p>${hbars(r.hours.map(([h, v]) => ({ k: `${h}시`, v, t: `${won(v)} · ${pct(r.net ? v / r.net : null)}` })))}</section></div>`);
-  out.push(`<section><h2>아이템별 매출 상위 10</h2><div class="wrap"><table><thead><tr><th>카테고리·아이템</th><th class="n">순매출</th><th class="n">비중</th><th class="n">작년 같은 기간</th><th class="n">전년 대비<span class="cmp">동기간</span></th></tr></thead><tbody>${r.itemRows.map((x) => { const y = g(x.v, x.ly); return `<tr><td>${esc(x.k)}</td><td class="n">${esc(won(x.v))}</td><td class="n">${pct(r.net ? x.v / r.net : null)}</td><td class="n">${x.ly ? esc(won(x.ly)) : '—'}</td><td class="n ${tone(y)}">${x.ly ? signed(y) : '신규'}</td></tr>`; }).join('')}</tbody></table></div></section>`);
+  out.push(`<section><h2>아이템별 매출 상위 10</h2><div class="wrap"><table><thead><tr><th>카테고리·아이템</th><th class="n">순매출</th><th class="n">비중</th><th class="n">작년 같은 기간</th><th class="n">전년 대비<span class="cmp">동기간</span></th></tr></thead><tbody>${r.itemRows.map((x) => { const y = g(x.v, x.ly); return `<tr><td>${esc(x.k)}</td><td class="n">${esc(won(x.v))}</td><td class="n">${pct(r.net ? x.v / r.net : null)}</td><td class="n">${x.ly ? esc(won(x.ly)) : '—'}</td><td class="n ${tone(y)}">${x.ly ? signed(y) : r.lgen.size ? '신규' : '—'}</td></tr>`; }).join('')}</tbody></table></div>${r.lgen.size || !(r.lyNet > 0) ? '' : '<p class="muted">작년 아이템별 자료가 없어 비교하지 않았습니다.</p>'}</section>`);
   const gT = [...r.gen.values()].reduce((a, b) => a + Math.max(0, b), 0), lT = [...r.lgen.values()].reduce((a, b) => a + Math.max(0, b), 0);
   const genL = ['남성', '여성'].map((k) => { const sh = gT ? (r.gen.get(k) || 0) / gT : null, lsh = lT ? (r.lgen.get(k) || 0) / lT : null; return `<li><b>${k}</b> ${esc(won(r.gen.get(k) || 0))} · ${pct(sh)}${lsh != null ? ` (작년 ${pct(lsh)})` : ''}</li>`; }).join('');
   const disc = r.tag ? 1 - r.net / r.tag : null;
@@ -521,7 +528,7 @@ A.hope = ['다운·아우터', '니트·스웨터', '팬츠', '골프화 스파�
 A.focus = ['골프화 시착·피팅 권유', '상·하의 코디 제안', '회원 연락·문자', '진열·VMD 바꾸기', '재고 요청·정리', '기타'];
 // 채널별 어제 상황 답 (오른 날 / 내린 날)
 const CH = {
-  백화점: { up: ['백화점 사은행사·이벤트', 'VIP·단골 방문', '26FW 신상품 반응', '골프화 동반 구매', '큰 구매 고객', '기타'], down: ['방문객이 적었음', '사이즈·컬러 결품', '백화점 행사 없음', '경쟁사 행사', '인력 부족', '기타'] },
+  백화점: { up: ['백화점 사은행사·이벤트', 'VIP·단골 방문', '신상품 반응', '골프화 동반 구매', '큰 구매 고객', '기타'], down: ['방문객이 적었음', '사이즈·컬러 결품', '백화점 행사 없음', '경쟁사 행사', '인력 부족', '기타'] },
   아울렛: { up: ['이월상품 가격 반응', '주말·나들이 고객', '행사 매대 효과', '골프화 동반 구매', '큰 구매 고객', '기타'], down: ['방문객이 적었음', '인기 사이즈 결품', '이월 물량 부족', '경쟁사 행사', '인력 부족', '기타'] },
   가두점: { up: ['단골·지인 방문', '연습장·골프장 고객', '라운드 앞둔 구매', '골프화 동반 구매', '행사 효과', '기타'], down: ['방문객이 적었음', '날씨·비시즌', '사이즈·컬러 결품', '경쟁사 행사', '인력 부족', '기타'] },
 };
@@ -692,7 +699,7 @@ function headline(r, yoy, w7, l7, mile) {
   else if (t && t.restDays > 0) say.push(t.paceRate >= 1 ? '지금 속도면 이번 달 목표를 채웁니다.' : `남은 ${t.restDays}일, 하루 ${B(won(t.dailyNeed))}씩 팔면 목표를 채웁니다.`);
   const st = (k, v, sub) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`;
   return `<div class="msg"><h2>${big}</h2><p>${say.join(' ')}</p></div>
-<div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div><div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 이번 달 같은 요일 평균'}</small></div></div>
+<div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div><div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 최근 4주 같은 요일 평균'}</small></div></div>
 <div class="lv3">${st('최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}${mile ? st('마일리지', `<em class="lt lt-${mile.lv}"></em><em class="lt-w lt-w-${mile.lv}">${LIGHT[mile.lv]}</em>`, [mile.n || !mile.high ? `${mon} 확인할 건 ${mile.n ? mile.n + '건' : '없음'}` : '', mile.high ? '사용 비중 높음' : '', mile.lv === 'g' ? '' : '<a href="#mile">주의사항 보기</a>'].filter(Boolean).join('<br>')) : ''}</div>`;
 }
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
@@ -1157,4 +1164,4 @@ document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet, toolPage };
+module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linkStores, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet, toolPage };

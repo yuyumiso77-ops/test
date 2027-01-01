@@ -344,7 +344,7 @@
       [cell(r, r.cust, GAP[r.kind] + when(r) + (r.grant ? ` · 행사 지급 ${won(r.grant)}은 뺌` : ''), mentBtn(r.kind, r)), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(r.kind === 'over' ? won(r.earned) : '—', 'n mg-opt'), FJ.td(r.kind === 'over' ? won(r.used) : '—', 'n mg-opt')])]);
     else b.append($('p', 'fj-note', '구매보다 마일리지가 많은 고객이 없습니다.'));
     if (pend.length) {
-      const miss = [...new Set(pend.flatMap((r) => r.miss))].sort(), all = $('p', 'fj-note', `최근 가입했는데 쌓은 것보다 더 쓴 고객입니다. ${miss.map((m) => mName(m)).join('·')} 판매 엑셀을 "지난달 마일리지 채우기"에 올리면 맞는지 자동으로 가려집니다. 필요한 구매금액은 가장 높은 적립률로 쌓았다고 쳐도 그만큼은 샀어야 한다는 뜻입니다.`);
+      const miss = [...new Set(pend.flatMap((r) => r.miss))].sort(), all = $('p', 'fj-note', `최근 가입했는데 쌓은 것보다 더 쓴 고객입니다. ${miss.map((m) => mName(m)).join('·')} 판매 엑셀을 "지난달 자료 채우기"에 올리면 맞는지 자동으로 가려집니다. 필요한 구매금액은 가장 높은 적립률로 쌓았다고 쳐도 그만큼은 샀어야 한다는 뜻입니다.`);
       fold('pend', '지난달 자료가 있어야 판단되는 고객', people(pend), [all, tbl([['매장 · 고객번호'], ['더 쓴 금액', 'n'], ['필요한 지난 구매', 'n']], pend, (r) => [cell(r, r.cust, mName(r.join, true) + ' 가입'), FJ.td(won(r.gap), 'n mg-strong'), FJ.td(FJ.won(r.need), 'n')])]);
     }
     if (ev.length) fold('event', '행사로 받은 마일리지로 보이는 고객', people(ev), [$('p', 'fj-note', '쌓은 것보다 더 썼지만 문제로 보지 않습니다. 2026년 5월 28일~6월 14일에 20만원 이상 산 고객들이 똑같이 5만원까지만 더 썼습니다. 판매 자료에 지급 기록이 없어 추정한 것이니, 그때 5만원 지급 행사가 있었는지 확인해 주세요. 신호등 점수에는 넣지 않습니다.'),
@@ -508,14 +508,14 @@
     el.append(k);
     // 고객번호 기록은 올해와 작년만 보관합니다 (server.js writeMonthMileage)
     const keepFrom = `${+D0.months[D0.months.length - 1].slice(0, 4) - 1}-01`, gone = noCust.every((m) => m < keepFrom);
-    const re = (what) => gone ? `${what} 올해와 작년 것만 보관합니다.` : `${noCust.map((m) => mName(m)).join('·')}은 ${what} 없습니다. 자료 올리기의 "지난달 마일리지 채우기"에 그 달 판매 엑셀을 다시 올리면 나옵니다.`;
+    const re = (what) => gone ? `${what} 올해와 작년 것만 보관합니다.` : `${noCust.map((m) => mName(m)).join('·')}은 ${what} 없습니다. 자료 올리기의 "지난달 자료 채우기"에 그 달 판매 엑셀을 다시 올리면 나옵니다.`;
     if (known) { const set = new Set(P.months); el.append(lightBlock(L), gapBlock(D0, P), alertBlock(D0.alerts.filter((r) => !GAP[r.kind] && set.has(r.month)), D0, P)); }
 
     // 차트: 당월은 주별+월별, 월간은 최근 13개월, 연간은 그해 월별+연도별
     const month = (m) => { const r = D0.rows.filter((x) => x.month === m); return { a: sum(r, 'earned'), b: sum(r, 'used') }; };
     const g = $('div', 'fj-grid2'), charts = [];
     const chart = (title, rows, empty) => { const b = block(title), c = $('div', 'fj-chart short'); g.append(b); if (rows.length) { b.append(legend(), c); charts.push([c, rows, title + ' 막대 차트']); } else b.append($('p', 'fj-empty', empty)); };
-    const more1 = '아직 한 달 자료만 있습니다. 자료 올리기의 "지난달 마일리지 채우기"에 지난 판매 엑셀을 올리면 비교할 수 있습니다.';
+    const more1 = '아직 한 달 자료만 있습니다. 자료 올리기의 "지난달 자료 채우기"에 지난 판매 엑셀을 올리면 비교할 수 있습니다.';
     const mrows = (ms) => (ms.length > 1 ? ms.map((m, i) => ({ ...month(m), label: (i === 0 || m.slice(5) === '01' ? m.slice(2, 4) + '년 ' : '') + mName(m) })) : []);
     if (mode === 'now') chart('주별 적립·사용', D0.weeks, '');
     if (mode !== 'year') chart('월별 적립·사용', mrows(D0.months.slice(-13)), more1);

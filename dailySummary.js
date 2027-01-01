@@ -1,6 +1,7 @@
 // 당월 매출 현황 요약 (자동 보고용): 숫자와, 표를 보지 않아도 읽히는 한국어 문장을 함께 만듭니다.
 // 신호등은 팀 기준: 전년 같은 요일 대비 0% 이상 초록 / -5~0% 노랑 / -5% 미만 빨강,
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const FC = require('./public/forecast.js');
 const DOW = '일월화수목금토';
 const dow = (d) => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -45,11 +46,11 @@ function build(load, targets, today) {
   const typeNow = groupNet(cur, 'type'), typeLy = groupNet(lyDow, 'type');
   const channels = [...typeNow].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).map(([t, net]) => ({ name: TYPE_NAME[t] || t, net, yoy: growth(net, typeLy.get(t) || 0) }));
 
-  // 마감 예상: 남은 날은 이번 달 같은 요일 평균 (대시보드·매장 리포트와 같은 방식)
-  const dayBy = groupNet(cur, 'date'), dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
-  const byDow = new Map(); for (const d of dates) { const k = dow(d); byDow.set(k, (byDow.get(k) || []).concat(dayBy.get(d))); }
-  let projected = monthNet;
-  for (let d = +last.slice(8) + 1; d <= dim; d++) { const v = byDow.get(dow(`${ym}-${String(d).padStart(2, '0')}`)); projected += v ? v.reduce((a, b) => a + b, 0) / v.length : monthNet / dates.length; }
+  // 마감 예상: 대시보드·매장 링크와 같은 계산 (public/forecast.js)
+  const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+  const hist = rowsOf(load('hist_store_daily.csv')).filter((r) => r.date.slice(0, 7) !== ym);
+  const codeRow = (r) => ({ store_code: r.code, date: r.date, net: r.net });
+  let projected = 0; for (const r of FC.stores(hist.concat(cur).map(codeRow), past.map(codeRow), last).values()) projected += r.projected;
   let target = null;
   if (targets && String(targets.year) === ym.slice(0, 4)) { target = 0; for (const t of targets.values()) target += t.m[+ym.slice(5, 7) - 1] || 0; }
   const rate = target ? monthNet / target : null, pace = target ? projected / target : null;

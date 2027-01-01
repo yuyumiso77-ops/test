@@ -315,7 +315,7 @@ function toCsv(head, rows) {
 }
 // 매장 리포트용: 자료 파일을 읽어 {head, rows}로 (managers.csv는 저장 공간에만 있음)
 function loadCsv(name) {
-  const ly = mergedLy(name); if (ly) return ly.table;
+  const ly = servedTable(name); if (ly) return ly.table;
   const p = name === 'managers.csv' ? path.join(dataDir, name) : currentFile(name);
   return p && fs.existsSync(p) ? parseCsv(fs.readFileSync(p, 'utf8')) : null;
 }
@@ -379,6 +379,57 @@ function mergedLy(name) {
   }
   lyCache.set(name, { key, val });
   return val;
+}
+// 2026년 5월까지의 ERP 자료는 골프화·장갑·양말의 라인·아이템이 임시 이름으로 들어 있어, 지금 이름으로 맞춰 읽습니다 (2026년 1월 엑셀로 금액까지 같은 것을 확인).
+const ERP_NAME = { 'S(임시)': ['Shoes', { 'I(이관)': 'Spikeless/Boa', 'E(임시)': 'Spike/Lace', 'L(임시)': 'Spikeless/Lace' }], Glove: ['Glove', { 'G(임시)': 'Glove' }], Socks: ['Socks', { 'H(임시)': 'Socks' }] };
+function fixNames(t) {
+  const li = t.head.indexOf('line'), ii = t.head.indexOf('item');
+  return { head: t.head, rows: t.rows.map((r) => { const x = ERP_NAME[r[li]]; if (!x) return r; const o = r.slice(); o[li] = x[0]; o[ii] = x[1][r[ii]] || r[ii]; return o; }) };
+}
+// 작년 같은 달의 아이템별 자료 (ly_gender_item_daily). 차례대로: 작년 파일 → 지난 엑셀로 채운 기록 → 월 합계에서 추정.
+// 추정 = 매장별 월 합계 × (작년 같은 날짜까지 매출 ÷ 그 달 매출). 추정한 줄은 est = 1이고, 날짜는 모두 비교 마지막 날입니다.
+function lyItems() {
+  const sf = currentFile('store_daily.csv'); if (!sf) return null;
+  const sd = parseCsv(fs.readFileSync(sf, 'utf8')), di = sd.head.indexOf('date');
+  let last = ''; for (const r of sd.rows) if (r[di] > last) last = r[di];
+  if (!last) return null;
+  const cut = (+last.slice(0, 4) - 1) + last.slice(4), lyM = cut.slice(0, 7);
+  for (const n of ['ly_gender_item_daily.csv', 'hist_gender_item_daily.csv']) {
+    const f = currentFile(n), t = f && parseCsv(fs.readFileSync(f, 'utf8')), rows = t ? t.rows.filter((r) => r[0].slice(0, 7) === lyM) : [];
+    if (rows.length) return fixNames({ head: t.head, rows });
+  }
+  const mi = loadCsv('ly_month_item.csv'), ly = loadCsv('ly_store_daily.csv'); if (!mi || !ly) return null;
+  const ld = ly.head.indexOf('date'), lc = ly.head.indexOf('store_code'), ln = ly.head.indexOf('net'), full = new Map(), part = new Map();
+  for (const r of ly.rows) if (r[ld].slice(0, 7) === lyM) { full.set(r[lc], (full.get(r[lc]) || 0) + +r[ln]); if (r[ld] <= cut) part.set(r[lc], (part.get(r[lc]) || 0) + +r[ln]); }
+  const ix = (h) => mi.head.indexOf(h), c = ['month', 'store_code', 'gender', 'item', 'line', 'net', 'qty'].map(ix), rows = [];
+  for (const r of mi.rows) {
+    if (r[c[0]] !== lyM) continue;
+    const a = full.get(r[c[1]]) || 0, k = a > 0 ? (part.get(r[c[1]]) || 0) / a : 0;
+    if (k) rows.push([cut, r[c[1]], r[c[2]], r[c[3]], r[c[4]], String(Math.round(+r[c[5]] * k)), String(Math.round(+r[c[6]] * k * 10) / 10), '1']);
+  }
+  return { head: ['date', 'store_code', 'gender', 'item', 'line', 'net', 'qty', 'est'], rows };
+}
+// 읽을 때 손보는 자료 (파일은 고치지 않음). 손볼 것이 없는 이름은 null → 파일을 그대로 씁니다.
+const servedCache = new Map();
+function servedTable(name) {
+  if (!['month_item.csv', 'ly_month_item.csv', 'ly_gender_item_daily.csv'].includes(name)) return mergedLy(name);
+  const key = ['store_daily', 'ly_store_daily', 'hist_store_daily', 'month_item', 'ly_month_item', 'ly_gender_item_daily', 'hist_gender_item_daily']
+    .map((n) => { const f = currentFile(n + '.csv'); return f ? f + fs.statSync(f).mtimeMs : '-'; }).join('|'), c = servedCache.get(name);
+  if (c && c.key === key) return c.val;
+  let table = null;
+  if (name === 'ly_gender_item_daily.csv') table = lyItems();
+  else { const m = mergedLy(name), f = currentFile(name); table = m ? m.table : f ? parseCsv(fs.readFileSync(f, 'utf8')) : null; if (table) table = fixNames(table); }
+  const text = table && toCsv(table.head, table.rows), val = table && { table, text, gz: zlib.gzipSync(text) };
+  servedCache.set(name, { key, val });
+  return val;
+}
+// 날짜·매장·아이템별 자료를 내년 비교용으로 남겨 둡니다. 같은 달은 바꾸고, 올해와 작년만 둡니다.
+const GID_HEAD = ['date', 'store_code', 'gender', 'item', 'line', 'net', 'qty'];
+function keepItems(dir, src, latest) {
+  const f = currentFile('hist_gender_item_daily.csv'), old = f ? parseCsv(fs.readFileSync(f, 'utf8')) : { rows: [] };
+  const o = GID_HEAD.map((h) => src.head.indexOf(h)), months = new Set(src.rows.map((r) => r[o[0]].slice(0, 7))), from = String(+latest.slice(0, 4) - 1);
+  const rows = old.rows.filter((r) => !months.has(r[0].slice(0, 7))).concat(src.rows.map((r) => o.map((i) => r[i]))).filter((r) => r[0].slice(0, 4) >= from);
+  fs.writeFileSync(path.join(dir, 'hist_gender_item_daily.csv'), toCsv(GID_HEAD, rows));
 }
 // 이번 달 자료(srcName)를 한 달 합계로 바꿔 월별 기록(destName)에 붙입니다. 같은 달 줄이 있으면 바꿉니다.
 function appendMonthly(stage, srcName, destName, month, toRows) {
@@ -449,6 +500,7 @@ function rollMonth(stage, newFirst) {
   const giFile = currentFile('gender_item_daily.csv'), miFile = currentFile('month_item.csv');
   if (giFile) {
     const gi = parseCsv(fs.readFileSync(giFile, 'utf8'));
+    keepItems(stage, gi, newFirst);
     const types = new Map(sd.rows.map((r) => [r[sd.head.indexOf('store_code')], r[sd.head.indexOf('type')]]));
     const ix = (h) => gi.head.indexOf(h);
     const agg = new Map();
@@ -587,7 +639,7 @@ function skuRec(store, last) {
   const iso = (t) => new Date(t).toISOString().slice(0, 10), L4 = [0, 1, 2, 3].map((i) => iso(end - i * 7 * DAY)), P4 = [4, 5, 6, 7].map((i) => iso(end - i * 7 * DAY));
   const inL = new Set(L4), inP = new Set(P4), year = last.slice(0, 4);
   const grp = (c) => (c[0] === 'D' ? 'outlet' : 'main'), myG = grp(store);
-  const names = new Map(SR.storeList(loadCsv).map((x) => [x.store_code, x.store.replace(/^FJ\s+/, '')]));
+  const names = new Map(SR.linkStores(loadCsv).map((x) => [x.store_code, x.store.replace(/^FJ\s+/, '')]));
   const closed = (c) => /사용중지|폐점/.test(names.get(c) || '');
   // 이 매장: SKU별 L4·P4·올해 수량, 마지막 판매 주, 처음 판매 주
   const me = new Map();
@@ -797,7 +849,7 @@ function handleUpload(req, res, by, kind = 'sales') {
         console.log(`매장별 재고 갱신: ${rows}줄 · 매장 ${stores}곳 · 이동추천 ${moves.length}건 (최근주 ${weeks.join('·')}) (${by})`);
         return done(200, { ok: true, kind, items: rows, stores, moves: moves.length, weeks, uploaded_at: new Date().toISOString(), persistent: !!volumeDir });
       }
-      if (kind === 'mileage') { // 지난 판매 엑셀에서 마일리지만 가져옵니다 (매출 자료는 건드리지 않음)
+      if (kind === 'mileage') { // 지난 판매 엑셀에서 마일리지와 아이템별 하루 매출만 가져옵니다 (매출 합계는 건드리지 않음)
         const { files, meta } = await aggregate(tmp);
         if (!meta.mileage) throw new Error('엑셀에 적립마일리지·사용마일리지 열이 없습니다. 판매정보현황 엑셀이 맞는지 확인해 주세요.');
         const sf = currentFile('store_daily.csv'), st = sf ? parseCsv(fs.readFileSync(sf, 'utf8')) : { head: [], rows: [] };
@@ -807,6 +859,9 @@ function handleUpload(req, res, by, kind = 'sales') {
         fs.mkdirSync(dataDir, { recursive: true });
         const months = [...new Set(rows.map((r) => r[0]))].sort();
         writeMonthMileage(dataDir, rec, new Set(months), [cur, ...months].sort().pop());
+        // 같은 엑셀로 아이템별 작년 비교도 채웁니다 (이번 달 자료는 빼고)
+        const gi = parseCsv(files['gender_item_daily.csv']), past = gi.rows.filter((r) => r[0].slice(0, 7) !== cur);
+        if (past.length) keepItems(dataDir, { head: gi.head, rows: past }, [cur, ...months].sort().pop());
         const sum = (i) => rows.reduce((s, r) => s + Number(r[i]), 0);
         console.log(`지난달 마일리지 추가: ${months.join('·')} (${by})`);
         return done(200, { ok: true, kind, months, earned: sum(3), used: sum(4), persistent: !!volumeDir });
@@ -914,10 +969,10 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="kfile"><b id="kdrop-title">매장별 재고 엑셀 고르기</b><span class="muted" id="kdrop-sub">.xlsx 파일 하나</span><input id="kfile" type="file" accept=".xlsx" hidden></label>
   <button id="ksend" type="button" disabled>매장별 재고 올리기</button>
   <div class="box" id="kresult" hidden></div>
-  <h1 style="font-size:19px;margin-top:14px">지난달 마일리지 채우기</h1>
-  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 마일리지만 가져와 월간·연간 화면에 씁니다. 매출 자료는 바뀌지 않습니다. 같은 달을 다시 올리면 새 자료로 바뀝니다.</p>
+  <h1 style="font-size:19px;margin-top:14px">지난달 자료 채우기 (마일리지 · 작년 아이템 비교)</h1>
+  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 <b>마일리지</b>와 <b>아이템별 하루 매출</b>만 가져와, 마일리지 월간·연간 화면과 아이템별 작년 비교에 씁니다. 예를 들어 2027년 1월에는 2026년 1월 엑셀을 올리면 됩니다. 매출 합계는 바뀌지 않습니다. 같은 달을 다시 올리면 새 자료로 바뀝니다.</p>
   <label class="drop" for="gfile"><b id="gdrop-title">지난달 판매정보현황 고르기</b><span class="muted" id="gdrop-sub">.xlsx 여러 개 가능</span><input id="gfile" type="file" accept=".xlsx" multiple hidden></label>
-  <button id="gsend" type="button" disabled>지난달 마일리지 올리기</button>
+  <button id="gsend" type="button" disabled>지난달 자료 올리기</button>
   <div class="box" id="gresult" hidden></div>
   <h1 style="font-size:19px;margin-top:14px">상품 마스터 (시즌 발주·입고)</h1>
   <p class="muted"><b>시즌 발주·입고 엑셀</b>(PLC·Style NO.·Description·판매가 열)을 올리면, 창고 재고 조회에 <b>한글 상품명·판매가·품번(PLC)</b>이 함께 표시됩니다. 26FW·26SS처럼 시즌별로 여러 개를 올리면 쌓이고, 같은 품번은 새 파일로 갱신됩니다.</p>
@@ -1124,11 +1179,11 @@ $('gsend').addEventListener('click', async () => {
       const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-Kind': 'mileage', 'X-File-Name': encodeURIComponent(gpicked[i].name) }, body: gpicked[i] });
       const d = await r.json().catch(() => ({ ok: false, message: '서버 응답을 읽지 못했습니다.' }));
       s.className = d.ok ? 'ok' : 'bad';
-      s.textContent = d.ok ? d.months.join(', ') + ' 마일리지를 넣었습니다. 적립 ' + Math.round(d.earned / 1e4).toLocaleString('ko-KR') + '만원 · 사용 ' + Math.round(d.used / 1e4).toLocaleString('ko-KR') + '만원' : gpicked[i].name + ': ' + (d.message || '올리지 못했습니다.');
+      s.textContent = d.ok ? d.months.join(', ') + ' 자료를 넣었습니다. 마일리지 적립 ' + Math.round(d.earned / 1e4).toLocaleString('ko-KR') + '만원 · 사용 ' + Math.round(d.used / 1e4).toLocaleString('ko-KR') + '만원' : gpicked[i].name + ': ' + (d.message || '올리지 못했습니다.');
     } catch (e) { s.className = 'bad'; s.textContent = gpicked[i].name + ': 연결이 끊겼습니다. 다시 올려 주세요.'; }
     box.appendChild(s);
   }
-  gpicked = []; $('gfile').value = ''; $('gsend').textContent = '지난달 마일리지 올리기'; $('gdrop-title').textContent = '지난달 판매정보현황 고르기'; $('gdrop-sub').textContent = '.xlsx 여러 개 가능';
+  gpicked = []; $('gfile').value = ''; $('gsend').textContent = '지난달 자료 올리기'; $('gdrop-title').textContent = '지난달 판매정보현황 고르기'; $('gdrop-sub').textContent = '.xlsx 여러 개 가능';
 });
 // 상품 마스터 (시즌 발주·입고)
 let spicked = [];
@@ -1348,7 +1403,7 @@ http.createServer((req, res) => {
       return send(res, 200, SR.stockPage(base, { st, q, l1, asof: wh.asof, hasData: wh.rows.length > 0 }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3] === '/count') {
-      const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+      const name = (SR.linkStores(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
       const ss = loadStoreStock(sm[1]);
       const photoSet = new Set(listPhotos());
       const pm = SR.productMap(loadCsv, photoSet);
@@ -1400,7 +1455,7 @@ http.createServer((req, res) => {
       return send(res, 200, SR.countSheet(base, { store: name, code: sm[1], items, asof, qtyNote, listNote }), { ...h, 'Cache-Control': 'no-store' });
     }
     if (sm[3] === '/display') {
-      const name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+      const name = (SR.linkStores(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
       if (req.method === 'POST') {
         return FB.readBody(req, 262144).then((b) => {
           let d; try { d = JSON.parse(b); } catch { d = null; }
@@ -1419,7 +1474,7 @@ http.createServer((req, res) => {
       if (req.method !== 'POST') { res.writeHead(303, { Location: base }); return res.end(); }
       if (!FB.allowed(clientIp(req))) { res.writeHead(303, { Location: base + '?sent=err#today-q' }); return res.end(); }
       return FB.readBody(req).then((b) => {
-        const f = new URLSearchParams(b), name = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+        const f = new URLSearchParams(b), name = (SR.linkStores(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
         const qk = f.get('qkey');
         if (!qk) { res.writeHead(303, { Location: base + '#today-q' }); return res.end(); } // 자유 의견 입력은 없앰 (오늘의 질문만)
         const it = FB.add(dataDir, { store_code: sm[1], store: name, category: f.get('category'), message: f.get('message'), name: f.get('name'), qkey: qk, qdate: f.get('qdate'), question: f.get('question'), choice: f.get('choice'), ref: f.get('ref') });
@@ -1430,7 +1485,7 @@ http.createServer((req, res) => {
     try {
       const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets());
       if (!r) { // 판매 자료 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 열 수 있게
-        const nm = (SR.storeList(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
+        const nm = (SR.linkStores(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
         const wh0 = loadWarehouse();
         recordVisit(sm[1]);
         return send(res, 200, SR.toolPage(base, { store: nm, code: sm[1], countUrl: base + '/count', displayUrl: base + '/display', stockUrl: wh0.rows.length ? base + '/stock' : '', whAsof: wh0.asof || '' }), { ...h, 'Cache-Control': 'no-store' });
@@ -1513,7 +1568,7 @@ http.createServer((req, res) => {
     const secret = SR.getSecret(dataDir), proto = String(req.headers['x-forwarded-proto'] || (isHttps(req) ? 'https' : 'http')).split(',')[0];
     const base = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
     const managers = new Map(SR.table(loadCsv, 'managers.csv').map((r) => [r.store_code, r.manager]));
-    const rows = SR.storeList(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
+    const rows = SR.linkStores(loadCsv).map((s) => ({ ...s, url: `${base}/s/${s.store_code}/${SR.sign(secret, s.store_code)}` }));
     return send(res, 200, SR.linksPage(rows, base, managers, ensureVisits(), `${base}/report/${DS.linkToken(dataDir)}`), { 'X-Robots-Tag': 'noindex, nofollow' });
   }
   // 경쟁 브랜드 자료에서 한 달치 지우기 (테스트 자료 정리용, 로그인 필요)
@@ -1601,7 +1656,7 @@ http.createServer((req, res) => {
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {
     // 민감 파일 보호: /data/에서는 매출 CSV와 meta.json만 공개 (accounts.json·visits.json 등 차단)
     if (pathname.endsWith('.json') && pathname !== '/data/meta.json') { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('페이지를 찾을 수 없습니다.'); }
-    const ly = mergedLy(path.basename(pathname));
+    const ly = servedTable(path.basename(pathname));
     if (ly) {
       const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, { 'Content-Type': types['.csv'], 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });
