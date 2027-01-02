@@ -450,7 +450,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
         <span class="fj-sub">가장 많이 판 달 <b data-draw="ytd-best" data-source="ytd" data-field="best_month" data-row="0">—</b> <b data-draw="ytd-best_net" data-source="ytd" data-field="best_net" data-row="0">—</b></span>
       </div>
     </div>
-    <div class="fj-chart" id="monthly-chart" data-draw="monthly-chart" data-source="monthly"></div>
+    <div class="fj-chart" id="monthly-chart" data-draw="monthly-chart" data-source="monthly ly_monthly"></div>
   </section>
 
   <section class="fj-section" id="quarters">
@@ -3590,14 +3590,19 @@ dash.draw('month-legend', (el) => {
 });
 
 dash.draw('monthly-chart', (el) => {
-  const d = dash.data('monthly');
+  const d = dash.data('monthly'), l = dash.data('ly_monthly');
   if (FJ.notOk(el, d)) return;
-  const rows = FJ.thisYear(d.data);
-  if (!rows.length) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
+  const own = FJ.thisYear(d.data);
+  if (!own.length) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
+  // 작년은 1~12월을 모두 보여 줍니다. 올해 자료가 아직 없는 달은 작년 막대만 그립니다(net = null).
+  const yr = +own[0].month.slice(0, 4), mine = new Map(own.map((r) => [r.month, r]));
+  const lyNet = new Map(l.status === 'ok' ? l.data.map((r) => [r.month, r.net]) : []);
+  const rows = d3.range(1, 13).map((n) => String(n).padStart(2, '0')).map((mm) => mine.get(`${yr}-${mm}`)
+    || (lyNet.has(`${yr - 1}-${mm}`) ? { month: `${yr}-${mm}`, net: null, ly_net: lyNet.get(`${yr - 1}-${mm}`) } : null)).filter(Boolean);
   el.replaceChildren();
-  const W = el.clientWidth || 600, H = 260, m = { t: 24, r: 6, b: 24, l: 40 };
+  const W = el.clientWidth || 600, H = 260, tight = W < 760, m = { t: tight && rows.some((r) => r.partial) ? 36 : 24, r: 6, b: 24, l: 40 };
   const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
-    .attr('role', 'img').attr('aria-label', `${rows[0].month.slice(0, 4)}년 월별 순매출 막대 차트, 이번 달은 실적과 마감 예상`);
+    .attr('role', 'img').attr('aria-label', `${rows[0].month.slice(0, 4)}년 월별 순매출과 작년 1~12월 막대 차트, 이번 달은 실적과 마감 예상`);
   const top = d3.max(rows, (r) => Math.max(r.net, r.projected || 0, r.ly_net || 0)) || 1;
   const y = d3.scaleLinear().domain([0, top]).nice().range([H - m.b, m.t]);
   const ticks = y.ticks(4);
@@ -3610,11 +3615,17 @@ dash.draw('monthly-chart', (el) => {
   const hasLy = rows.some((r) => r.ly_net != null);
   const bw = hasLy ? x0.bandwidth() * 0.5 : x0.bandwidth();
   const x = Object.assign((k) => x0(k) + (hasLy ? x0.bandwidth() * 0.5 : 0), { bandwidth: () => bw, step: () => x0.step(), paddingOuter: () => x0.paddingOuter() });
+  // 칸이 좁으면 글자가 겹치지 않게 단위를 뺍니다(단위는 세로축에 있음)
+  const short = (v) => x0.step() >= 42 ? FJ.compact(v) : top >= 1e8 ? (v / 1e8).toFixed(1) : Math.round(v / 1e4).toLocaleString();
   const g = svg.append('g');
   if (hasLy) svg.insert('g', () => g.node()).selectAll('rect').data(rows.filter((r) => r.ly_net != null)).join('rect')
     .attr('x', (r) => x0(r.month)).attr('width', bw - 1).attr('y', (r) => y(Math.max(0, r.ly_net))).attr('height', (r) => Math.abs(y(0) - y(r.ly_net)))
     .attr('rx', 2).style('fill', 'var(--cds-chart-muted)');
   rows.forEach((r) => {
+    if (r.net == null) {
+      svg.append('text').attr('class', 'fj-axis').attr('x', x0(r.month) + bw / 2).attr('y', y(Math.max(0, r.ly_net)) - 6).attr('text-anchor', 'middle').text(short(r.ly_net));
+      return;
+    }
     if (r.partial && r.projected > r.net) {
       g.append('rect').attr('x', x(r.month)).attr('width', x.bandwidth()).attr('y', y(r.projected)).attr('height', y(r.net) - y(r.projected))
         .attr('rx', 2).style('fill', dash.colors[0]).style('opacity', 0.28).attr('data-m', r.month).attr('data-base', 0.28);
@@ -3622,8 +3633,9 @@ dash.draw('monthly-chart', (el) => {
     g.append('rect').attr('x', x(r.month)).attr('width', x.bandwidth()).attr('y', y(Math.max(0, r.net))).attr('height', Math.abs(y(0) - y(r.net)))
       .attr('rx', 2).style('fill', dash.colors[0]).attr('data-m', r.month).attr('data-base', 1);
     const lab = r.partial && r.projected != null ? r.projected : r.net;
-    svg.append('text').attr('class', 'fj-axis').attr('x', x0(r.month) + x0.bandwidth() / 2).attr('y', y(Math.max(lab, r.ly_net || 0)) - 6).attr('text-anchor', 'middle')
-      .text((r.partial ? '예상 ' : '') + FJ.compact(lab));
+    const lx = x0(r.month) + x0.bandwidth() / 2, ly = y(Math.max(lab, r.ly_net || 0)) - 6, two = r.partial && tight; // 좁으면 '예상'을 윗줄로
+    if (two) svg.append('text').attr('class', 'fj-axis').attr('x', lx - 5).attr('y', ly - 13).attr('text-anchor', 'middle').text('예상');
+    svg.append('text').attr('class', 'fj-axis').attr('x', lx).attr('y', ly).attr('text-anchor', 'middle').text((r.partial && !two ? '예상 ' : '') + short(lab));
   });
   svg.append('line').attr('class', 'fj-base').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0));
   svg.append('g').attr('class', 'fj-axis').selectAll('text').data(rows).join('text')
@@ -3634,11 +3646,13 @@ dash.draw('monthly-chart', (el) => {
       const [px] = d3.pointer(ev);
       const r = rows[Math.max(0, Math.min(rows.length - 1, Math.floor((px - m.l - x0.step() * x0.paddingOuter()) / x0.step())))];
       g.selectAll('rect').style('opacity', function () { const base = +this.getAttribute('data-base'); return this.getAttribute('data-m') === r.month ? base : base * 0.45; });
-      const lines = [[`${FJ.monthName(r.month)}${r.partial ? ` (${r.days}일까지)` : ''}`], ['순매출', FJ.won(r.net)]];
-      if (r.partial && r.projected != null) lines.push(['마감 예상', FJ.won(r.projected)]);
-      lines.push([r.partial ? '전월 대비 (예상 기준)' : '전월 대비', FJ.signed(r.mom)]);
-      if (r.ly_net != null) lines.push(['작년 같은 달', FJ.won(r.ly_net)], [r.partial ? '전년 대비 (같은 날짜까지)' : '전년 대비', FJ.signed(r.yoy)]);
-      lines.push(['하루 평균', FJ.won(r.per_day)]);
+      const lines = r.net == null ? [[FJ.monthName(r.month)], ['작년 같은 달', FJ.won(r.ly_net)], ['올해', '아직 자료 없음']] : [[`${FJ.monthName(r.month)}${r.partial ? ` (${r.days}일까지)` : ''}`], ['순매출', FJ.won(r.net)]];
+      if (r.net != null) {
+        if (r.partial && r.projected != null) lines.push(['마감 예상', FJ.won(r.projected)]);
+        lines.push([r.partial ? '전월 대비 (예상 기준)' : '전월 대비', FJ.signed(r.mom)]);
+        if (r.ly_net != null) lines.push(['작년 같은 달', FJ.won(r.ly_net)], [r.partial ? '전년 대비 (같은 날짜까지)' : '전년 대비', FJ.signed(r.yoy)]);
+        lines.push(['하루 평균', FJ.won(r.per_day)]);
+      }
       t.replaceChildren(...lines.map(([a, b], j) => { const row = document.createElement('div');
         if (j === 0) { const s = document.createElement('b'); s.textContent = a; row.appendChild(s); return row; }
         const s = document.createElement('span'); s.textContent = a + ' '; row.append(s, document.createTextNode(b)); return row; }));
