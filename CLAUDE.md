@@ -50,6 +50,7 @@ fj_auth    = base64url(id) + '.' + HMAC_sha256(authSecret, 'uid:'+id)
 - **잘못된 수량**: 2025-12-31과 2026-01-02 대구점 엑셀의 수량 칸에 상품 번호가 들어가 있다. 읽을 때 `realQty`(`server.js`, `public/index.html`)로 바로잡고, 새 엑셀은 `aggregate.js`가 0개로 본다.
 - **정적 파일 gzip**: `server.js` 정적 서빙에서 CSV·JSON·JS를 gzip(메모리 캐시). 큰 CSV 전송량 절감.
 - **매장 링크 지난 실적**: `/s/<code>/<sig>?m=YYYY-MM`. 맨 위 `실적 기간`에서 고르면 `pastMonth.js`로 그 달 자료를 다시 만들어 보여 준다(그 매장이 판 달만). 오늘의 질문·매장 업무 단추·확인해 볼 상품·연속 안내창은 뺀다. 월별 추이는 그해와 작년의 1~12월 실제 기록, 일별 차트는 말일까지 작년 같은 요일 선.
+- **매장 링크 목표 카드**: 첫 문장(작년 대비) 바로 아래에 둔다(`targetSec`, `headline` 안에서 부름). 월 목표와 달성률이 가장 크고, 나머지 지표는 그 아래.
 - **매장 공유 링크**: `storeReport.js`가 `/s/<code>/<sig>`(HMAC) 페이지와 `오늘의 질문` 피드백(`feedback.jsonl`, `/api/feedback`)을 담당. 행사·프로모션 입력 칸은 뺐다(예전 답변은 `feedback.jsonl`에 남아 있음). 마일리지 신호등은 `mileageLight.js`가 달마다 색과 건수만 계산해 첫 화면(이번 달)과 한 줄짜리 월별 현황(연도 버튼)에 보여 준다(고객번호·걸린 이유는 넣지 않음). 기준은 `public/mileage.js`의 `POINT`·`lights`와 같아야 하니 함께 고친다.
 
 ## UI 규칙

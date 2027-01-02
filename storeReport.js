@@ -262,23 +262,23 @@ function pickNav({ base, cur, m = '', months = [] }) {
 <script>document.getElementById('pk').onchange=function(){location.href=${JSON.stringify(base)}+(this.value?'?m='+this.value:'');};</script></nav>`;
 }
 const CSS = `:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--fg:#141821;--muted:#5b6473;--line:#e4e8ee;--line-soft:#eef1f5;--accent:#2f5fd0;--accent-2:#4f82f0;--accent-soft:#e9f0fe;--ly:#c0c7d2;--up:#0f8a52;--up-soft:#e4f5ec;--down:#c8372d;--down-soft:#fcebe9;--warn:#c98a00;--warn-soft:#fbf1dc;--shadow:0 1px 2px rgba(17,24,39,.04),0 2px 6px rgba(17,24,39,.05);--shadow-md:0 6px 20px rgba(17,24,39,.09);--r:16px;color-scheme:light}
-.goal{margin:16px 0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow-md)}
-.goal .gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
-.goal h2{margin:0;font-size:18px}
-.goal .gm-row{display:flex;align-items:baseline;justify-content:space-between}
-.goal .gm-lab{font-size:13px;color:var(--muted)}
-.goal .gm-val{font-size:22px;font-weight:800}
-.gbar{position:relative;height:14px;background:var(--line-soft);border-radius:999px;overflow:hidden;margin:7px 0 12px}
+.goal{padding:18px;border:1px solid var(--accent);border-top-width:5px;border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow-md);word-break:keep-all}
+.goal .gh{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 8px;margin-bottom:2px}
+.goal h2{margin:0;font-size:18px;font-weight:700;color:var(--accent)}.goal h2::before{content:none}.goal .gh .muted{font-size:12.5px}
+.gtop{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 14px;font-variant-numeric:tabular-nums}
+.gm-val{font-size:clamp(33px,9.4vw,46px);font-weight:800;line-height:1.25;letter-spacing:-.03em;white-space:nowrap}
+.grate{font-size:15px;font-weight:600;color:var(--muted);white-space:nowrap}.grate b{font-size:clamp(24px,6.6vw,32px);font-weight:800;letter-spacing:-.02em;margin-right:3px}
+.gbar{position:relative;height:18px;background:var(--line-soft);border-radius:999px;overflow:hidden;margin:8px 0 12px}
 .gbar i{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--accent);min-width:3px}
 .gbar.ahead i{background:var(--up)}
-.gstat{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:11px}
+.gstat{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:9px;margin-bottom:11px}
 .gstat>div{background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-.gstat span{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
-.gstat b{font-size:16px}
-.gpace{padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.55}
-.gpace.good{background:var(--up-soft);color:#0b5f39}
-.gpace.warn{background:#fff3e6;color:#b45309}
-.gyear{margin-top:10px;font-size:12px}
+.gstat span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+.gstat b{font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gpace{padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.55}
+.gpace.good{background:var(--up-soft);color:var(--fg)}
+.gpace.warn{background:var(--warn-soft);color:var(--fg)}
+.gyear{margin-top:10px;font-size:13px}
 .bm{margin:12px 0;padding:14px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow)}
 .bm h2{margin:0;font-size:17px}
 .bm-row{display:grid;grid-template-columns:1.5fr .9fr 1.4fr auto;align-items:center;gap:8px;padding:10px 0;border-top:1px solid var(--line-soft);font-size:13px}
@@ -674,17 +674,16 @@ function targetSec(r) {
   const behind = t.paceRate != null && t.paceRate < 0.98;
   const barPct = Math.min(100, Math.max(2, (t.rate || 0) * 100));
   const stale = isStale(r.last);
-  const nudge = t.restDays > 0
-    ? (behind ? `남은 <b>${t.restDays}일</b>, 하루 <b>${esc(won(t.dailyNeed))}</b>씩 팔면 목표 달성`
-              : `이 속도면 목표 달성 순항 — 지금 페이스 유지`)
-    : (t.rate >= 1 ? '이번 달 목표 달성!' : '이번 달 마감 기준');
+  const end = t.restDays > 0
+    ? `월말 예상 <b>${esc(won(t.projected))}</b>, 목표의 <b>${pct(t.paceRate)}</b>입니다. ${t.remain <= 0 ? '이번 달 목표를 채웠습니다.' : behind ? `이대로면 <b>${esc(won(t.month - t.projected))}</b> 모자랍니다.` : '지금 속도를 유지해 주세요.'}`
+    : (t.rate >= 1 ? '목표를 채웠습니다.' : `목표보다 <b>${esc(won(t.remain))}</b> 적게 마감했습니다.`);
   return `<section class="goal" id="goal">
-<div class="gh"><h2>이번 달 목표</h2><span class="muted">${t.mNo}월 · 기준 ${esc(md(r.last))}${stale ? ` <b style="color:var(--down)">⚠ ${daysOld(r.last)}일 전·오래됨</b>` : ''}</span></div>
-<div class="gm-row"><span class="gm-lab">${t.mNo}월 목표</span><span class="gm-val">${esc(won(t.month))}</span></div>
+<div class="gh"><h2>${t.mNo}월 매출 목표</h2><span class="muted">${esc(md(r.last))}까지${stale ? ` <b style="color:var(--down)">⚠ ${daysOld(r.last)}일 전·오래됨</b>` : ''}</span></div>
+<div class="gtop"><span class="gm-val">${esc(won(t.month))}</span><span class="grate"><b class="${behind ? 'down' : 'up'}">${pct(t.rate)}</b>달성</span></div>
 <div class="gbar ${behind ? 'behind' : 'ahead'}"><i style="width:${barPct.toFixed(1)}%"></i></div>
-<div class="gstat"><div><span>당월 실적</span><b>${esc(won(t.net))}</b></div><div><span>달성률</span><b class="${behind ? 'down' : 'up'}">${pct(t.rate)}</b></div><div><span>남은 목표</span><b>${esc(won(t.remain))}</b></div></div>
-<div class="gpace ${behind ? 'warn' : 'good'}">현재 추세 → 월말 예상 <b>${esc(won(t.projected))}</b> (목표의 <b>${pct(t.paceRate)}</b>) · ${nudge}</div>
-<div class="gyear muted">연 목표 <b>${esc(won(t.annual))}</b> · 올해 누적 <b>${esc(won(t.ytd))}</b> (<b>${pct(t.annualRate)}</b> 달성)</div>
+<div class="gstat"><div><span>${r.past ? '그 달' : '이번 달'} 실적</span><b>${esc(won(t.net))}</b></div><div><span>남은 목표</span><b>${esc(won(Math.max(0, t.remain)))}</b></div>${t.restDays > 0 && t.remain > 0 ? `<div><span>하루 필요 매출</span><b>${esc(won(t.dailyNeed))}</b></div>` : ''}</div>
+<div class="gpace ${behind ? 'warn' : 'good'}">${end}</div>
+<div class="gyear muted">연 목표 <b>${esc(won(t.annual))}</b> · ${r.past ? '그해' : '올해'} 누적 <b>${esc(won(t.ytd))}</b> (<b>${pct(t.annualRate)}</b> 달성)</div>
 </section>`;
 }
 function benchSec(r) {
@@ -720,6 +719,7 @@ function headline(r, yoy, w7, l7, mile) {
   else if (t && t.restDays > 0) say.push(t.paceRate >= 1 ? '지금 속도면 이번 달 목표를 채웁니다.' : `남은 ${t.restDays}일, 하루 ${B(won(t.dailyNeed))}씩 팔면 목표를 채웁니다.`);
   const st = (k, v, sub) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`;
   return `<div class="msg"><h2>${big}</h2><p>${say.join(' ')}</p></div>
+${targetSec(r)}
 <div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div>${r.past ? `<div><span>${r.y - 1}년 ${mon}</span><b>${r.lyMonth > 0 ? esc(won(r.lyMonth)) : '—'}</b><small>한 달 전체</small></div></div>` : `<div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 최근 4주 같은 요일 평균'}</small></div></div>`}
 <div class="lv3">${st(r.past ? '마지막 7일' : '최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}${mile ? st('마일리지', `<em class="lt lt-${mile.lv}"></em><em class="lt-w lt-w-${mile.lv}">${LIGHT[mile.lv]}</em>`, [mile.n || !mile.high ? `${mon} 확인할 건 ${mile.n ? mile.n + '건' : '없음'}` : '', mile.high ? '사용 비중 높음' : '', mile.lv === 'g' ? '' : '<a href="#mile">주의사항 보기</a>'].filter(Boolean).join('<br>')) : ''}</div>`;
 }
@@ -744,7 +744,6 @@ ${fb.pick || ''}
 ${P ? `<p class="pnote"><b>${r.y}년 ${+r.ym.slice(5)}월</b> 실적입니다. 이 화면에서 '작년'은 ${r.y - 1}년입니다.</p>` : ''}
 ${headline(r, yoy, w7, l7, fb.mile && fb.mile.now)}
 ${(fb.countUrl || fb.displayUrl || fb.stockUrl) ? `<nav class="tools" aria-label="매장 업무">${fb.countUrl ? `<a href="${esc(fb.countUrl)}"><b>재고실사 시트 <em>회계용</em></b><span>품번·사진·전산수량 표 출력 · 로케이션·실사수량은 현장 기입 · 인쇄/PDF 저장</span></a>` : ''}${fb.displayUrl ? `<a href="${esc(fb.displayUrl)}"><b>상품 진열현황</b><span>우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a href="${esc(fb.stockUrl)}"><b>본사 창고 재고 확인</b><span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · <strong>${daysOld(fb.whAsof)}일 전·오래됨</strong>` : ''}</span></a>` : ''}</nav>` : ''}
-${targetSec(r)}
 ${P ? '' : questionSec(fb)}
 ${benchSec(r)}
 ${rankSec(r)}
