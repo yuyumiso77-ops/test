@@ -75,7 +75,8 @@ function linkStores(load) {
   return list.concat([...more.values()]);
 }
 
-function report(load, code, meta, targetMap) {
+// past: 지난달 다시 보기일 때 { all: 지금 자료를 읽는 load }. 월별 추이는 그해 실제 기록을 모두 씁니다
+function report(load, code, meta, targetMap, past) {
   const myT = targetMap && targetMap.get ? targetMap.get(code) : null;
   const cur = table(load, 'store_daily.csv');
   const mine = cur.filter((r) => r.store_code === code);
@@ -129,11 +130,16 @@ function report(load, code, meta, targetMap) {
     const ds = allDays.filter((d) => wk(d) === w), l = ds.reduce((a, d) => a + (lyDaily.get(shift(d, -364)) || 0), 0);
     return { from: ds[0], to: ds[ds.length - 1], net: v, ly: l };
   });
-  // 월별 (올해 1월~이번 달, 작년 같은 달)
+  // 월별: 그해 1~12월과 작년 1~12월. 진행 중인 달은 작년 같은 날짜까지와 비교(ly)하고, 막대는 작년 한 달 전체(lyFull)
+  const Y0 = String(y - 1), all = past ? past.all : load, curAll = past ? table(all, 'store_daily.csv') : cur, cmAll = curAll.reduce((a, r) => (r.date > a ? r.date : a), '');
+  const yearRows = table(all, 'hist_store_daily.csv').filter((r) => r.date.slice(0, 4) === ym.slice(0, 4) && r.date.slice(0, 7) !== cmAll.slice(0, 7)).concat(curAll.filter((r) => r.date.slice(0, 4) === ym.slice(0, 4)));
   const hist = table(load, 'hist_store_daily.csv').filter((r) => r.store_code === code && r.date.slice(0, 4) === ym.slice(0, 4) && r.date.slice(0, 7) !== ym);
-  const mon = by(hist.concat(mine), (r) => r.date.slice(0, 7)), lyMon = by(ly, (r) => r.date.slice(0, 7));
-  const months = [...mon.keys()].sort().map((k) => ({ m: k, net: mon.get(k), ly: k === ym ? lyNet : lyMon.get(lyDate(k + '-01').slice(0, 7)) || 0 }));
-  const lyYtd = ly.filter((r) => r.date <= lyDate(last)).reduce((a, r) => a + (+r.net || 0), 0), ytd = months.reduce((a, x) => a + x.net, 0);
+  const lyYear = ly.filter((r) => r.date.startsWith(Y0)), mon = by(yearRows.filter((r) => r.store_code === code), (r) => r.date.slice(0, 7)), lyMon = by(lyYear, (r) => r.date.slice(0, 7));
+  const yLast = yearRows.reduce((a, r) => (r.date > a ? r.date : a), ''), yPart = +yLast.slice(8) < new Date(Date.UTC(+yLast.slice(0, 4), +yLast.slice(5, 7), 0)).getUTCDate() ? yLast.slice(0, 7) : ''; // 아직 진행 중인 달
+  const lyCut = yPart ? lyDate(yLast) : lyDate(yLast.slice(0, 7)) + '-31', lyPart = sum(lyYear.filter((r) => r.date.slice(0, 7) === lyCut.slice(0, 7) && r.date <= lyCut), 'net');
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')).map((k) => { const mm = `${y}-${k}`, full = lyMon.get(`${Y0}-${k}`) || 0;
+    return { m: mm, net: mon.has(mm) ? mon.get(mm) : null, ly: mm === yPart ? lyPart : full, lyFull: full, part: mm === yPart, proj: mm === yPart && mm === ym ? projected : null }; });
+  const lyYtd = sum(lyYear.filter((r) => r.date <= lyCut), 'net'), ytd = months.reduce((a, x) => a + (x.net || 0), 0);
   // 요일별 평균, 시간대
   const dowAvg = DOW.split('').map((k) => ({ k, v: avg(k), n: (byDow.get(k) || []).length }));
   const hours = [...by(table(load, 'hour_store.csv').filter((r) => r.store_code === code), (r) => +r.hour)].filter(([, v]) => v > 0).sort((a, b) => a[0] - b[0]);
@@ -180,15 +186,14 @@ function report(load, code, meta, targetMap) {
     const v = pool.filter((x) => x.mt[k] != null).sort((a, b) => b.mt[k] - a.mt[k]); const i = v.findIndex((x) => x.store_code === code);
     return { sn, rank: i >= 0 ? i + 1 : null, n: v.length }; }) })) : [];
   // 월별 유통사 내 순위
-  const histAll = table(load, 'hist_store_daily.csv').filter((r) => r.date.slice(0, 4) === ym.slice(0, 4) && r.date.slice(0, 7) !== ym);
-  const rankTrend = [];
-  for (const mm of [...new Set(histAll.map((r) => r.date.slice(0, 7)))].sort().concat([ym])) {
-    const rows = mm === ym ? cur : histAll.filter((r) => r.date.startsWith(mm)), tot = new Map(), info = new Map();
+  const ranking = (src) => { const rankTrend = []; for (const mm of [...new Set(src.map((r) => r.date.slice(0, 7)))].sort()) {
+    const rows = src.filter((r) => r.date.startsWith(mm)), tot = new Map(), info = new Map();
     for (const r of rows) { tot.set(r.store_code, (tot.get(r.store_code) || 0) + (+r.net || 0)); info.set(r.store_code, r); }
     if (!tot.get(code)) continue;
     const pool = [...tot].filter(([c, v]) => v > 0 && retailer(info.get(c)) === grp).sort((a, b) => b[1] - a[1]);
     rankTrend.push({ m: mm, rank: pool.findIndex(([c]) => c === code) + 1, n: pool.length });
-  }
+  } return rankTrend; };
+  const rankTrend = ranking(yearRows), rankTrendLy = ranking(table(load, 'ly_store_daily.csv').filter((r) => r.date.startsWith(Y0)));
   const tyMap = new Map(daily); for (const x of hist) tyMap.set(x.date, (tyMap.get(x.date) || 0) + (+x.net || 0));
   const hasHist = new Set(hist.map((x) => x.date.slice(0, 7)));
   const sumDays = (a, b) => { let t = 0, ok = true; for (let x = a; x <= b; x = shift(x, 1)) { if (x.slice(0, 7) !== ym && !hasHist.has(x.slice(0, 7))) ok = false; t += tyMap.get(x) || 0; } return ok ? t : null; };
@@ -243,11 +248,19 @@ function report(load, code, meta, targetMap) {
       yoy: { me: lyNet > 0 ? net / lyNet - 1 : null, avg: mean(yoys), n: yoys.length },
       normal: { me: myNormal, avg: mean(normShares), target: qtarget, n: normShares.length } };
   }
-  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp, target, bench,
+  return { code, ...s, first, last, dim, ym, net, tag, ranks, rankTrend, rankTrendLy, y, yLast, yPart, past: !!past, lyRest: Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, '0')}`).filter((d) => d > last).map((d) => ({ d, ly: lyDaily.get(shift(d, -364)) || 0 })), itemUp, itemDown, pwd, sumDays, sumLy, yday, pwNet: pwHas ? pwNet : null, confirmed, qty, weeks, months, ytd, lyYtd, dowAvg, hours, stypes, gen, lgen, itemRows, season, memb, compInfo, sales, returns, receipts, lyNet, lyMonth, projected, s7, p7, l7, rank, peers: peers.length, grp, target, bench,
     aov: receipts ? sales / receipts : null, rr: sales ? returns / sales : null, memberShare: ms + ns ? ms / (ms + ns) : null, newMembers,
     days: allDays.map((d) => ({ d, net: daily.get(d) || 0, ly: lyDaily.get(shift(d, -364)) })), best, cats: [...catMap].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), missing, updated: meta && meta.uploaded_at };
 }
 
+// ── 지난 실적 고르기 ── 이 매장이 판 적 있는 지난달 목록과, 맨 위에 두는 고르는 칸
+function soldMonths(load, code, cur) { return [...new Set(table(load, 'hist_store_daily.csv').filter((r) => r.store_code === code && +r.net !== 0 && r.date.slice(0, 7) !== cur).map((r) => r.date.slice(0, 7)))].sort().reverse(); }
+function pickNav({ base, cur, m = '', months = [] }) {
+  if (!months.length) return '';
+  const nm = (x) => `${x.slice(0, 4)}년 ${+x.slice(5)}월`, years = [...new Set(months.map((x) => x.slice(0, 4)))], same = lyDate((m || cur) + '-01').slice(0, 7);
+  return `<nav class="pk" aria-label="지난 실적 보기"><label><span>실적 기간</span><select id="pk"><option value=""${m ? '' : ' selected'}>${nm(cur)} (이번 달)</option>${years.map((y) => `<optgroup label="${y}년">${months.filter((x) => x.startsWith(y)).map((x) => `<option value="${x}"${x === m ? ' selected' : ''}>${nm(x)}</option>`).join('')}</optgroup>`).join('')}</select></label>${m ? `<a href="${esc(base)}">이번 달로</a>` : ''}${months.includes(same) ? `<a href="${esc(base)}?m=${same}">작년 ${+same.slice(5)}월 보기</a>` : ''}
+<script>document.getElementById('pk').onchange=function(){location.href=${JSON.stringify(base)}+(this.value?'?m='+this.value:'');};</script></nav>`;
+}
 const CSS = `:root{--bg:#f4f6f9;--panel:#fff;--panel-2:#f8fafc;--fg:#141821;--muted:#5b6473;--line:#e4e8ee;--line-soft:#eef1f5;--accent:#2f5fd0;--accent-2:#4f82f0;--accent-soft:#e9f0fe;--ly:#c0c7d2;--up:#0f8a52;--up-soft:#e4f5ec;--down:#c8372d;--down-soft:#fcebe9;--warn:#c98a00;--warn-soft:#fbf1dc;--shadow:0 1px 2px rgba(17,24,39,.04),0 2px 6px rgba(17,24,39,.05);--shadow-md:0 6px 20px rgba(17,24,39,.09);--r:16px;color-scheme:light}
 .goal{margin:16px 0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);box-shadow:var(--shadow-md)}
 .goal .gh{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:10px}
@@ -295,6 +308,12 @@ section>h2::before{content:"";flex:0 0 auto;width:4px;height:17px;border-radius:
 .card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
 .card .v{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.card .s{font-size:12px;color:var(--muted)}.card .muted{font-weight:600}.card .s b{font-weight:700}
 .up{color:var(--up)}.down{color:var(--down)}
+.pk{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}.pk label{flex:1 1 170px;display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}.pk select{font:inherit;font-size:15px;font-weight:600;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 12px;min-height:44px;width:100%}
+.pk a{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box;padding:0 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--accent);font-size:14px;font-weight:700;text-decoration:none}.pk select:focus-visible,.pk a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pnote{margin:0;padding:10px 14px;border:1px solid var(--accent);border-radius:10px;background:var(--accent-soft);font-size:14px;word-break:keep-all}
+.mb{display:flex;align-items:flex-end;gap:5px;height:170px;border-bottom:1px solid var(--line)}.mb>div{flex:1;height:100%;display:flex;align-items:flex-end;gap:1px;position:relative}.mb i{flex:1;display:block;border-radius:3px 3px 0 0;background:var(--ly)}.mb i.t{background:var(--accent)}.mb i.t.none{background:none}.mb i.p{position:absolute;right:0;bottom:0;width:calc(50% - .5px);background:var(--accent);opacity:.28}
+.mbx{display:flex;gap:5px;font-size:11px;color:var(--muted);margin-top:4px}.mbx span{flex:1;text-align:center;white-space:nowrap}
+.mtab{margin-top:12px}.mtab>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--accent);padding:8px 0}.mtab td,.mtab th{white-space:nowrap}
 section{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow)}
 .bars{display:flex;align-items:flex-end;gap:3px;height:154px;border-bottom:1px solid var(--line);position:relative;padding-top:6px}
 .bar{flex:1;position:relative;height:100%;display:flex;align-items:flex-end}.bar i{display:block;width:100%;min-height:3px;background:linear-gradient(180deg,var(--accent-2),var(--accent));border-radius:4px 4px 0 0;transition:opacity .15s}
@@ -411,7 +430,7 @@ function signalCal(r) {
     cells += `<div class="sigc-c s-${cls}${dayCls}" title="${esc(tip)}"><span class="sigc-d">${day}</span>${sold ? `<span class="sigc-v">${esc(short(net))}</span>${yoy != null ? `<span class="sigc-y ${ycls}">${signed(yoy)}</span>` : ''}` : ''}</div>`;
   }
   const head = WD.map((w, i) => `<div class="sigc-h${i === 0 ? ' sun' : (i === 6 ? ' sat' : '')}">${w}</div>`).join('');
-  return `<section><h2>매출 신호등 (당월)</h2>
+  return `<section><h2>매출 신호등 (${r.past ? `${year}년 ${mon}월` : '당월'})</h2>
 <p class="muted" style="margin:0 0 8px">날짜별 순매출을 작년 같은 요일(364일 전)과 비교해 칠합니다. <span class="sigc-sw"><i style="background:var(--up)"></i>신장</span><span class="sigc-sw"><i style="background:var(--warn)"></i>보합(±5%)</span><span class="sigc-sw"><i style="background:var(--down)"></i>역신장</span><span class="sigc-sw"><i style="background:var(--line)"></i>무판매·미마감</span></p>
 <div class="sigc-sum"><span>신장 <b class="up">${up}일</b></span><span>보합 <b>${flat}일</b></span><span>역신장 <b class="down">${dn}일</b></span></div>
 <div class="sigc">${head}${cells}</div></section>`;
@@ -444,8 +463,6 @@ function streakModal(r) {
 <script>(function(){var K=${kj};try{if(localStorage.getItem(K))return;}catch(e){}var m=document.getElementById('smodal');if(!m)return;function close(){m.classList.remove('show');document.body.style.overflow='';try{localStorage.setItem(K,'1');}catch(e){}}m.classList.add('show');document.body.style.overflow='hidden';document.getElementById('smok').onclick=close;m.addEventListener('click',function(e){if(e.target===m)close();});document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});})();</script>`;
 }
 
-const vbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => Math.max(x.v, x.ly || 0)));
-  return `<div class="bars">${rows.map((x) => `<div class="bar${x.we ? ' we' : ''}" title="${esc(x.t)}"><i style="height:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`).join('')}</div><div class="axis">${rows.map((x) => `<span>${esc(x.a)}</span>`).join('')}</div>`; };
 const hbars = (rows) => { const mx = Math.max(1, ...rows.map((x) => x.v));
   return `<div class="hb">${rows.map((x) => `<div class="hr"><span class="hn">${esc(x.k)}</span><span class="ht"><i style="width:${Math.max(0, x.v / mx * 100).toFixed(1)}%"></i></span><span class="hv">${esc(x.t)}</span></div>`).join('')}</div>`; };
 const LEG = '<div class="legend"><span><i style="background:var(--accent)"></i>올해</span><span><i style="background:var(--ly)"></i>작년</span></div>';
@@ -469,19 +486,23 @@ function mileYears(mile) {
 }
 function more(r, mile) {
   const g = (a, b) => (b > 0 ? a / b - 1 : null), out = [];
-  const ytdY = g(r.ytd, r.lyYtd);
-  out.push(`<section><h2>월별 추이 (올해 vs 작년)</h2><p class="muted" style="margin:0 0 8px">올해 누계 ${esc(won(r.ytd))} · 작년 같은 기간 ${esc(won(r.lyYtd))} · <b class="${tone(ytdY)}">${signed(ytdY)}</b>. 이번 달 막대는 ${esc(md(r.last))}까지, 회색 선은 작년 같은 기간입니다.</p>
-${vbars(r.months.map((x) => ({ v: x.net, ly: x.ly, a: `${+x.m.slice(5)}월`, t: `${+x.m.slice(5)}월 ${won(x.net)} · 작년 ${won(x.ly)} · ${signed(g(x.net, x.ly))}` })))}${LEG}</section>`);
+  const ytdY = g(r.ytd, r.lyYtd), mx = Math.max(1, ...r.months.map((x) => Math.max(x.net || 0, x.lyFull, x.proj || 0))), ph = (v) => Math.max(0, v / mx * 100).toFixed(1), T = r.past ? `${r.y}년` : '올해', L = r.past ? `${r.y - 1}년` : '작년';
+  const upTo = r.yPart ? `${esc(md(r.yLast))}까지` : `1–${+r.yLast.slice(5, 7)}월`;
+  out.push(`<section><h2>월별 추이 (${T} vs ${L})</h2><p class="muted" style="margin:0 0 12px">${T} 누계(${upTo}) ${esc(won(r.ytd))} · ${L} 같은 기간 ${esc(won(r.lyYtd))} · <b class="${tone(ytdY)}">${signed(ytdY)}</b>.${r.months.some((x) => x.proj) ? ' 옅은 막대는 이번 달 마감 예상입니다.' : ''}</p>
+<div class="mb" role="img" aria-label="${T}와 ${L}의 1월부터 12월까지 월별 순매출 막대 차트">${r.months.map((x) => `<div title="${+x.m.slice(5)}월 ${T} ${x.net == null ? '자료 없음' : esc(won(x.net))} · ${L} ${esc(won(x.lyFull))}"><i style="height:${ph(x.lyFull)}%"></i>${x.proj ? `<i class="p" style="height:${ph(x.proj)}%"></i>` : ''}<i class="t${x.net == null ? ' none' : ''}" style="height:${ph(x.net || 0)}%${x.net > 0 ? ';min-height:3px' : ''}"></i></div>`).join('')}</div>
+<div class="mbx" aria-hidden="true">${r.months.map((x) => `<span>${+x.m.slice(5)}월</span>`).join('')}</div>
+<div class="legend"><span><i style="background:var(--accent)"></i>${T}</span><span><i style="background:var(--ly)"></i>${L}</span></div>
+<details class="mtab"${r.past ? ' open' : ''}><summary>월별 금액 보기</summary><div class="wrap"><table><thead><tr><th>월</th><th class="n">${T}</th><th class="n">${L}</th><th class="n">전년 대비</th></tr></thead><tbody>${r.months.map((x) => { const v = x.net == null ? null : g(x.net, x.ly); return `<tr><td>${+x.m.slice(5)}월${x.part ? ' <span class="cmp">진행 중</span>' : ''}</td><td class="n">${x.net == null ? '—' : esc(won(x.net))}</td><td class="n">${x.lyFull ? esc(won(x.lyFull)) : '—'}</td><td class="n ${tone(v)}">${signed(v)}</td></tr>`; }).join('')}</tbody></table></div>${r.yPart ? '<p class="muted" style="margin:8px 0 0">진행 중인 달의 전년 대비는 작년 같은 날짜까지와 비교합니다.</p>' : ''}</details></section>`);
   out.push(`<section><h2>주별 매출</h2><div class="wrap"><table><thead><tr><th>주</th><th class="n">순매출</th><th class="n">작년 같은 요일</th><th class="n">전년 대비<span class="cmp">동요일</span></th></tr></thead><tbody>${r.weeks.map((w) => { const y = g(w.net, w.ly); return `<tr><td>${esc(md(w.from))} ~ ${esc(md(w.to))}</td><td class="n">${esc(won(w.net))}</td><td class="n">${esc(won(w.ly))}</td><td class="n ${tone(y)}">${signed(y)}</td></tr>`; }).join('')}</tbody></table></div></section>`);
   const bestH = r.hours.slice().sort((a, b) => b[1] - a[1]).slice(0, 3).map(([h]) => `${h}시`).join(', ');
   out.push(`<div class="two"><section><h2>요일별 하루 평균</h2>${hbars(r.dowAvg.map((x) => ({ k: x.k, v: x.v, t: `${won(x.v)} (${x.n}일)` })))}</section>
-<section><h2>시간대별 매출</h2><p class="muted" style="margin:0 0 8px">많이 파는 시간: ${esc(bestH || '—')}</p>${hbars(r.hours.map(([h, v]) => ({ k: `${h}시`, v, t: `${won(v)} · ${pct(r.net ? v / r.net : null)}` })))}</section></div>`);
+${r.hours.length ? `<section><h2>시간대별 매출</h2><p class="muted" style="margin:0 0 8px">많이 파는 시간: ${esc(bestH || '—')}</p>${hbars(r.hours.map(([h, v]) => ({ k: `${h}시`, v, t: `${won(v)} · ${pct(r.net ? v / r.net : null)}` })))}</section>` : ''}</div>`);
   out.push(`<section><h2>아이템별 매출 상위 10</h2><div class="wrap"><table><thead><tr><th>카테고리·아이템</th><th class="n">순매출</th><th class="n">비중</th><th class="n">작년 같은 기간</th><th class="n">전년 대비<span class="cmp">동기간</span></th></tr></thead><tbody>${r.itemRows.map((x) => { const y = g(x.v, x.ly); return `<tr><td>${esc(x.k)}</td><td class="n">${esc(won(x.v))}</td><td class="n">${pct(r.net ? x.v / r.net : null)}</td><td class="n">${x.ly ? esc(won(x.ly)) : '—'}</td><td class="n ${tone(y)}">${x.ly ? signed(y) : r.lgen.size ? '신규' : '—'}</td></tr>`; }).join('')}</tbody></table></div>${r.lgen.size || !(r.lyNet > 0) ? '' : '<p class="muted">작년 아이템별 자료가 없어 비교하지 않았습니다.</p>'}</section>`);
   const gT = [...r.gen.values()].reduce((a, b) => a + Math.max(0, b), 0), lT = [...r.lgen.values()].reduce((a, b) => a + Math.max(0, b), 0);
   const genL = ['남성', '여성'].map((k) => { const sh = gT ? (r.gen.get(k) || 0) / gT : null, lsh = lT ? (r.lgen.get(k) || 0) / lT : null; return `<li><b>${k}</b> ${esc(won(r.gen.get(k) || 0))} · ${pct(sh)}${lsh != null ? ` (작년 ${pct(lsh)})` : ''}</li>`; }).join('');
   const disc = r.tag ? 1 - r.net / r.tag : null;
   out.push(`<div class="two"><section><h2>성별 · 시즌</h2><ul>${genL}</ul><p class="muted" style="margin:10px 0 4px">시즌(상품 년도) 비중</p><ul>${r.season.map(([k, v]) => `<li>${esc(k)} ${pct(r.net ? v / r.net : null)} · ${esc(won(v))}</li>`).join('')}</ul></section>
-<section><h2>판매 형태 · 할인</h2><p class="muted" style="margin:0 0 8px">평균 할인율 ${pct(disc)} (TAG가 대비) · 확정금액 ${esc(won(r.confirmed))} · 판매 수량 ${r.qty.toLocaleString('ko-KR')}개</p><ul>${r.stypes.map(([k, v]) => `<li>${esc(k)} ${pct(r.net ? v / r.net : null)} · ${esc(won(v))}</li>`).join('')}</ul></section></div>`);
+<section><h2>판매 형태 · 할인</h2><p class="muted" style="margin:0 0 8px">평균 할인율 ${pct(disc)} (TAG가 대비) ${r.confirmed ? `· 확정금액 ${esc(won(r.confirmed))} ` : ''} · 판매 수량 ${r.qty.toLocaleString('ko-KR')}개</p><ul>${r.stypes.map(([k, v]) => `<li>${esc(k)} ${pct(r.net ? v / r.net : null)} · ${esc(won(v))}</li>`).join('')}</ul></section></div>`);
   out.push(`<section><h2>회원 · 비회원</h2><ul><li>회원 매출 비중 ${pct(r.memberShare)} · 회원 객단가 ${esc(won(r.memb.maov))} · 비회원 객단가 ${esc(won(r.memb.naov))}</li><li>신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명 · 신규 가입 고객 매출 ${esc(won(r.memb.newNet))}</li></ul></section>`);
   out.push(mileYears(mile));
   const c = r.compInfo;
@@ -640,12 +661,12 @@ function rankSec(r) {
   if (!r.ranks.length) return '';
   const fmt = (k, v) => (k === 'yoy' ? signed(v) : k === 'mem' ? pct(v) : won(v));
   const head = r.ranks[0].by.map((b) => `<th class="n">${esc(b.sn)} (${b.n}개)</th>`).join('');
-  const rows = r.ranks.map((x) => `<tr><td>${esc(x.label)}</td><td class="n">${esc(fmt(x.k, x.v))}</td>${x.by.map((b) => `<td class="n">${b.rank ? `<b class="${b.rank <= Math.ceil(b.n / 4) ? 'up' : b.rank > b.n - Math.ceil(b.n / 4) ? 'down' : ''}">${b.rank}위</b> / ${b.n}` : '—'}</td>`).join('')}</tr>`).join('');
-  const tr = r.rankTrend.map((t) => `<span class="rk"><small>${+t.m.slice(5)}월</small><b>${t.rank}위</b><small>/ ${t.n}</small></span>`).join('');
+  const rows = r.ranks.map((x) => `<tr><td>${esc(r.past ? x.label.replace('이번 달', '한 달').replace('최근', '마지막') : x.label)}</td><td class="n">${esc(fmt(x.k, x.v))}</td>${x.by.map((b) => `<td class="n">${b.rank ? `<b class="${b.rank <= Math.ceil(b.n / 4) ? 'up' : b.rank > b.n - Math.ceil(b.n / 4) ? 'down' : ''}">${b.rank}위</b> / ${b.n}` : '—'}</td>`).join('')}</tr>`).join('');
+  const chips = (v) => v.map((t) => `<span class="rk"><small>${+t.m.slice(5)}월</small><b>${t.rank}위</b><small>/ ${t.n}</small></span>`).join(''), tr = chips(r.rankTrend), trL = chips(r.rankTrendLy);
   const n = r.ranks[0].by[0];
-  return `<section><h2>항목별 순위</h2><p class="muted" style="margin:0 0 8px">이번 달 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
+  return `<section><h2>항목별 순위</h2><p class="muted" style="margin:0 0 8px">${r.past ? '그 달' : '이번 달'} 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
 <div class="wrap"><table><thead><tr><th>기준</th><th class="n">우리 매장</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-${tr ? `<p class="muted" style="margin:12px 0 6px">월별 ${esc(n.sn)} 안 순위 (순매출)</p><div class="rks">${tr}</div>` : ''}</section>`;
+${tr ? `<p class="muted" style="margin:12px 0 6px">월별 ${esc(n.sn)} 안 순위 (순매출) · ${r.y}년</p><div class="rks">${tr}</div>` : ''}${trL ? `<p class="muted" style="margin:12px 0 6px">${r.y - 1}년</p><div class="rks">${trL}</div>` : ''}</section>`;
 }
 
 function targetSec(r) {
@@ -699,14 +720,15 @@ function headline(r, yoy, w7, l7, mile) {
   else if (t && t.restDays > 0) say.push(t.paceRate >= 1 ? '지금 속도면 이번 달 목표를 채웁니다.' : `남은 ${t.restDays}일, 하루 ${B(won(t.dailyNeed))}씩 팔면 목표를 채웁니다.`);
   const st = (k, v, sub) => `<div><span>${k}</span><b>${v}</b><small>${sub}</small></div>`;
   return `<div class="msg"><h2>${big}</h2><p>${say.join(' ')}</p></div>
-<div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div><div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 최근 4주 같은 요일 평균'}</small></div></div>
-<div class="lv3">${st('최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}${mile ? st('마일리지', `<em class="lt lt-${mile.lv}"></em><em class="lt-w lt-w-${mile.lv}">${LIGHT[mile.lv]}</em>`, [mile.n || !mile.high ? `${mon} 확인할 건 ${mile.n ? mile.n + '건' : '없음'}` : '', mile.high ? '사용 비중 높음' : '', mile.lv === 'g' ? '' : '<a href="#mile">주의사항 보기</a>'].filter(Boolean).join('<br>')) : ''}</div>`;
+<div class="lv2"><div><span>${mon} 순매출</span><b>${esc(won(r.net))}</b><small>작년 같은 기간 ${esc(won(r.lyNet))}</small></div>${r.past ? `<div><span>${r.y - 1}년 ${mon}</span><b>${r.lyMonth > 0 ? esc(won(r.lyMonth)) : '—'}</b><small>한 달 전체</small></div></div>` : `<div><span>${mon} 마감 예상</span><b>${esc(won(r.projected))}</b><small>${r.lyMonth > 0 ? `작년 ${mon} 전체 ${esc(won(r.lyMonth))}` : '남은 날은 최근 4주 같은 요일 평균'}</small></div></div>`}
+<div class="lv3">${st(r.past ? '마지막 7일' : '최근 7일', esc(won(r.s7)), `전주보다 <i class="${tone(w7)}">${signed(w7)}</i><br>작년 같은 요일보다 <i class="${tone(l7)}">${signed(l7)}</i>`)}${r.ranks.length ? r.ranks[0].by.map((b) => st(b.sn === '전체' ? '전체 매장' : esc(b.sn), `${b.rank}위`, `순위 · ${b.n}개 중`)).join('') : ''}${st('객단가', esc(won(r.aov)), `영수증 ${r.receipts.toLocaleString('ko-KR')}건`)}${st('반품률', pct(r.rr), `반품 ${esc(won(r.returns))}`)}${st('회원 매출 비중', pct(r.memberShare), `신규 가입 ${r.newMembers.toLocaleString('ko-KR')}명`)}${mile ? st('마일리지', `<em class="lt lt-${mile.lv}"></em><em class="lt-w lt-w-${mile.lv}">${LIGHT[mile.lv]}</em>`, [mile.n || !mile.high ? `${mon} 확인할 건 ${mile.n ? mile.n + '건' : '없음'}` : '', mile.high ? '사용 비중 높음' : '', mile.lv === 'g' ? '' : '<a href="#mile">주의사항 보기</a>'].filter(Boolean).join('<br>')) : ''}</div>`;
 }
 function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) {
   const yoy = r.lyNet > 0 ? r.net / r.lyNet - 1 : null, w7 = r.p7 > 0 ? r.s7 / r.p7 - 1 : null, l7 = r.l7 > 0 ? r.s7 / r.l7 - 1 : null;
-  const mx = Math.max(1, ...r.days.map((x) => Math.max(x.net, x.ly || 0)));
-  const bars = r.days.map((x, i) => { const w = [0, 6].includes(new Date(x.d + 'T00:00:00Z').getUTCDay()); return `<div class="bar${w ? ' we' : ''}${i === r.days.length - 1 ? ' last' : ''}" title="${esc(md(x.d))}(${dow(x.d)}) ${esc(won(x.net))}${x.ly != null ? ' · 작년 같은 요일 ' + esc(won(x.ly)) : ''}"><i style="height:${Math.max(0, x.net / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`; }).join('');
-  const axis = r.days.map((x) => `<span>${+x.d.slice(8)}</span>`).join('');
+  const P = r.past, mx = Math.max(1, ...r.days.map((x) => Math.max(x.net, x.ly || 0)), ...r.lyRest.map((x) => x.ly));
+  const bars = r.days.map((x, i) => { const w = [0, 6].includes(new Date(x.d + 'T00:00:00Z').getUTCDay()); return `<div class="bar${w ? ' we' : ''}${i === r.days.length - 1 ? ' last' : ''}" title="${esc(md(x.d))}(${dow(x.d)}) ${esc(won(x.net))}${x.ly != null ? ' · 작년 같은 요일 ' + esc(won(x.ly)) : ''}"><i style="height:${Math.max(0, x.net / mx * 100).toFixed(1)}%"></i>${x.ly ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`; }).join('')
+    + r.lyRest.map((x) => `<div class="bar" title="${esc(md(x.d))}(${dow(x.d)}) 작년 같은 요일 ${esc(won(x.ly))}">${x.ly > 0 ? `<b style="bottom:${(x.ly / mx * 100).toFixed(1)}%"></b>` : ''}</div>`).join(''); // 아직 안 온 날은 작년만
+  const axis = r.days.concat(r.lyRest).map((x, i) => `<span>${i % 2 ? '' : +x.d.slice(8)}</span>`).join('');
   const dtab = r.days.slice().reverse().map((x) => { const g = x.ly > 0 ? x.net / x.ly - 1 : null; return `<tr><td>${esc(md(x.d))} (${dow(x.d)})</td><td class="n">${esc(won(x.net))}</td><td class="n">${x.ly == null ? '—' : esc(won(x.ly))}</td><td class="n ${tone(g)}">${signed(g)}</td></tr>`; }).join('');
   const photoSet = new Set(r.photos || []);
   const ph = (it) => (it && photoSet.has(it)) ? `<img src="/photos/${esc(it)}.jpg" alt="" loading="lazy" class="pth">` : '<span class="pth pth-empty"></span>';
@@ -716,12 +738,14 @@ function page(r, fb = { list: [], cats: [], status: {}, sent: '', action: '' }) 
   const bt = r.best.map((p, i) => `<tr><td class="n">${i + 1}</td><td><div class="pcell">${ph(p.itemNo)}<span>${esc(p.name.replace(/^KR\s*/, ''))}</span>${whTag(p.itemNo)}</div></td><td>${esc(p.cat)}</td><td class="n">${p.qty}</td><td class="n">${esc(won(p.net))}</td></tr>`).join('');
   const catT = r.net > 0 ? r.cats.map(([c, v]) => `${esc(c)} ${pct(v / r.net)}`).join(' · ') : '';
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<title>${esc(r.store)} ${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main class="rp">
+<title>${esc(r.store)} ${P ? r.y + '년 ' : ''}${+r.ym.slice(5)}월 실적</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main class="rp">
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(r.store)}</h1></div><div class="muted">${esc(r.ym.slice(0, 4))}년 ${+r.ym.slice(5)}월 1일 ~ ${esc(md(r.last))}(${dow(r.last)}) 실적${r.updated ? ' · 자료 갱신 ' + esc(new Date(r.updated).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}</div></header>
+${fb.pick || ''}
+${P ? `<p class="pnote"><b>${r.y}년 ${+r.ym.slice(5)}월</b> 실적입니다. 이 화면에서 '작년'은 ${r.y - 1}년입니다.</p>` : ''}
 ${headline(r, yoy, w7, l7, fb.mile && fb.mile.now)}
 ${(fb.countUrl || fb.displayUrl || fb.stockUrl) ? `<nav class="tools" aria-label="매장 업무">${fb.countUrl ? `<a href="${esc(fb.countUrl)}"><b>재고실사 시트 <em>회계용</em></b><span>품번·사진·전산수량 표 출력 · 로케이션·실사수량은 현장 기입 · 인쇄/PDF 저장</span></a>` : ''}${fb.displayUrl ? `<a href="${esc(fb.displayUrl)}"><b>상품 진열현황</b><span>우리 매장에 진열한 상품 체크·관리${fb.displayN ? ` · 진열 ${fb.displayN}개` : ''}</span></a>` : ''}${fb.stockUrl ? `<a href="${esc(fb.stockUrl)}"><b>본사 창고 재고 확인</b><span>품명·품번으로 가용재고(ATP) 조회 · 참고용${fb.whAsof ? ` · 기준 ${esc(md(fb.whAsof))}` : ''}${isStale(fb.whAsof) ? ` · <strong>${daysOld(fb.whAsof)}일 전·오래됨</strong>` : ''}</span></a>` : ''}</nav>` : ''}
 ${targetSec(r)}
-${questionSec(fb)}
+${P ? '' : questionSec(fb)}
 ${benchSec(r)}
 ${rankSec(r)}
 <section><h2>일별 매출</h2><div class="bars">${bars}</div><div class="axis">${axis}</div>
@@ -729,18 +753,19 @@ ${rankSec(r)}
 ${signalCal(r)}
 ${more(r, fb.mile)}
 <section><h2>상품 베스트 10</h2>${catT || whNote ? `<p class="muted" style="margin:0 0 8px">${catT ? `카테고리 비중: ${catT}` : ''}${catT && whNote ? '<br>' : ''}${whNote}</p>` : ''}<div class="wrap"><table><thead><tr><th class="n">순위</th><th>상품</th><th>카테고리</th><th class="n">수량</th><th class="n">순매출</th></tr></thead><tbody>${bt || '<tr><td colspan="5">판매 상품이 없습니다.</td></tr>'}</tbody></table></div></section>
-${r.missing.length ? `<section><h2>확인해 볼 상품</h2><p class="muted" style="margin:0 0 8px">같은 유통 형태 매장들의 이번 달 베스트 15 중 우리 매장에서 아직 안 팔린 상품입니다. 재고와 진열을 확인해 주세요.${whNote}</p><ul class="plist">${r.missing.map((m) => `<li><div class="pcell">${ph(m.itemNo)}<span>${esc(m.name)}</span>${whTag(m.itemNo)}</div></li>`).join('')}</ul></section>` : ''}
+${r.missing.length && !P ? `<section><h2>확인해 볼 상품</h2><p class="muted" style="margin:0 0 8px">같은 유통 형태 매장들의 이번 달 베스트 15 중 우리 매장에서 아직 안 팔린 상품입니다. 재고와 진열을 확인해 주세요.${whNote}</p><ul class="plist">${r.missing.map((m) => `<li><div class="pcell">${ph(m.itemNo)}<span>${esc(m.name)}</span>${whTag(m.itemNo)}</div></li>`).join('')}</ul></section>` : ''}
 <section><h2>일별 실적표</h2><div class="wrap"><table><thead><tr><th>날짜</th><th class="n">순매출</th><th class="n">작년 같은 요일</th><th class="n">전년 대비<span class="cmp">동요일</span></th></tr></thead><tbody>${dtab}</tbody></table></div></section>
-${voiceSec(fb)}
+${P ? '' : voiceSec(fb)}
 <p class="muted">순매출 = 판매금액 − 반품금액 (ERP 판매정보현황 기준). 이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
-</main>${streakModal(r)}</body></html>`;
+</main>${P ? '' : streakModal(r)}</body></html>`;
 }
 
 // 판매 자료가 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 쓸 수 있게 간단 페이지 제공
-function toolPage(base, { store, code, countUrl, displayUrl, stockUrl, whAsof }) {
+function toolPage(base, { store, code, countUrl, displayUrl, stockUrl, whAsof, pick = '' }) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <title>${esc(store)} · 매장 도구</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css"><style>${CSS}</style></head><body><main>
 <header class="hero"><div class="hero-top"><img class="hero-logo hero-logo-light" src="/fj-logo-dark.png" alt="FJ"><img class="hero-logo hero-logo-dark" src="/fj-logo-white.png" alt="" aria-hidden="true"><h1>${esc(store)}</h1></div><div class="muted">이번 달 판매 자료는 아직 없지만, <b>재고실사</b>와 <b>상품 진열현황</b>은 바로 이용할 수 있어요.</div></header>
+${pick}
 ${countUrl ? `<a class="stock-btn count-btn" href="${esc(countUrl)}"><span class="count-head">🧾 재고실사 시트 <span class="count-chip">회계용</span></span><span>품번·사진·전산수량 표를 바로 출력 — 로케이션·실사수량은 현장에서 기입 · 인쇄/PDF 저장</span></a>` : ''}
 <div class="stock-row">${displayUrl ? `<a class="stock-btn" href="${esc(displayUrl)}">📋 상품 진열현황<span>전체 SKU 중 우리 매장에 진열한 상품 체크·관리</span></a>` : ''}${stockUrl ? `<a class="stock-btn" href="${esc(stockUrl)}">📦 본사 창고 재고 확인<span>품명·품번으로 가용재고(ATP) 조회 · 참고용${whAsof ? ` · 기준 ${esc(md(whAsof))}` : ''}</span></a>` : ''}</div>
 <p class="muted">이 링크는 이 매장 전용입니다. 다른 사람에게 전달하지 마세요.</p>
@@ -1164,4 +1189,4 @@ document.getElementById('all').onclick=(e)=>copy([...document.querySelectorAll('
 </script></main></body></html>`;
 }
 
-module.exports = { questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linkStores, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet, toolPage };
+module.exports = { soldMonths, pickNav, questions, getSecret, rotateSecret, sign, verify, report, page, storeList, linkStores, linksPage, table, stockPage, stockResults, productMap, loadDisplay, saveDisplay, displayPage, countSheet, toolPage };

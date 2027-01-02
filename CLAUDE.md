@@ -46,6 +46,7 @@ fj_auth    = base64url(id) + '.' + HMAC_sha256(authSecret, 'uid:'+id)
 - **기준 달(지난달 다시 보기)**: 맨 위 `기준 달`에서 지난달을 고르면 주소에 `?m=YYYY-MM`이 붙고 대시보드 전체가 그 달 기준으로 바뀐다. `pastMonth.js`가 월별 기록에서 그 달의 `store_daily` 등을 다시 만들고(파일은 고치지 않음), 화면 쪽은 `public/past.js`와 `dash.asOf`. 2026년 12개월 모두 원본 엑셀과 금액이 같은 것을 확인. 기준 달과 상관없이 지금 자료가 필요하면 `dash.data('now_store_daily')`처럼 `now_`를 붙인다(마일리지 탭·매장 답변). 새 API를 부를 때는 `dash.url()`로 감싼다. 회원·아이템의 하루 자료(`hist_member_daily`, `hist_gender_item_daily`)와 시간대(`month_hour`)는 달이 바뀔 때와 `지난달 자료 채우기`에서 쌓이고, 없는 달은 한 달 합계(`est=1`)만 주어 주별·시간대 화면을 뺀다. 재고·로테이션은 지난달 자료가 없어 숨긴다. 지난달은 다 끝난 달로 보고 예상을 계산하지 않는다.
 - **색 팔레트**: 카테고리 `--c1/--c2/--c3`(라이트/다크 각각 검증 통과값), 상태색 `--color-ok`(초록)/`--color-bad`(빨강). 차트는 `dash.colors` 사용. 다크/라이트 토큰은 `--color-*`.
 - **정적 파일 gzip**: `server.js` 정적 서빙에서 CSV·JSON·JS를 gzip(메모리 캐시). 큰 CSV 전송량 절감.
+- **매장 링크 지난 실적**: `/s/<code>/<sig>?m=YYYY-MM`. 맨 위 `실적 기간`에서 고르면 `pastMonth.js`로 그 달 자료를 다시 만들어 보여 준다(그 매장이 판 달만). 오늘의 질문·매장 업무 단추·확인해 볼 상품·연속 안내창은 뺀다. 월별 추이는 그해와 작년의 1~12월 실제 기록, 일별 차트는 말일까지 작년 같은 요일 선.
 - **매장 공유 링크**: `storeReport.js`가 `/s/<code>/<sig>`(HMAC) 페이지와 `오늘의 질문` 피드백(`feedback.jsonl`, `/api/feedback`)을 담당. 행사·프로모션 입력 칸은 뺐다(예전 답변은 `feedback.jsonl`에 남아 있음). 마일리지 신호등은 `mileageLight.js`가 달마다 색과 건수만 계산해 첫 화면(이번 달)과 한 줄짜리 월별 현황(연도 버튼)에 보여 준다(고객번호·걸린 이유는 넣지 않음). 기준은 `public/mileage.js`의 `POINT`·`lights`와 같아야 하니 함께 고친다.
 
 ## UI 규칙

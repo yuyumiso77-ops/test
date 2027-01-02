@@ -1532,12 +1532,22 @@ http.createServer((req, res) => {
       }).catch(() => { res.writeHead(303, { Location: base + '?sent=err#today-q' }); res.end(); });
     }
     try {
+      // 지난 실적 보기: ?m=YYYY-MM 이면 그 달 기준으로 다시 만듭니다 (pastMonth.js). 질문·재고·진열처럼 오늘 일은 빼고 보여 줍니다
+      const cm = PM.months().cur, past = SR.soldMonths(loadCsv, sm[1], cm), pm = query.get('m') || '', back = (q = '') => { res.writeHead(303, { Location: base + q }); res.end(); };
+      if (pm && !(past.includes(pm) && PM.has(pm))) return back();
+      const pick = SR.pickNav({ base, cur: cm, m: pm, months: past.filter((x) => PM.has(x)) });
+      if (pm) {
+        const r = SR.report((n) => PM.table(n, pm) || loadCsv(n), sm[1], null, loadTargets(), { all: loadCsv });
+        if (!r) return back();
+        r.photos = listPhotos(); const ml = storeMile(sm[1]);
+        return send(res, 200, SR.page(r, { list: [], cats: [], status: {}, pick, mile: ml && { ...ml, now: ml.by.get(pm), cur: '' } }), { ...h, 'Cache-Control': 'no-store' });
+      }
       const r = SR.report(loadCsv, sm[1], readMeta(), loadTargets());
       if (!r) { // 판매 자료 없는 매장(폐점·사용중지·무판매)도 재고실사·진열현황은 열 수 있게
         const nm = (SR.linkStores(loadCsv).find((x) => x.store_code === sm[1]) || {}).store || sm[1];
         const wh0 = loadWarehouse();
         recordVisit(sm[1]);
-        return send(res, 200, SR.toolPage(base, { store: nm, code: sm[1], countUrl: base + '/count', displayUrl: base + '/display', stockUrl: wh0.rows.length ? base + '/stock' : '', whAsof: wh0.asof || '' }), { ...h, 'Cache-Control': 'no-store' });
+        return send(res, 200, SR.toolPage(base, { store: nm, code: sm[1], countUrl: base + '/count', displayUrl: base + '/display', stockUrl: wh0.rows.length ? base + '/stock' : '', whAsof: wh0.asof || '', pick }), { ...h, 'Cache-Control': 'no-store' });
       }
       r.photos = listPhotos();
       const all = FB.readAll(dataDir), mine = all.filter((x) => x.store_code === sm[1]), qs = SR.questions(r, mine);
@@ -1546,7 +1556,7 @@ http.createServer((req, res) => {
       const wh = loadWarehouse(), whStock = {};
       if (wh.idx.size) for (const it of new Set([...r.best, ...r.missing].map((x) => x.itemNo).filter(Boolean))) { const g = wh.idx.get(it); if (g && (g.atp > 0 || g.nq > 0)) whStock[it] = { atp: g.atp, nq: g.nq }; }
       const disp = SR.loadDisplay(dataDir, sm[1]);
-      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: base + '/count', mile: storeMile(sm[1]) };
+      const fb = { list: mine, cats: FB.CATS, status: FB.STATUS, sent: query.get('sent') || '', action: base + '/feedback', questions: qs, peers, peerLabel: `${myType} 매장`, stockUrl: wh.rows.length ? base + '/stock' : '', whStock, whAsof: wh.asof || '', displayUrl: base + '/display', displayN: disp.codes.length, countUrl: base + '/count', mile: storeMile(sm[1]), pick };
       recordVisit(sm[1]); // 매장이 자기 링크를 열람한 기록
       return send(res, 200, SR.page(r, fb), { ...h, 'Cache-Control': 'no-store' });
     } catch (e) { console.error('매장 리포트 실패:', e.message); return send(res, 500, '<!doctype html><meta charset="utf-8"><p>잠시 뒤 다시 열어 주세요.</p>', h); }
