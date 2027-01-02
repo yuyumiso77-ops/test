@@ -308,7 +308,7 @@
   const storeMonth = new Map(); let smPending = '';
   function loadStoreMonth(sc) {
     if (smPending === sc) return; smPending = sc;
-    fetch('/api/sku?by=month&stores=' + encodeURIComponent(sc), { cache: 'no-store' }).then((r) => r.json()).then((d) => storeMonth.set(sc, d.ok ? d : { rows: [] }))
+    fetch(window.dash.url('/api/sku?by=month&stores=' + encodeURIComponent(sc)), { cache: 'no-store' }).then((r) => r.json()).then((d) => storeMonth.set(sc, d.ok ? d : { rows: [] }))
       .catch(() => storeMonth.set(sc, { rows: [] })).finally(() => { smPending = ''; window.dash.draw(); });
   }
 

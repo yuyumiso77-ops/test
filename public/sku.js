@@ -22,7 +22,7 @@
   function load(key) {
     if (cache.has(key) || pending === key) return;
     pending = key;
-    fetch('/api/sku?stores=' + encodeURIComponent(key), { cache: 'no-store' }).then((r) => r.json()).then((d) => { cache.set(key, d); })
+    fetch(window.dash.url('/api/sku?stores=' + encodeURIComponent(key)), { cache: 'no-store' }).then((r) => r.json()).then((d) => { cache.set(key, d); })
       .catch(() => cache.set(key, { ok: false, message: '자료를 불러오지 못했습니다.' })).finally(() => { pending = ''; window.dash.draw(); });
   }
 

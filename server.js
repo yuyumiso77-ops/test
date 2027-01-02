@@ -388,10 +388,13 @@ function fixNames(t) {
 }
 // 작년 같은 달의 아이템별 자료 (ly_gender_item_daily). 차례대로: 작년 파일 → 지난 엑셀로 채운 기록 → 월 합계에서 추정.
 // 추정 = 매장별 월 합계 × (작년 같은 날짜까지 매출 ÷ 그 달 매출). 추정한 줄은 est = 1이고, 날짜는 모두 비교 마지막 날입니다.
-function lyItems() {
-  const sf = currentFile('store_daily.csv'); if (!sf) return null;
-  const sd = parseCsv(fs.readFileSync(sf, 'utf8')), di = sd.head.indexOf('date');
-  let last = ''; for (const r of sd.rows) if (r[di] > last) last = r[di];
+function lyItems(asOf) { // asOf: 지난달 다시 보기에서 그 달의 마지막 판매일. 없으면 지금 자료의 마지막 판매일
+  let last = asOf || '';
+  if (!last) {
+    const sf = currentFile('store_daily.csv'); if (!sf) return null;
+    const sd = parseCsv(fs.readFileSync(sf, 'utf8')), di = sd.head.indexOf('date');
+    for (const r of sd.rows) if (r[di] > last) last = r[di];
+  }
   if (!last) return null;
   const cut = (+last.slice(0, 4) - 1) + last.slice(4), lyM = cut.slice(0, 7);
   for (const n of ['ly_gender_item_daily.csv', 'hist_gender_item_daily.csv']) {
@@ -402,10 +405,12 @@ function lyItems() {
   const ld = ly.head.indexOf('date'), lc = ly.head.indexOf('store_code'), ln = ly.head.indexOf('net'), full = new Map(), part = new Map();
   for (const r of ly.rows) if (r[ld].slice(0, 7) === lyM) { full.set(r[lc], (full.get(r[lc]) || 0) + +r[ln]); if (r[ld] <= cut) part.set(r[lc], (part.get(r[lc]) || 0) + +r[ln]); }
   const ix = (h) => mi.head.indexOf(h), c = ['month', 'store_code', 'gender', 'item', 'line', 'net', 'qty'].map(ix), rows = [];
+  // 한 달이 다 끝났으면 월 합계 그대로라 추정이 아닙니다
+  const whole = ly.rows.every((r) => r[ld].slice(0, 7) !== lyM || r[ld] <= cut);
   for (const r of mi.rows) {
     if (r[c[0]] !== lyM) continue;
     const a = full.get(r[c[1]]) || 0, k = a > 0 ? (part.get(r[c[1]]) || 0) / a : 0;
-    if (k) rows.push([cut, r[c[1]], r[c[2]], r[c[3]], r[c[4]], String(Math.round(+r[c[5]] * k)), String(Math.round(+r[c[6]] * k * 10) / 10), '1']);
+    if (k) rows.push([cut, r[c[1]], r[c[2]], r[c[3]], r[c[4]], String(Math.round(+r[c[5]] * k)), String(Math.round(+r[c[6]] * k * 10) / 10), whole ? '' : '1']);
   }
   return { head: ['date', 'store_code', 'gender', 'item', 'line', 'net', 'qty', 'est'], rows };
 }
@@ -423,6 +428,30 @@ function servedTable(name) {
   servedCache.set(name, { key, val });
   return val;
 }
+// 지난달 다시 보기 (?m=YYYY-MM)
+const PAST_SRC = ['store_daily', 'hist_store_daily', 'ly_store_daily', 'month_item', 'ly_month_item', 'month_member', 'ly_month_member', 'month_saletype', 'ly_month_saletype', 'month_product', 'month_product_store',
+  'cat_month', 'cat_product', 'hist_sku_week', 'products', 'hist_gender_item_daily', 'ly_gender_item_daily', 'hist_member_daily', 'month_hour', 'competitors', 'store_stock', 'rt_moves', 'rt_sales'];
+const PM = require('./pastMonth')({
+  load: (name) => loadCsv(name), sku: () => skuData().byStore, lyItems, fixNames,
+  stamp: () => PAST_SRC.map((n) => { const f = currentFile(n + '.csv'); return f ? f + fs.statSync(f).mtimeMs : '-'; }).join('|'),
+});
+const pastText = new Map(); // 표 → 보낼 글 (표가 버려지면 함께 바뀜)
+function pastServed(name, m) {
+  const t = PM.table(name, m); if (!t) return null;
+  const k = name + m, c = pastText.get(k); if (c && c.t === t) return c;
+  const text = toCsv(t.head, t.rows), val = { t, text, gz: zlib.gzipSync(text) };
+  pastText.delete(k); pastText.set(k, val); while (pastText.size > 60) pastText.delete(pastText.keys().next().value);
+  return val;
+}
+// 회원(날짜별)과 시간대(한 달 합계)도 지난달 다시 보기용으로 남겨 둡니다. 같은 달은 바꾸고, 올해와 작년만 둡니다.
+const MEM_DAY_HEAD = ['date', 'store_code', 'member_net', 'nonmember_net', 'member_sales', 'nonmember_sales', 'member_receipts', 'nonmember_receipts', 'new_members', 'new_member_net'];
+const MONTH_HOUR_HEAD = ['month', 'store_code', 'hour', 'net', 'receipts'];
+function keepMonths(dir, name, head, rows, latest) {
+  const f = currentFile(name), old = f ? parseCsv(fs.readFileSync(f, 'utf8')).rows : [], months = new Set(rows.map((r) => r[0].slice(0, 7))), from = String(+latest.slice(0, 4) - 1);
+  if (months.size) fs.writeFileSync(path.join(dir, name), toCsv(head, old.filter((r) => !months.has(r[0].slice(0, 7))).concat(rows).filter((r) => r[0].slice(0, 4) >= from)));
+}
+const memRows = (t, test) => { const o = MEM_DAY_HEAD.map((h) => t.head.indexOf(h)); return t.rows.filter((r) => test(r[o[0]])).map((r) => o.map((i) => r[i])); };
+const hourRows = (t, month) => { const o = MONTH_HOUR_HEAD.slice(1).map((h) => t.head.indexOf(h)); return t.rows.map((r) => [month, ...o.map((i) => r[i])]); };
 // 날짜·매장·아이템별 자료를 내년 비교용으로 남겨 둡니다. 같은 달은 바꾸고, 올해와 작년만 둡니다.
 const GID_HEAD = ['date', 'store_code', 'gender', 'item', 'line', 'net', 'qty'];
 function keepItems(dir, src, latest) {
@@ -523,6 +552,11 @@ function rollMonth(stage, newFirst) {
     for (const r of src.rows) { const code = r[src.head.indexOf('store_code')]; const o = by.get(code) || cols.map(() => 0); cols.forEach((c, i) => { o[i] += Number(r[src.head.indexOf(c)]) || 0; }); by.set(code, o); }
     return { head: ['month', 'store_code', 'type', ...cols], rows: [...by].map(([code, o]) => [oldMonth, code, typeOf.get(code) || '기타', ...o.map(String)]) };
   });
+  { // 회원 날짜별 · 시간대 합계: 지난달 다시 보기용
+    const read = (n) => { const f = currentFile(n); return f ? parseCsv(fs.readFileSync(f, 'utf8')) : null; }, md = read('member_daily.csv'), hs = read('hour_store.csv');
+    if (md) keepMonths(stage, 'hist_member_daily.csv', MEM_DAY_HEAD, memRows(md, (d) => d.slice(0, 7) === oldMonth), newFirst);
+    if (hs) keepMonths(stage, 'month_hour.csv', MONTH_HOUR_HEAD, hourRows(hs, oldMonth), newFirst);
+  }
   // 마일리지: 매장 합계 · 고객번호별 · 점검 목록
   const mile = monthlyMileage((name) => { const f = currentFile(name); return f ? parseCsv(fs.readFileSync(f, 'utf8')) : null; });
   if (mile.total.some((r) => r[0] === oldMonth)) writeMonthMileage(stage, mile, new Set([oldMonth]), newFirst.slice(0, 7));
@@ -631,10 +665,21 @@ function skuData() {
   return skuCache;
 }
 
+// 지난달 다시 보기: 그 달까지의 줄만 (달이 없거나 마지막 달이면 그대로)
+let skuPast = { key: '', m: '', val: null };
+function skuUpTo(m) {
+  const D = skuData(); if (!m) return D;
+  if (skuPast.key === D.key && skuPast.m === m) return skuPast.val;
+  let cut = false; const byStore = new Map();
+  for (const [sc, rows] of D.byStore) { const keep = rows.filter((c) => c[0] <= m); if (keep.length !== rows.length) cut = true; if (keep.length) byStore.set(sc, keep); }
+  skuPast = { key: D.key, m, val: cut ? { ...D, byStore } : D };
+  return skuPast.val;
+}
+
 // 매장 상품 진단 (재고 자료가 없어 판매 기록으로만 고릅니다)
 // L4 = 마지막으로 끝난 4주, P4 = 그 앞 4주. 같은 유통 묶음(아울렛 / 백화점·대리점)끼리 비교합니다.
 function skuRec(store, last) {
-  const D = skuData(), DAY = 864e5, wk = (d) => { const x = Date.parse(d + 'T00:00:00Z'); return x - new Date(x).getUTCDay() * DAY; };
+  const D = skuUpTo(last.slice(0, 7)), DAY = 864e5, wk = (d) => { const x = Date.parse(d + 'T00:00:00Z'); return x - new Date(x).getUTCDay() * DAY; };
   let end = wk(last); if (end + 6 * DAY > Date.parse(last + 'T00:00:00Z')) end -= 7 * DAY; // 덜 끝난 주는 뺌
   const iso = (t) => new Date(t).toISOString().slice(0, 10), L4 = [0, 1, 2, 3].map((i) => iso(end - i * 7 * DAY)), P4 = [4, 5, 6, 7].map((i) => iso(end - i * 7 * DAY));
   const inL = new Set(L4), inP = new Set(P4), year = last.slice(0, 4);
@@ -862,6 +907,10 @@ function handleUpload(req, res, by, kind = 'sales') {
         // 같은 엑셀로 아이템별 작년 비교도 채웁니다 (이번 달 자료는 빼고)
         const gi = parseCsv(files['gender_item_daily.csv']), past = gi.rows.filter((r) => r[0].slice(0, 7) !== cur);
         if (past.length) keepItems(dataDir, { head: gi.head, rows: past }, [cur, ...months].sort().pop());
+        // 회원 날짜별, 시간대별도 (시간대는 달 구분이 없는 합계라 한 달짜리 엑셀일 때만)
+        const latest = [cur, ...months].sort().pop(), md = files['member_daily.csv'], hs = files['hour_store.csv'], one = meta.first.slice(0, 7);
+        if (md) keepMonths(dataDir, 'hist_member_daily.csv', MEM_DAY_HEAD, memRows(parseCsv(md), (d) => d.slice(0, 7) !== cur), latest);
+        if (hs && one === meta.last.slice(0, 7) && one !== cur) keepMonths(dataDir, 'month_hour.csv', MONTH_HOUR_HEAD, hourRows(parseCsv(hs), one), latest);
         const sum = (i) => rows.reduce((s, r) => s + Number(r[i]), 0);
         console.log(`지난달 마일리지 추가: ${months.join('·')} (${by})`);
         return done(200, { ok: true, kind, months, earned: sum(3), used: sum(4), persistent: !!volumeDir });
@@ -969,8 +1018,8 @@ ol { margin: 0; padding-left: 1.3em; }
   <label class="drop" for="kfile"><b id="kdrop-title">매장별 재고 엑셀 고르기</b><span class="muted" id="kdrop-sub">.xlsx 파일 하나</span><input id="kfile" type="file" accept=".xlsx" hidden></label>
   <button id="ksend" type="button" disabled>매장별 재고 올리기</button>
   <div class="box" id="kresult" hidden></div>
-  <h1 style="font-size:19px;margin-top:14px">지난달 자료 채우기 (마일리지 · 작년 아이템 비교)</h1>
-  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 <b>마일리지</b>와 <b>아이템별 하루 매출</b>만 가져와, 마일리지 월간·연간 화면과 아이템별 작년 비교에 씁니다. 예를 들어 2027년 1월에는 2026년 1월 엑셀을 올리면 됩니다. 매출 합계는 바뀌지 않습니다. 같은 달을 다시 올리면 새 자료로 바뀝니다.</p>
+  <h1 style="font-size:19px;margin-top:14px">지난달 자료 채우기 (마일리지 · 지난달 다시 보기)</h1>
+  <p class="muted">이번 달 마일리지는 맨 위 판매정보현황을 올리면 자동으로 들어갑니다. <b>지난달 이전</b>의 판매정보현황 엑셀을 여기에 올리면 <b>마일리지</b>와 <b>아이템별·회원 하루 매출, 시간대 매출</b>만 가져와, 마일리지 월간·연간 화면과 아이템별 작년 비교, 대시보드에서 지난달을 골라 볼 때의 주별·시간대 화면에 씁니다. 예를 들어 2027년 1월에는 2026년 1월 엑셀을 올리면 됩니다. 매출 합계는 바뀌지 않습니다. 같은 달을 다시 올리면 새 자료로 바뀝니다.</p>
   <label class="drop" for="gfile"><b id="gdrop-title">지난달 판매정보현황 고르기</b><span class="muted" id="gdrop-sub">.xlsx 여러 개 가능</span><input id="gfile" type="file" accept=".xlsx" multiple hidden></label>
   <button id="gsend" type="button" disabled>지난달 자료 올리기</button>
   <div class="box" id="gresult" hidden></div>
@@ -1585,6 +1634,7 @@ http.createServer((req, res) => {
   if (pathname === '/api/photos' && req.method === 'GET') return json(res, 200, { items: listPhotos() });
   // 매장 SKU 주간: ?stores=코드,코드 (여러 매장이면 합계) → 주 목록과 상품별 주간 [수량, 순매출, TAG]
   // 매장 상품 진단: ?store=코드&last=마지막 판매일 → 시즌별 주력 상품, 이동 추천(잘 파는 매장), 반품 후보, 입고 요청 후보
+  if (pathname === '/api/months' && req.method === 'GET') return json(res, 200, PM.months());
   if (pathname === '/api/sku-rec' && req.method === 'GET') {
     try {
       const sc = String(query.get('store') || ''), last = String(query.get('last') || '');
@@ -1596,7 +1646,7 @@ http.createServer((req, res) => {
     try {
       const want = String(query.get('stores') || '').split(',').filter((x) => /^[A-Z0-9]{3,12}$/.test(x)).slice(0, 200);
       if (!want.length) return json(res, 400, { ok: false, message: '매장을 골라 주세요.' });
-      const D = skuData(), agg = new Map(), weeks = new Set(), byMonth = query.get('by') === 'month'; // by=month: 주 대신 달로 묶음
+      const D = skuUpTo(PM.has(query.get('m')) ? query.get('m') : ''), agg = new Map(), weeks = new Set(), byMonth = query.get('by') === 'month'; // by=month: 주 대신 달로 묶음
       for (const sc of want) for (const c of D.byStore.get(sc) || []) {
         const [mo, w0, , pc] = c, wk = byMonth ? mo : w0; weeks.add(wk);
         let o = agg.get(pc); if (!o) { o = {}; agg.set(pc, o); }
@@ -1656,7 +1706,9 @@ http.createServer((req, res) => {
   if (/^\/data\/[a-z_]+\.(csv|json)$/.test(pathname)) {
     // 민감 파일 보호: /data/에서는 매출 CSV와 meta.json만 공개 (accounts.json·visits.json 등 차단)
     if (pathname.endsWith('.json') && pathname !== '/data/meta.json') { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('페이지를 찾을 수 없습니다.'); }
-    const ly = servedTable(path.basename(pathname));
+    const m = query.get('m');
+    if (m && !PM.has(m)) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('그 달 자료가 없습니다.'); }
+    const ly = (m && pastServed(path.basename(pathname), m)) || servedTable(path.basename(pathname));
     if (ly) {
       const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
       res.writeHead(200, { 'Content-Type': types['.csv'], 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...(gz ? { 'Content-Encoding': 'gzip' } : {}) });

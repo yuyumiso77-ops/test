@@ -6,8 +6,8 @@
   // 주말 매출 리포트 데이터 계산 (백화점 전체 기준, 대시보드 필터와 무관)
   function computeReport() {
     const dd = window.dash; if (!dd) return null;
-    const sd = dd.data('store_daily'); if (!sd || sd.status !== 'ok' || !sd.data.length) return null;
-    const lyd = dd.data('ly_store_daily'), cp = dd.data('cat_product'); // cat_product 로드 트리거
+    const sd = dd.data('now_store_daily'); if (!sd || sd.status !== 'ok' || !sd.data.length) return null;
+    const lyd = dd.data('now_ly_store_daily'), cp = dd.data('cat_product'); // cat_product 로드 트리거
     const info = new Map(); sd.data.forEach((r) => info.set(r.store_code, { type: r.type, store: r.store }));
     const deptCodes = new Set([...info.keys()].filter((c) => (info.get(c) || {}).type === '백화점'));
     if (!deptCodes.size) return null;
@@ -262,7 +262,7 @@ ${summaryH}
 
   function render() {
     if (!box) return;
-    const dd = window.dash, sd = dd && dd.data('store_daily'), lyd = dd && dd.data('ly_store_daily');
+    const dd = window.dash, sd = dd && dd.data('now_store_daily'), lyd = dd && dd.data('now_ly_store_daily'); // 매장 답변은 기준 달과 상관없이 지금 것
     if (!sd || sd.status !== 'ok' || !sd.data.length) return;
     const m = dd.params().mgr || '', ty = dd.params().type || '';
     const names = new Map();

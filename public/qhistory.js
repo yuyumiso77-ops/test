@@ -129,7 +129,7 @@
     updateSummary();
 
     // 유통 형태(매장코드→형태): 대시보드 store_daily 사용
-    const sd = window.dash && dash.data('store_daily');
+    const sd = window.dash && dash.data('now_store_daily');
     const typeOf = new Map((sd && sd.status === 'ok' ? sd.data : []).map((r) => [r.store_code, r.type]));
 
     const dates = [...new Set(list.map((x) => x.qdate))].sort().reverse();

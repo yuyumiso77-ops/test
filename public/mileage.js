@@ -10,7 +10,7 @@
   const TN = { 가두점: '대리점' };
   const STEP = 20;
   let sort = 'used', query = '', shown = STEP;
-  let mode = 'now', pickM = '', pickY = ''; // now 당월 · month 월간 · year 연간
+  let mode = D.asOf ? 'month' : 'now', pickM = D.asOf || '', pickY = D.asOf.slice(0, 4); // now 당월 · month 월간 · year 연간
   // 매장 신호등: 한 달 점수. 3점 이상 빨강, 2점 노랑. 월간·연간도 같은 기준이고 연간은 한 달 평균 점수로 봅니다.
   const POINT = { error: 3, swap: 2, over: 2, return: 1, double: 1, many: 1, late: 1, big: 1 }, RED = 3, YELLOW = 2, HIGH = 2; // HIGH: 순매출 중 사용 비중이 전체 평균의 몇 배면 1점
   const SHORT = { error: '금액 오류', swap: '번호 바꿔 재등록', over: '쌓은 것보다 더 씀', return: '반품 적립 덜 취소', double: '추가 적립 두 번', many: '잦은 구매', late: '뒤늦은 적립', big: '30만원 이상 사용' };
@@ -119,7 +119,7 @@
 
   // 유통 형태·매장 필터를 적용한 월별 자료: rows(월·매장), cust(월·고객번호·매장), alerts, weeks(당월만)
   D.calc('mileage', {
-    inputs: ['mileage_daily', 'mileage_customer', 'mileage_alerts', 'month_mileage', 'month_mileage_customer', 'month_mileage_alerts', 'member_daily', 'store_daily', 'hist_store_daily'],
+    inputs: ['mileage_daily', 'mileage_customer', 'mileage_alerts', 'month_mileage', 'month_mileage_customer', 'month_mileage_alerts', 'now_member_daily', 'now_store_daily', 'now_hist_store_daily'], // 기준 달 대신 이 탭 안에서 달을 고릅니다
     title: '고객 마일리지', description: '선택한 유통 형태·매장의 월별 마일리지 적립·사용, 고객번호별 합계, 확인이 필요한 건',
     fn: (md, mc, ma, hm, hc, ha, mem, sd, hist) => {
       const p = D.params(), codes = FJ.pick(sd.concat(hist), p), typeOf = new Map(hm.map((r) => [r.store_code, r.type])), name = new Map();

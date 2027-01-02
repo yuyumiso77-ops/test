@@ -23,7 +23,8 @@
   let gSel = '전체', nSel = '전체', nShow = 5;
   const GEN_CP = { 남성: 'Man', 여성: 'Woman' }; // cat_product 성별 표기
   const GEN_LY = { 남성: '남성', 여성: '여성' };   // ly_month_item 성별 표기
-  const curYY = new Date().getFullYear() % 100;
+  const today = () => (window.dash.asOf ? new Date(window.dash.asOf + '-15T00:00:00') : new Date()); // 기준 달을 고르면 그 달
+  const curYY = today().getFullYear() % 100;
   const isNew = (se) => { const y = parseInt((se || '').slice(0, 2), 10); return isFinite(y) && y >= curYY; };
   const isSeasonCode = (s) => /^\d{2}(FW|SS|ALL)$/.test(s);
 
@@ -67,7 +68,7 @@
     const seasonPass = (se) => specific ? se === specific : newOnly ? isNew(se) : carryOnly ? !isNew(se) : true;
     const nDesc = specific ? seasonLabel(specific) + ' ' : newOnly ? '신상 ' : carryOnly ? '이월 ' : '';
 
-    const now = new Date();
+    const now = today();
     const curMM = String(now.getMonth() + 1).padStart(2, '0');
     const lyTargetM = (now.getFullYear() - 1) + '-' + curMM;
 

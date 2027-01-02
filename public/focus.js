@@ -120,7 +120,7 @@
     const wrap = pt.closest('.fj-tablewrap') || pt.parentElement, sec = wrap.parentElement, mon = (document.getElementById('mon-select') || {}).value;
     if (!mon) return;
     const d = skuMonth.get(I.sc);
-    if (!d) { if (skuPending !== I.sc) { skuPending = I.sc; fetch('/api/sku?by=month&stores=' + encodeURIComponent(I.sc), { cache: 'no-store' }).then((r) => r.json()).then((x) => skuMonth.set(I.sc, x.ok ? x : { rows: [] })).catch(() => skuMonth.set(I.sc, { rows: [] })).finally(() => { skuPending = ''; apply(); }); } return; }
+    if (!d) { if (skuPending !== I.sc) { skuPending = I.sc; fetch(window.dash.url('/api/sku?by=month&stores=' + encodeURIComponent(I.sc)), { cache: 'no-store' }).then((r) => r.json()).then((x) => skuMonth.set(I.sc, x.ok ? x : { rows: [] })).catch(() => skuMonth.set(I.sc, { rows: [] })).finally(() => { skuPending = ''; apply(); }); } return; }
     const key = I.sc + '|' + mon; let box = sec.querySelector(':scope > .fj-mprod');
     hide(wrap, true);
     if (box && box.dataset.k === key) return;
