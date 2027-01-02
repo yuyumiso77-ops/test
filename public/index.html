@@ -1606,6 +1606,14 @@ window.FJ = (() => {
 // ── 담당자 필터: 담당자를 고르면 모든 계산이 그 담당자 매장(store_code) 자료만 씁니다 ──
 {
   const C = dash.calc.bind(dash);
+  // 담당 매장이 하나도 안 판 날은 0원 줄로 채웁니다(신정 휴무 등). 날짜가 빠지면 비교 기간이 달라지고, 이번 달 판매가 아예 없으면 계산이 멈춥니다.
+  const daysOf = new WeakMap(), fillDays = (all, v, k) => {
+    if (!daysOf.has(all)) daysOf.set(all, [...new Set(all.map((r) => r.date))]);
+    const have = new Set(v.map((r) => r.date)), miss = daysOf.get(all).filter((d) => !have.has(d)); if (!miss.length || !k.size) return v;
+    const old = ['hist_store_daily', 'ly_store_daily'].map((id) => dash.data(id)).filter((d) => d.status === 'ok').map((d) => d.data.findLast((r) => k.has(r.store_code))), code = [...k][0];
+    const o = v[0] || old.find(Boolean) || { store_code: code, store: code, type: '' }, zero = Object.fromEntries(Object.keys(all[0]).map((c) => [c, '0']));
+    return v.concat(miss.map((date) => ({ ...zero, store_code: o.store_code, store: o.store, type: o.type, date })));
+  };
   const W = (id, s) => {
     const add = !s.inputs.includes('managers'), ins = add ? [...s.inputs, 'managers'] : s.inputs, mi = ins.indexOf('managers');
     C(id, { ...s, inputs: ins, fn: (...a) => {
@@ -1613,7 +1621,7 @@ window.FJ = (() => {
       if (add) a.pop();
       if (g && M && M.length) {
         const k = new Set(M.filter((r) => r.manager === g).map((r) => r.store_code));
-        a = a.map((x) => Array.isArray(x) && x.length && 'store_code' in x[0] ? x.filter((r) => k.has(r.store_code)) : x);
+        a = a.map((x, i) => { const v = Array.isArray(x) && x.length && 'store_code' in x[0] ? x.filter((r) => k.has(r.store_code)) : x; return v !== x && /^(now_)?store_daily$/.test(ins[i]) ? fillDays(x, v, k) : v; });
       }
       return s.fn(...a);
     } });
