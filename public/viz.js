@@ -10,6 +10,8 @@
   const byCat = (p) => !!(p.type || p.store), lyMonth = (m) => (+m.slice(0, 4) - 1) + m.slice(4);
   const label = (m) => `${m.slice(2, 4)}년 ${+m.slice(5)}월`;
   const back = (m, n) => d3.range(n).reduce((a) => FJ.prevMonth(a), m);
+  const steps = (a, parts, b, end) => [{ name: '작년', total: true, from: 0, to: a }, ...parts.map(([name, v], i) => { const from = a + d3.sum(parts.slice(0, i), (r) => r[1]); return { name, from, to: from + v, diff: v }; }), { name: end, total: true, from: 0, to: b }]; // 워터폴 칸
+  const typeOf = (...lists) => { const m = new Map(); lists.forEach((l) => l.forEach((r) => m.set(r.store_code, r))); return (code, ch) => m.get(code) || { store_code: code, store: code, type: ch === '대리점' ? '가두점' : ch }; };
   const until = (cur) => { const dc = FJ.dayCut(cur, FJ.curMonthOf(cur)); return (r) => r.date.slice(8) <= dc; };
 
   // ── 자료 ──
@@ -53,7 +55,7 @@
         parts.sort((u, v) => Math.abs(v[1]) - Math.abs(u[1]));
         if (parts.length > 5) parts = parts.slice(0, 4).concat([['그 밖', d3.sum(parts.slice(4), (r) => r[1])]]);
       }
-      return [{ name: '작년', total: true, from: 0, to: na }, ...parts.map(([name, v], i) => { const from = na + d3.sum(parts.slice(0, i), (r) => r[1]); return { name, from, to: from + v, diff: v }; }), { name: '올해', total: true, from: 0, to: nb }];
+      return steps(na, parts, nb, '올해');
     },
   });
   D.calc('viz_mix', {
@@ -98,7 +100,7 @@
   // ── 화면 틀 ──
   const sec = $('section', 'fj-section'); sec.id = 'viz-sec';
   const grid = $('div', 'viz-grid'); sec.append(grid);
-  const tile = (name, title, src, wide) => { const c = $('div', 'fj-rcard viz-t' + (wide ? ' wide' : '')); c.id = name; const n = $('span', 'fj-label'), b = $('div', 'viz-b'); n.dataset.note = ''; b.dataset.draw = name; b.dataset.source = src; c.append($('h3', '', title), n, b); grid.append(c); };
+  const tile = (name, title, src, wide, into) => { const c = $('div', 'fj-rcard viz-t' + (wide ? ' wide' : '')); c.id = name; const n = $('span', 'fj-label'), b = $('div', 'viz-b'); n.dataset.note = ''; b.dataset.draw = name; b.dataset.source = src; c.append($('h3', '', title), n, b); (into || grid).append(c); };
   tile('viz-gauge', '이번 달 달성률', 'viz_gauge');
   tile('viz-bridge', '작년에서 올해까지', 'viz_bridge');
   tile('viz-mix', '이번 달 매출 구성', 'viz_mix');
@@ -110,6 +112,7 @@
   const st = $('style');
   st.textContent = `.viz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--cds-gap-md)}
 .viz-t{word-break:keep-all}.viz-t .viz-b{position:relative;min-width:0}.viz-t.wide{grid-column:1/-1}
+#viz-year-sec .viz-grid{align-items:start}
 @media(max-width:760px){.viz-grid{grid-template-columns:minmax(0,1fr)}}
 .viz-t svg{display:block;width:100%}.viz-t .fj-legend{margin-bottom:6px}
 .viz-v{fill:var(--color-fg);font-weight:600;font-variant-numeric:tabular-nums}
@@ -120,6 +123,11 @@
 .viz-f i{display:block;height:44px;margin:0 auto;border-radius:4px;background:var(--c1)}
 .viz-f b{font-weight:600;text-align:right}.viz-f small{display:block;font-size:12px;font-weight:400;color:var(--color-fg-muted)}
 .viz-sp{position:relative;display:block;margin-top:4px;max-width:260px}.viz-sp svg{display:block;width:100%;height:34px}.viz-sp small{display:block;font-size:11px;color:var(--color-fg-muted)}
+.viz-g{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 12px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums}
+.viz-g b{font-weight:600;text-align:right}.viz-g small{display:block;font-size:12px;font-weight:400}.viz-g>button{text-align:left}
+.viz-gt{position:relative;height:16px;border-radius:4px;background:var(--color-border-line)}
+.viz-gt i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--c1)}.viz-gt i.p{opacity:.28}.viz-gt i.m{width:2px;top:-3px;bottom:-3px;border-radius:0;background:var(--color-fg)}
+.viz-ts svg{display:block;margin-top:4px}.viz-ts small{font-size:11px;color:var(--color-fg-muted);white-space:nowrap}
 .viz-ramp{display:inline-block;width:90px;height:10px;border-radius:2px;background:linear-gradient(90deg,color-mix(in srgb,var(--c1) 6%,var(--color-panel)),var(--c1))}`;
   document.head.append(st);
 
@@ -145,10 +153,8 @@
   const text = (g, x, y, s, a, c) => g.append('text').attr('class', c || 'fj-axis').attr('x', x).attr('y', y).attr('text-anchor', a || 'middle').text(s);
   const mk = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + FJ.compact(Math.abs(v));
 
-  // ── 게이지 ──
-  draw('viz-gauge', 'viz_gauge', (el, [r], note) => {
-    note(`${r.target ? '월 목표' : '작년 같은 달'} ${won(r.base)} 대비${r.target ? '' : ' (이 달은 등록된 목표가 없음)'}`);
-    el.parentElement.querySelector('h3').textContent = r.target ? '이번 달 달성률' : '작년 같은 달 대비';
+  // ── 게이지 ── r: { rate, proj, net }, foot: 아래 줄에 넣을 것들
+  const gauge = (el, r, foot) => {
     const W = 300, H = 190, cx = W / 2, cy = 148, R = 118, w = 22, max = Math.max(1, Math.ceil(Math.max(r.rate, r.proj || 0) * 10) / 10), a = (v) => -Math.PI / 2 + Math.PI * Math.max(0, Math.min(1, v / max));
     const arc = d3.arc().innerRadius(R - w).outerRadius(R).cornerRadius(4), s = svgIn(el, W, H, `달성률 ${FJ.pct(r.rate)}`); s.style('max-width', '340px').style('margin', '0 auto');
     const g = s.append('g').attr('transform', `translate(${cx},${cy})`);
@@ -159,25 +165,34 @@
     text(g, 0, -26, FJ.pct(r.rate), 'middle', 'viz-v').style('font-size', '34px');
     text(g, 0, -4, won(r.net)).style('font-size', '13px');
     text(g, -(R - w / 2), 18, '0%'); text(g, R - w / 2, 18, `${Math.round(max * 100)}%`);
-    if (r.proj != null) { const c = $('div', 'fj-sub'); c.style.textAlign = 'center'; c.append('옅은 부분은 마감 예상 ', $('b', '', FJ.pct(r.proj)), ` · ${r.dim}일 중 ${r.day}일 지남`); el.append(c); }
+    if (r.proj != null) { const c = $('div', 'fj-sub'); c.style.textAlign = 'center'; c.append('옅은 부분은 예상 ', $('b', '', FJ.pct(r.proj)), ...(foot || [])); el.append(c); }
+  };
+  draw('viz-gauge', 'viz_gauge', (el, [r], note) => {
+    note(`${r.target ? '월 목표' : '작년 같은 달'} ${won(r.base)} 대비${r.target ? '' : ' (이 달은 등록된 목표가 없음)'}`);
+    el.parentElement.querySelector('h3').textContent = r.target ? '이번 달 달성률' : '작년 같은 달 대비';
+    gauge(el, r, [` · ${r.dim}일 중 ${r.day}일 지남`]);
   });
 
   // ── 워터폴 ──
-  draw('viz-bridge', 'viz_bridge', (el, rows, note) => {
-    const p = D.params(), a = rows[0].to, b = rows[rows.length - 1].to;
-    note(`${Math.abs(b - a) < 1e4 ? '작년 같은 날짜까지와 거의 같습니다' : `작년 같은 날짜까지와 비교해 ${won(Math.abs(b - a))} ${b >= a ? '늘었습니다' : '줄었습니다'}`}. ${p.store ? '이유별' : p.type ? '유통사별' : '유통 형태별'} 증감입니다.`);
-    const W = el.clientWidth || 340, H = 220, m = { t: 20, b: 26 }, s = svgIn(el, W, H, '작년 대비 순매출 증감 워터폴 차트');
+  const waterfall = (el, rows, aria) => {
+    const W = el.clientWidth || 340, H = 220, m = { t: 20, b: 26 }, s = svgIn(el, W, H, aria);
     const y = d3.scaleLinear().domain([Math.min(0, d3.min(rows, (r) => Math.min(r.from, r.to))), d3.max(rows, (r) => Math.max(r.from, r.to)) || 1]).range([H - m.b, m.t]);
     const x = d3.scaleBand().domain(d3.range(rows.length)).range([0, W]).padding(0.24), top = (r) => y(Math.max(r.from, r.to));
+    const big = d3.max(rows, (r) => Math.abs(r.to)) >= 1e10, dl = (v) => (big ? (v > 0 ? '+' : v < 0 ? '−' : '') + (Math.abs(v) / 1e8).toFixed(1) + '억' : mk(v)); // 큰 금액은 모두 억으로
     rows.forEach((r, i) => {
       if (i < rows.length - 1) s.append('line').attr('x1', x(i) + x.bandwidth()).attr('x2', x(i + 1)).attr('y1', y(r.to)).attr('y2', y(r.to)).style('stroke', 'var(--cds-chart-reference)');
-      text(s, x(i) + x.bandwidth() / 2, top(r) - 6, r.total ? FJ.compact(r.to) : mk(r.diff), 'middle', 'viz-v').style('font-size', W < 420 ? '11px' : '12px');
+      text(s, x(i) + x.bandwidth() / 2, top(r) - 6, r.total ? FJ.compact(r.to) : dl(r.diff), 'middle', 'viz-v').style('font-size', W < 420 ? '11px' : '12px');
       text(s, x(i) + x.bandwidth() / 2, H - 8, r.name);
     });
     const bars = s.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r, i) => x(i)).attr('width', x.bandwidth()).attr('y', top).attr('height', (r) => Math.max(2, Math.abs(y(r.from) - y(r.to)))).attr('rx', 3)
-      .style('fill', (r) => (r.total ? (r.name === '올해' ? D.colors[0] : GRAY) : r.diff >= 0 ? 'var(--color-ok)' : 'var(--color-bad)'));
+      .style('fill', (r) => (r.total ? (r.name === '작년' ? GRAY : D.colors[0]) : r.diff >= 0 ? 'var(--color-ok)' : 'var(--color-bad)'));
     s.append('line').attr('class', 'fj-base').attr('x1', 0).attr('x2', W).attr('y1', y(0)).attr('y2', y(0));
     hover(el, bars, (r) => (r.total ? [[r.name], ['순매출', won(r.to)]] : [[r.name], ['증감', `${r.diff > 0 ? '+' : ''}${won(r.diff)}`]]));
+  };
+  draw('viz-bridge', 'viz_bridge', (el, rows, note) => {
+    const p = D.params(), a = rows[0].to, b = rows[rows.length - 1].to;
+    note(`${Math.abs(b - a) < 1e4 ? '작년 같은 날짜까지와 거의 같습니다' : `작년 같은 날짜까지와 비교해 ${won(Math.abs(b - a))} ${b >= a ? '늘었습니다' : '줄었습니다'}`}. ${p.store ? '이유별' : p.type ? '유통사별' : '유통 형태별'} 증감입니다.`);
+    waterfall(el, rows, '작년 대비 순매출 증감 워터폴 차트');
   });
 
   // ── 도넛 ──
@@ -265,4 +280,104 @@
       t.replaceChildren($('b', '', month ? label(r.month) : `${FJ.md(r.date)} (${FJ.dow(r.date)})`), $('div', '', fmt(r[k]))); t.hidden = false; t.style.left = Math.max(0, Math.min(W - t.offsetWidth, cx - t.offsetWidth / 2)) + 'px'; t.style.top = '36px'; })
       .on('pointerleave', () => { t.hidden = true; dot.attr('cx', at(z)[0]).attr('cy', at(z)[1]); });
   });
+
+  // ════ 매출 추이 › 연간: 연간 목표 게이지와 작년 → 올해 예상 워터폴 ════
+  D.calc('viz_year', {
+    inputs: ['ytd', 'quarters', 'hist_store_daily', 'store_daily', 'ly_store_daily', 'store_month_target'],
+    title: '연간 목표와 작년 대비', description: '연간 예상(올해 실적 + 이번 달 마감 예상 + 남은 달은 작년 × 최근 추세)을 연간 목표·작년 연간과 유통 형태별로 비교. 유통 형태별 남은 달은 각자의 추세로 나눈 뒤 전체 예상에 맞춤',
+    fn: (ytd, quarters, hist, cur, ly, targets) => {
+      const y = ytd[0]; if (!y || y.year_forecast == null || !cur.length) return [];
+      const p = D.params(), last = d3.max(cur, (r) => r.date), cm = last.slice(0, 7), Y = cm.slice(0, 4), L = String(+Y - 1), of = typeOf(ly, hist, cur), f = (r) => FJ.mf(r, p);
+      const key = p.type ? (r) => { const k = FJ.groupName(r); return k === '가두점' ? '대리점' : k; } : chOf, by = (v, fn) => d3.rollup(v, (q) => d3.sum(q, fn || ((r) => +r.net)), key);
+      const lyR = ly.filter((r) => r.date.startsWith(L) && f(r)), all = FJ.allDaily(hist, cur).filter((r) => r.date.startsWith(Y) && f(r)), part = !D.asOf && FJ.dayCut(cur, cm) !== '31';
+      const t = targets.filter((r) => r.year === Y && +r.annual > 0).map((r) => ({ ...of(r.store_code, r.channel), net: +r.annual })).filter(f), T = by(t), tot = sum(t, 'net');
+      const base = tot || y.ly_year; if (!(base > 0)) return [];
+      // 유통 형태별 예상: 끝난 달 실적 + 이번 달 마감 예상 + 남은 달
+      const codes = new Set(hist.concat(cur).map((r) => r.store_code)); // 담당자를 고르면 담당 매장만
+      const done = by(all.filter((r) => !part || r.date.slice(0, 7) !== cm)), sf = part ? FJ.storeFc() : new Map(), now = new Map();
+      if (part) sf.forEach((v, code) => { const o = of(code); if (f(o) && codes.has(code)) now.set(key(o), (now.get(key(o)) || 0) + (v.projected || 0)); });
+      const restM = lyMonth(cm), rest = by(lyR.filter((r) => r.date.slice(0, 7) > restM)), lyAll = by(lyR), cut = FJ.sameDateLY(last), c1 = by(all), c0 = by(lyR.filter((r) => r.date <= cut));
+      const trend = (k) => (last.slice(5) < '04-01' ? FJForecast.rate(FJ.fcInput(cur, hist, ly, (r) => f(r) && key(r) === k), last, 90) : c0.get(k) > 0 ? (c1.get(k) || 0) / c0.get(k) : null) ?? y.ratio ?? 1; // ytd와 같은 방식
+      const keys = [...new Set([...lyAll.keys(), ...done.keys(), ...now.keys(), ...T.keys()])], raw = new Map(keys.map((k) => [k, (rest.get(k) || 0) * trend(k)]));
+      const fixed = d3.sum(keys, (k) => (done.get(k) || 0) + (now.get(k) || 0)), rawSum = d3.sum(raw.values()), fit = rawSum > 0 ? (y.year_forecast - fixed) / rawSum : 0;
+      const rows = keys.map((k) => ({ key: k, fc: (done.get(k) || 0) + (now.get(k) || 0) + raw.get(k) * fit, net: d3.sum(all.filter((r) => key(r) === k), (r) => +r.net), ly: lyAll.get(k) || 0, target: T.get(k) || 0 })).filter((r) => r.ly || r.fc || r.target);
+      const end = part || cm.slice(5) !== '12' ? '올해 예상' : '올해'; let parts;
+      if (p.store) parts = quarters.filter((q) => /분기$/.test(q.period)).map((q) => [q.period, (q.forecast || 0) - (q.ly_full || 0)]);
+      else { parts = rows.map((r) => [r.key, r.fc - r.ly]).sort((u, v) => Math.abs(v[1]) - Math.abs(u[1])); if (parts.length > 5) parts = parts.slice(0, 4).concat([['그 밖', d3.sum(parts.slice(4), (r) => r[1])]]); }
+      return [{ target: !!tot, base, net: y.ytd, rate: y.ytd / base, proj: end === '올해' ? null : y.year_forecast / base, fc: y.year_forecast, end, rows: p.store ? [] : rows.sort((a, b) => b.target - a.target || b.fc - a.fc), steps: y.ly_year ? steps(y.ly_year, parts, y.year_forecast, end) : [], lyYear: y.ly_year }];
+    },
+  });
+  // 한 줄 게이지: rows [{name, rate, proj, text, sub, onPick, on}] — 진한 막대 실적, 옅은 막대 예상, 세로선 100%
+  const lines = (el, rows) => {
+    const max = Math.min(1.3, Math.max(1, d3.max(rows, (r) => Math.max(r.rate || 0, r.proj || 0)) || 1)) * 1.02, w = $('div', 'viz-g'), pc = (v) => (Math.max(0, Math.min(1, v / max)) * 100).toFixed(2) + '%';
+    rows.forEach((r) => {
+      const n = r.onPick ? $('button', 'fj-link' + (r.on ? ' is-on' : ''), r.name) : $('span', '', r.name), t = $('div', 'viz-gt'), a = $('i', 'p'), b = $('i', 'a'), l = $('i', 'm'), v = $('b', '', r.text);
+      if (r.onPick) { n.type = 'button'; n.onclick = r.onPick; }
+      t.setAttribute('role', 'img'); t.setAttribute('aria-label', `${r.name} 실적 ${FJ.pct(r.rate)}${r.proj != null ? `, 예상 ${FJ.pct(r.proj)}` : ''}`);
+      a.style.width = pc(r.proj || 0); b.style.width = pc(r.rate || 0); l.style.left = pc(1); t.append(a, b, l); v.append($('small', r.bad ? 'fj-down' : '', r.sub)); w.append(n, t, v);
+    });
+    el.append(w);
+  };
+  const ys = document.getElementById('year-summary');
+  if (ys) {
+    const sc = $('section', 'fj-section'), g = $('div', 'viz-grid'); sc.id = 'viz-year-sec'; sc.append(g); ys.after(sc);
+    tile('viz-year-gauge', '연간 목표 달성률', 'viz_year', false, g); tile('viz-year-bridge', '작년 연간에서 올해까지', 'viz_year', false, g);
+  }
+  draw('viz-year-gauge', 'viz_year', (el, [r], note) => {
+    note(`${r.target ? '연간 목표' : '작년 연간'} ${won(r.base)} 대비${r.target ? '' : ' (등록된 목표가 없는 해)'}`);
+    el.parentElement.querySelector('h3').textContent = r.target ? '연간 목표 달성률' : '작년 연간 대비';
+    const gap = r.fc - r.base; gauge(el, r, r.target ? [` · 목표보다 ${won(Math.abs(gap))} ${gap < 0 ? '모자람' : '많음'}`] : []);
+    const rows = r.rows.filter((x) => (r.target ? x.target : x.ly) > 0).slice(0, 6); if (!rows.length) return;
+    const h = $('div', 'fj-label', `${D.params().type ? '유통사별' : '유통 형태별'} ${r.target ? (r.proj == null ? '달성률' : '예상 달성률') : r.proj == null ? '작년 대비' : '작년 대비 예상'}`); h.style.margin = '12px 0 6px'; el.append(h);
+    lines(el, rows.map((x) => { const b = r.target ? x.target : x.ly, d = x.fc - b; return { name: x.key, rate: x.net / b, proj: r.proj == null ? null : x.fc / b, text: FJ.pct(x.fc / b), sub: `${d < 0 ? '−' : '+'}${FJ.compact(Math.abs(d))}`, bad: d < 0 }; }));
+  });
+  draw('viz-year-bridge', 'viz_year', (el, [r], note) => {
+    if (!r.steps.length) { note(''); return FJ.empty(el, '작년 자료가 없습니다.'); }
+    const d = r.fc - r.lyYear, p = D.params();
+    note(`${r.end === '올해' ? '올해는' : '올해 예상은'} 작년보다 ${won(Math.abs(d))} ${d >= 0 ? '많습니다' : '적습니다'}. ${p.store ? '분기별' : p.type ? '유통사별' : '유통 형태별'} 증감입니다.`);
+    waterfall(el, r.steps, '작년 연간에서 올해 연간까지 증감 워터폴 차트');
+  });
+
+  // ════ 매장 관리 › 담당자 성과: 담당자별 목표 달성률 ════
+  D.calc('viz_mgr', {
+    inputs: ['managers', 'store_daily', 'hist_store_daily', 'ly_store_daily', 'store_month_target'],
+    title: '담당자별 목표 달성률', description: '담당 매장의 이번 달 순매출과 마감 예상 ÷ 월 목표의 합. 목표가 없는 달은 작년 같은 달 순매출과 비교',
+    fn: (managers, cur, hist, ly, targets) => {
+      const mm = FJ.mgrMap(managers); if (!mm.size || !cur.length) return [];
+      const { type = '' } = D.params(), cm = FJ.curMonthOf(cur), of = typeOf(ly, hist, cur), ok = (o) => mm.has(o.store_code) && (!type || o.type === type), col = 'm' + cm.slice(5), part = !D.asOf && FJ.dayCut(cur, cm) !== '31', sf = part ? FJ.storeFc() : new Map();
+      const t = targets.filter((r) => r.year === cm.slice(0, 4) && +r[col] > 0), has = t.length > 0, g = new Map(), at = (code) => { const k = mm.get(code); if (!g.has(k)) g.set(k, { manager: k, base: 0, net: 0, fc: 0 }); return g.get(k); };
+      if (has) t.forEach((r) => { if (ok(of(r.store_code, r.channel))) at(r.store_code).base += +r[col]; });
+      else ly.forEach((r) => { if (r.date.startsWith(lyMonth(cm)) && ok(r)) at(r.store_code).base += +r.net; });
+      cur.forEach((r) => { if (ok(r)) at(r.store_code).net += +r.net; });
+      sf.forEach((v, code) => { if (ok(of(code))) at(code).fc += v.projected || 0; });
+      return [...g.values()].filter((r) => r.base > 0).map((r) => ({ ...r, target: has, rate: r.net / r.base, proj: part ? r.fc / r.base : null })).sort((a, b) => (b.proj ?? b.rate) - (a.proj ?? a.rate));
+    },
+  });
+  const mt = document.getElementById('mgr-table');
+  if (mt) { const h = $('div'); mt.closest('.fj-tablewrap').before(h); tile('viz-mgr', '담당자별 목표 달성률', 'viz_mgr', false, h); }
+  draw('viz-mgr', 'viz_mgr', (el, rows, note) => {
+    const pj = rows[0].proj != null, pk = D.params().mgr || '', low = rows.filter((r) => (pj ? r.proj : r.rate) < 1).length, nm = rows[0].target ? '월 목표' : '작년 같은 달';
+    el.parentElement.querySelector('h3').textContent = rows[0].target ? '담당자별 목표 달성률' : '담당자별 작년 같은 달 대비';
+    note(`진한 막대는 ${pj ? '지금까지 ' : ''}실적${pj ? ', 옅은 막대는 마감 예상' : ''}, 세로선은 ${nm} 100%입니다. ${pj ? '예상대로면 ' : ''}${rows.length}명 중 ${low}명이 ${nm}에 못 미칩니다.`);
+    lines(el, rows.map((r) => { const d = (pj ? r.fc : r.net) - r.base; return { name: r.manager, rate: r.rate, proj: r.proj, text: FJ.pct(pj ? r.proj : r.rate), sub: `${d < 0 ? '−' : '+'}${FJ.compact(Math.abs(d))}`, bad: d < 0, on: r.manager === pk, onPick: () => D.setParams({ mgr: r.manager === pk ? '' : r.manager, store: '' }) }; }));
+  });
+
+  // ════ 매장 관리 › 점검·부진 매장: 매장 이름 아래 30일 흐름 (index.html의 visit-rows·weak-rows가 부름) ════
+  D.calc('viz_store_days', {
+    inputs: ['hist_store_daily', 'store_daily', 'ly_store_daily'],
+    title: '매장별 하루 순매출', description: '매장별 날짜별 순매출 (30일 흐름선은 7일 평균)',
+    fn: (hist, cur, ly) => { const all = FJ.allDaily(hist, cur), m = d3.min(all, (r) => r.date); return { by: d3.rollup(all.concat(ly.filter((r) => r.date < m)), (v) => sum(v, 'net'), (r) => r.store_code, (r) => r.date), last: d3.max(cur, (r) => r.date) || '', lastOf: (mo) => d3.max(all.filter((r) => r.date.startsWith(mo)), (r) => r.date) || '' }; },
+  });
+  let ends = {}; D.onData(() => { ends = {}; });
+  window.FJTrend = (code, mo) => {
+    const d = D.data('viz_store_days'), box = $('div', 'viz-ts'); if (d.status !== 'ok' || !d.data) return box;
+    const last = mo ? (ends[mo] = ends[mo] || d.data.lastOf(mo)) : d.data.last, v = d.data.by.get(code); if (!v || !last) return box;
+    const avg = (date) => d3.sum(d3.range(7), (i) => v.get(FJ.shiftDays(date, -i)) || 0) / 7, days = d3.range(30).map((i) => FJ.shiftDays(last, i - 29));
+    const a = days.map(avg), b = days.map((x) => avg(FJ.sameDayLY(x))), had = b.some((x) => x !== 0), W = 150, H = 30, top = d3.max(a.concat(had ? b : [])) || 1, x = d3.scaleLinear().domain([0, 29]).range([2, W - 5]), y = d3.scaleLinear().domain([Math.min(0, d3.min(a.concat(b))), top]).range([H - 3, 4]), ln = d3.line().x((q, i) => x(i)).y((q) => y(q));
+    const s = d3.select(box).append('svg').attr('viewBox', `0 0 ${W} ${H}`).attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', '최근 30일 흐름, 7일 평균');
+    if (had) s.append('path').attr('d', ln(b)).style('fill', 'none').style('stroke', GRAY).style('stroke-width', 2);
+    s.append('path').attr('d', ln(a)).style('fill', 'none').style('stroke', D.colors[0]).style('stroke-width', 2);
+    s.append('circle').attr('cx', x(29)).attr('cy', y(a[29])).attr('r', 3.5).style('fill', D.colors[0]).style('stroke', 'var(--color-panel)').style('stroke-width', 1.5);
+    box.append($('small', '', `하루 평균 ${FJ.compact(a[29])}${had ? ` · 작년 ${FJ.compact(b[29])}` : ''}`)); return box;
+  };
 })();
