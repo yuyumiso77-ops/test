@@ -190,17 +190,18 @@
 
     // 월별 흐름 (기간과 상관없이 올해 전체)
     {
-      const s = sec('월별 흐름', `올해 달마다 작년 같은 달과 비교합니다(위 기간 선택과 상관없음).${M.partial ? ` ${curM}월은 ${+M.last.slice(8)}일까지, 전년 순매출도 같은 날까지.` : ''}`);
+      const s = sec('월별 흐름', `올해 달마다 작년 같은 달과 비교합니다(위 기간 선택과 상관없음).${M.partial ? ` ${curM}월은 ${+M.last.slice(8)}일까지, 전년 순매출도 같은 날까지.` : ''}${curM < 12 ? ' 아직 안 온 달은 작년 실적만 보여 줍니다.' : ''}`);
       const ty = M.R.filter((r) => r.y === M.Y && (!cat || r.cat === cat)), ly = M.R.filter((r) => r.y === M.LY && (!cat || r.cat === cat));
       const bm = (rs, m) => sum(rs.filter((r) => r.m === m));
       const lyn = (m) => (M.partial && m === curM ? [...M.lyCur].filter(([k]) => !cat || k.startsWith(cat + '|')).reduce((a, [, o]) => a + o.net, 0) : bm(ly, m).net);
-      const mk = (lab2, f, cls) => [[[lab2], ...months.map((m) => { const [x, k] = f(m); return [x, 'n ' + (k || '')]; })], cls];
-      s.append(table([['구분'], ...months.map((m) => [`${m}월`, 1])], [
-        mk('순매출', (m) => [won(bm(ty, m).net)]), mk('전년', (m) => [won(lyn(m))]),
-        mk('전년 대비', (m) => { const v = yoy(bm(ty, m).net, lyn(m)); return [sgn(v), tone(v)]; }),
-        mk('정상 비중', (m) => [pct(share(bm(ty, m).reg, bm(ty, m).net))]), mk('전년 정상 비중', (m) => [pct(share(bm(ly, m).reg, bm(ly, m).net))]),
-        mk('할인율', (m) => [pct(disc(bm(ty, m)))]), mk('전년 할인율', (m) => [pct(disc(bm(ly, m)))]),
-        mk('평균 판매가', (m) => [won(asp(bm(ty, m)))])]));
+      const all = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m <= curM || ly.some((r) => r.m === m)), now = (f) => (m) => (m > curM ? ['—'] : f(m)); // now: 올해 값
+      const mk = (lab2, f, cls) => [[[lab2], ...all.map((m) => { const [x, k] = f(m); return [x, 'n ' + (k || '')]; })], cls];
+      s.append(table([['구분'], ...all.map((m) => [`${m}월`, 1])], [
+        mk('순매출', now((m) => [won(bm(ty, m).net)])), mk('전년', (m) => [won(lyn(m))]),
+        mk('전년 대비', now((m) => { const v = yoy(bm(ty, m).net, lyn(m)); return [sgn(v), tone(v)]; })),
+        mk('정상 비중', now((m) => [pct(share(bm(ty, m).reg, bm(ty, m).net))])), mk('전년 정상 비중', (m) => [pct(share(bm(ly, m).reg, bm(ly, m).net))]),
+        mk('할인율', now((m) => [pct(disc(bm(ty, m)))])), mk('전년 할인율', (m) => [pct(disc(bm(ly, m)))]),
+        mk('평균 판매가', now((m) => [won(asp(bm(ty, m)))]))]));
       out.push(s);
     }
 

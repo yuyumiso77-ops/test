@@ -562,7 +562,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
     </div>
     <div class="fj-kpis">
       <div class="fj-card"><span class="fj-label">순매출</span><span class="fj-big" data-draw="md-net" data-source="mdet_kpi" data-field="net" data-row="0">—</span>
-        <span class="fj-sub">전월 <b data-draw="md-mom" data-source="mdet_kpi" data-field="mom" data-row="0">—</b> · 전년 <b data-draw="md-yoy" data-source="mdet_kpi" data-field="yoy" data-row="0">—</b></span></div>
+        <span class="fj-sub">전월 <b data-draw="md-mom" data-source="mdet_kpi" data-field="mom" data-row="0">—</b> · 전년 <b data-draw="md-yoy" data-source="mdet_kpi" data-field="yoy" data-row="0">—</b></span><span class="fj-sub" data-draw="md-basis" data-source="mdet_kpi"></span></div>
       <div class="fj-card"><span class="fj-label">하루 평균</span><span class="fj-big" data-draw="md-per_day" data-source="mdet_kpi" data-field="per_day" data-row="0">—</span>
         <span class="fj-sub">영업일 <b data-draw="md-days" data-source="mdet_kpi" data-field="days" data-row="0">—</b>일</span></div>
       <div class="fj-card"><span class="fj-label">객단가</span><span class="fj-big" data-draw="md-aov" data-source="mdet_kpi" data-field="aov" data-row="0">—</span>
@@ -1473,7 +1473,7 @@ window.FJ = (() => {
       .attr('x1', m.l).attr('x2', W - m.r).attr('y1', (d) => y(d)).attr('y2', (d) => y(d));
     const x = d3.scaleBand().domain(rows.map((r) => r.key)).range([m.l, W - m.r]).padding(0.22);
     const cx = (k) => x(k) + x.bandwidth() / 2;
-    const b = svg.append('g').selectAll('rect').data(rows).join('rect')
+    const b = svg.append('g').selectAll('rect').data(rows.filter((r) => r.value != null)).join('rect') // 값이 없는 칸(아직 안 온 날)은 비교 선만
       .attr('x', (r) => x(r.key)).attr('width', x.bandwidth()).attr('y', (r) => y(Math.max(0, r.value))).attr('height', (r) => Math.abs(y(0) - y(r.value)))
       .attr('rx', Math.min(3, x.bandwidth() / 4)).style('fill', (r) => r.color || dash.colors[0]);
     // 비교 기준(예: 전년 같은 요일)은 막대 위 짧은 회색 선
@@ -1481,7 +1481,7 @@ window.FJ = (() => {
       .attr('x1', (r) => x(r.key) - 2).attr('x2', (r) => x(r.key) + x.bandwidth() + 2).attr('y1', (r) => y(r.ref)).attr('y2', (r) => y(r.ref))
       .style('stroke', 'var(--color-fg)').style('stroke-width', 2).style('opacity', 0.55);
     const best = d3.maxIndex(rows, (r) => r.value);
-    if (best >= 0) svg.append('text').attr('class', 'fj-axis').attr('x', cx(rows[best].key)).attr('y', y(Math.max(rows[best].value, rows[best].ref || 0)) - 6).attr('text-anchor', 'middle').text(wonShort(rows[best].value));
+    if (best >= 0) svg.append('text').attr('class', 'fj-axis').attr('x', cx(rows[best].key)).attr('y', ((v, q) => (q > v && y(v) - y(q) < 20 ? y(q) : y(v)))(rows[best].value, rows[best].ref || 0) - 6).attr('text-anchor', 'middle').text(wonShort(rows[best].value));
     svg.append('line').attr('class', 'fj-base').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0));
     const every = Math.max(1, Math.ceil(rows.length * 34 / Math.max(1, W - m.l - m.r)));
     svg.append('g').attr('class', 'fj-axis').selectAll('text').data(rows.filter((r, i) => i % every === 0)).join('text')
@@ -2042,11 +2042,11 @@ dash.calc('yoy', {
 dash.calc('daily_ly', {
   inputs: ['store_daily', 'ly_store_daily'],
   title: '일별 전년 같은 요일 매출',
-  description: '선택한 유통 형태·매장에서 올해 각 날짜의 364일 전(같은 요일) 순매출',
+  description: '선택한 유통 형태·매장에서 이번 달 1일~말일 각 날짜의 364일 전(같은 요일) 순매출',
   fn: (storeDaily, ly) => {
     const codes = window.FJ.lyPick(ly, dash.params());
     const by = d3.rollup(ly.filter((r) => codes.has(r.store_code)), (v) => d3.sum(v, (r) => +r.net), (r) => r.date);
-    return Array.from(new Set(storeDaily.map((r) => r.date))).sort().map((date) => {
+    return (storeDaily.length ? window.FJ.monthDays(window.FJ.curMonthOf(storeDaily)) : []).map((date) => {
       const lyDate = window.FJ.sameDayLY(date);
       return { date, ly_date: lyDate, ly_net: by.has(lyDate) ? by.get(lyDate) : null };
     });
@@ -2537,8 +2537,9 @@ dash.calc('annual_member', {
         member_sales: s('member_sales'), member_receipts: s('member_receipts'), nonmember_sales: s('nonmember_sales'), nonmember_receipts: s('nonmember_receipts'),
         member_aov: s('member_receipts') ? s('member_sales') / s('member_receipts') : null, nonmember_aov: s('nonmember_receipts') ? s('nonmember_sales') / s('nonmember_receipts') : null }; };
     const ty = d3.rollup(rows, roll, (r) => r.month), lyM = d3.rollup(lyr, roll, (r) => r.month);
-    return Array.from(ty.keys()).sort().map((m) => { const l = lyM.get((+m.slice(0, 4) - 1) + m.slice(4)) || {};
-      return { month: m, partial: m === cm && !dash.asOf, ...ty.get(m), ly_share: l.share ?? null, ly_new: l.new_members ?? null }; });
+    // 올해 자료가 아직 없는 달은 작년 값만(ly_only). 합계(annual_member_sum)에는 넣지 않습니다.
+    return window.FJ.yearMonths(Array.from(ty.keys()).sort(), (k) => lyM.has(k)).map((m) => { const l = lyM.get((+m.slice(0, 4) - 1) + m.slice(4)) || {};
+      return { month: m, ly_only: !ty.has(m), partial: m === cm && !dash.asOf, ...ty.get(m), ly_share: l.share ?? null, ly_new: l.new_members ?? null }; });
   },
 });
 
@@ -2546,7 +2547,8 @@ dash.calc('annual_member_sum', {
   inputs: ['annual_member', 'ly_month_member', 'store_daily'],
   title: '회원 연간 합계',
   description: '올해 누계 회원 매출 비중·신규 가입·객단가와 작년 같은 달들 합계 (이번 달 신규 가입은 작년 같은 달 수를 지난 날 비율로 나눔)',
-  fn: (months, lyMm, storeDaily) => {
+  fn: (allMonths, lyMm, storeDaily) => {
+    const months = allMonths.filter((r) => !r.ly_only);
     if (!months.length) return [];
     const p = dash.params();
     const s = (k) => d3.sum(months, (r) => r[k] || 0);
@@ -2594,8 +2596,8 @@ dash.calc('month_mix', {
     const tyNor = nor(ms.filter((r) => r.month !== cm && r.month.startsWith(y) && f(r)).concat(curSt));
     const lyMem = mem(lyMm.filter(f)), lyMan = man(lyMi.filter(f)), lyNor = nor(lyMs.filter(f));
     const lyKey = (m) => (+m.slice(0, 4) - 1) + m.slice(4);
-    return Array.from(tyMem.keys()).sort().map((m) => ({ month: m, partial: m === cm && !dash.asOf,
-      member_share: tyMem.get(m), ly_member_share: lyMem.get(lyKey(m)) ?? null,
+    return window.FJ.yearMonths(Array.from(tyMem.keys()).sort(), (k) => lyMem.has(k) || lyMan.has(k) || lyNor.has(k)).map((m) => ({ month: m, partial: m === cm && !dash.asOf,
+      member_share: tyMem.get(m) ?? null, ly_member_share: lyMem.get(lyKey(m)) ?? null,
       male_share: tyMan.get(m) ?? null, ly_male_share: lyMan.get(lyKey(m)) ?? null,
       normal_share: tyNor.get(m) ?? null, ly_normal_share: lyNor.get(lyKey(m)) ?? null }));
   },
@@ -2608,23 +2610,29 @@ window.FJ.selMonth = (storeDaily, hist) => {
   return p.mon && (months.includes(p.mon) || p.mon === cm) ? p.mon : dash.asOf ? cm : months[months.length - 1]; // 기준 달을 골랐으면 그 달부터
 };
 window.FJ.monthRows = (hist, cur, m) => (m === window.FJ.curMonthOf(cur) ? cur : hist.filter((r) => r.date.startsWith(m)));
+// 그 달의 날짜 모두
+window.FJ.monthDays = (m) => d3.range(1, new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate() + 1).map((d) => `${m}-${String(d).padStart(2, '0')}`);
+// 진행 중인 달이면 마지막 판매일의 날짜('01'~), 다 끝난 달이면 '31': 지난달·작년을 같은 날짜까지만 비교할 때 씀
+window.FJ.dayCut = (cur, m) => { const last = d3.max(cur, (r) => r.date); return !dash.asOf && m === last.slice(0, 7) && last !== window.FJ.monthDays(m).pop() ? last.slice(8) : '31'; };
+// 올해 자료가 있는 해의 1~12월 중 올해나 작년 자료가 있는 달
+window.FJ.yearMonths = (ty, ly) => { const y = ty.length ? ty[ty.length - 1].slice(0, 4) : ''; return y ? d3.range(1, 13).map((n) => `${y}-${String(n).padStart(2, '0')}`).filter((m) => ty.includes(m) || ly((+y - 1) + m.slice(4))) : []; };
 window.FJ.prevMonth = (m) => { const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)); return d.toISOString().slice(0, 7); };
 
 dash.calc('mdet_kpi', {
   inputs: ['hist_store_daily', 'store_daily', 'ly_store_daily', 'month_member', 'member_daily'],
   title: '월 상세 지표',
-  description: '고른 달의 선택한 유통 형태·매장 순매출, 앞 달 대비, 작년 같은 달 대비, 하루 평균, 영업일, 영수증, 객단가, 평균 할인율, 반품률, 회원 매출 비중, 신규 가입',
+  description: '고른 달의 선택한 유통 형태·매장 순매출, 앞 달 대비, 작년 같은 달 대비(진행 중인 달은 같은 날짜까지), 하루 평균, 영업일, 영수증, 객단가, 평균 할인율, 반품률, 회원 매출 비중, 신규 가입',
   fn: (hist, cur, ly, mm, md) => {
     const p = dash.params(), m = window.FJ.selMonth(cur, hist), f = (r) => window.FJ.mf(r, p);
-    const rows = window.FJ.monthRows(hist, cur, m).filter(f), pm = window.FJ.prevMonth(m);
-    const prev = window.FJ.monthRows(hist, cur, pm).filter(f), lyM = (+m.slice(0, 4) - 1) + m.slice(4);
-    const lyr = ly.filter((r) => r.date.startsWith(lyM) && f(r));
+    const rows = window.FJ.monthRows(hist, cur, m).filter(f), pm = window.FJ.prevMonth(m), dc = window.FJ.dayCut(cur, m), upTo = (r) => r.date.slice(8) <= dc;
+    const prev = window.FJ.monthRows(hist, cur, pm).filter((r) => upTo(r) && f(r)), lyM = (+m.slice(0, 4) - 1) + m.slice(4);
+    const lyr = ly.filter((r) => r.date.startsWith(lyM) && upTo(r) && f(r));
     const s = (v, k) => d3.sum(v, (r) => +r[k]);
     const net = s(rows, 'net'), pn = s(prev, 'net'), ln = s(lyr, 'net'), rec = s(rows, 'receipts'), sales = s(rows, 'sales'), tag = s(rows, 'tag');
     const days = new Set(rows.map((r) => r.date)).size;
     const memRows = m === window.FJ.curMonthOf(cur) ? md.filter((r) => window.FJ.pick(cur, p).has(r.store_code)) : mm.filter((r) => r.month === m && f(r));
     const mn = s(memRows, 'member_sales'), nn = s(memRows, 'nonmember_sales');
-    return [{ month: m, net, mom: pn > 0 ? net / pn - 1 : null, yoy: ln > 0 ? net / ln - 1 : null, days, per_day: days ? net / days : null,
+    return [{ month: m, cut: dc === '31' ? null : +dc, net, mom: pn > 0 ? net / pn - 1 : null, yoy: ln > 0 ? net / ln - 1 : null, days, per_day: days ? net / days : null,
       receipts: rec, aov: rec ? sales / rec : null, discount: tag ? 1 - net / tag : null, return_rate: sales ? s(rows, 'returns') / sales : null,
       member_share: mn + nn ? mn / (mn + nn) : null, new_members: s(memRows, 'new_members') }];
   },
@@ -2633,25 +2641,26 @@ dash.calc('mdet_kpi', {
 dash.calc('mdet_daily', {
   inputs: ['hist_store_daily', 'store_daily', 'ly_store_daily'],
   title: '월 상세 일별',
-  description: '고른 달의 날짜별 순매출과 364일 전(같은 요일) 순매출',
+  description: '고른 달 1일~말일의 순매출과 364일 전(같은 요일) 순매출 (아직 안 온 날은 작년만)',
   fn: (hist, cur, ly) => {
     const p = dash.params(), m = window.FJ.selMonth(cur, hist), f = (r) => window.FJ.mf(r, p);
     const by = d3.rollup(window.FJ.monthRows(hist, cur, m).filter(f), (v) => d3.sum(v, (r) => +r.net), (r) => r.date);
     const lyBy = d3.rollup(ly.filter(f), (v) => d3.sum(v, (r) => +r.net), (r) => r.date);
-    return Array.from(by.keys()).sort().map((date) => ({ date, net: by.get(date), ly_date: window.FJ.sameDayLY(date), ly_net: lyBy.get(window.FJ.sameDayLY(date)) ?? null }));
+    // 아직 안 온 날도 넣어 작년은 한 달을 모두 보여 줍니다(net = null)
+    return !by.size ? [] : window.FJ.monthDays(m).map((date) => ({ date, net: by.get(date) ?? null, ly_date: window.FJ.sameDayLY(date), ly_net: lyBy.get(window.FJ.sameDayLY(date)) ?? null }));
   },
 });
 
 dash.calc('mdet_retail', {
   inputs: ['hist_store_daily', 'store_daily', 'ly_store_daily'],
   title: '월 상세 유통사별',
-  description: '고른 달의 유통사별 순매출, 비중, 작년 같은 달 대비, 앞 달 대비 (유통 형태 필터만 적용)',
+  description: '고른 달의 유통사별 순매출, 비중, 작년 같은 달 대비(진행 중인 달은 같은 날짜까지), 앞 달 대비 (유통 형태 필터만 적용)',
   fn: (hist, cur, ly) => {
-    const { type = '' } = dash.params(), m = window.FJ.selMonth(cur, hist), pm = window.FJ.prevMonth(m), lyM = (+m.slice(0, 4) - 1) + m.slice(4);
+    const { type = '' } = dash.params(), m = window.FJ.selMonth(cur, hist), pm = window.FJ.prevMonth(m), lyM = (+m.slice(0, 4) - 1) + m.slice(4), dc = window.FJ.dayCut(cur, m), upTo = (r) => r.date.slice(8) <= dc;
     const f = (r) => !type || r.type === type;
     const key = (r) => (window.FJ.groupOf(r) === '백화점' || window.FJ.groupOf(r) === '아울렛' ? `${window.FJ.groupName(r)} ${window.FJ.groupOf(r)}` : window.FJ.groupOf(r));
     const roll = (rows) => d3.rollup(rows.filter(f), (v) => d3.sum(v, (r) => +r.net), key);
-    const t = roll(window.FJ.monthRows(hist, cur, m)), pv = roll(window.FJ.monthRows(hist, cur, pm)), l = roll(ly.filter((r) => r.date.startsWith(lyM)));
+    const t = roll(window.FJ.monthRows(hist, cur, m)), pv = roll(window.FJ.monthRows(hist, cur, pm).filter(upTo)), l = roll(ly.filter((r) => r.date.startsWith(lyM) && upTo(r)));
     const total = d3.sum(t.values());
     return Array.from(t, ([k, net]) => ({ key: k, net, share: total ? net / total : null, yoy: l.get(k) > 0 ? net / l.get(k) - 1 : null, mom: pv.get(k) > 0 ? net / pv.get(k) - 1 : null }))
       .filter((r) => r.net > 0).sort((a, b) => b.net - a.net);
@@ -2659,13 +2668,14 @@ dash.calc('mdet_retail', {
 });
 
 dash.calc('mdet_items', {
-  inputs: ['month_item', 'ly_month_item', 'gender_item_daily', 'hist_store_daily', 'store_daily'],
+  inputs: ['month_item', 'ly_month_item', 'gender_item_daily', 'hist_store_daily', 'store_daily', 'ly_gender_item_daily', 'ly_store_daily'],
   title: '월 상세 아이템별',
-  description: '고른 달의 카테고리(어패럴·골프화·장갑)·아이템별 순매출, 비중, 작년 같은 달 대비',
-  fn: (mi, lyMi, gid, hist, cur) => {
-    const p = dash.params(), m = window.FJ.selMonth(cur, hist), lyM = (+m.slice(0, 4) - 1) + m.slice(4), f = (r) => window.FJ.mf(r, p);
+  description: '고른 달의 카테고리(어패럴·골프화·장갑)·아이템별 순매출, 비중, 작년 같은 달 대비(진행 중인 달은 같은 날짜까지)',
+  fn: (mi, lyMi, gid, hist, cur, lyGid, lyStore) => {
+    const p = dash.params(), m = window.FJ.selMonth(cur, hist), lyM = (+m.slice(0, 4) - 1) + m.slice(4), f = (r) => window.FJ.mf(r, p), dc = window.FJ.dayCut(cur, m);
+    const lyCodes = dc === '31' ? null : window.FJ.lyPick(lyStore, p), lyRows = dc === '31' ? lyMi.filter((r) => r.month === lyM && f(r)) : lyGid.filter((r) => r.date.startsWith(lyM) && r.date.slice(8) <= dc && lyCodes.has(r.store_code));
     const rows = m === window.FJ.curMonthOf(cur) ? gid.filter((r) => window.FJ.pick(cur, p).has(r.store_code)) : mi.filter((r) => r.month === m && f(r));
-    const t = d3.rollup(rows, (v) => d3.sum(v, (r) => +r.net), window.FJ.ik), l = d3.rollup(lyMi.filter((r) => r.month === lyM && f(r)), (v) => d3.sum(v, (r) => +r.net), window.FJ.ik);
+    const t = d3.rollup(rows, (v) => d3.sum(v, (r) => +r.net), window.FJ.ik), l = d3.rollup(lyRows, (v) => d3.sum(v, (r) => +r.net), window.FJ.ik);
     const total = d3.sum(t.values());
     return Array.from(t, ([key, net]) => { const [cat, item] = key.split('·'); return { key, cat, item, net, share: total ? net / total : null, yoy: l.get(key) > 0 ? net / l.get(key) - 1 : null }; })
       .filter((r) => r.net !== 0).sort((a, b) => window.FJ.catRank(a.cat) - window.FJ.catRank(b.cat) || b.net - a.net);
@@ -2675,12 +2685,12 @@ dash.calc('mdet_items', {
 dash.calc('mdet_stores', {
   inputs: ['hist_store_daily', 'store_daily', 'ly_store_daily'],
   title: '월 상세 매장 순위',
-  description: '고른 달의 매장별 순매출과 앞 달 대비, 작년 같은 달 대비, 매출 순위 (유통 형태 필터 적용, 화면은 유통사별로 묶음)',
+  description: '고른 달의 매장별 순매출과 앞 달 대비, 작년 같은 달 대비(진행 중인 달은 같은 날짜까지), 매출 순위 (유통 형태 필터 적용, 화면은 유통사별로 묶음)',
   fn: (hist, cur, ly) => {
-    const { type = '' } = dash.params(), m = window.FJ.selMonth(cur, hist), pm = window.FJ.prevMonth(m), lyM = (+m.slice(0, 4) - 1) + m.slice(4);
+    const { type = '' } = dash.params(), m = window.FJ.selMonth(cur, hist), pm = window.FJ.prevMonth(m), lyM = (+m.slice(0, 4) - 1) + m.slice(4), dc = window.FJ.dayCut(cur, m), upTo = (r) => r.date.slice(8) <= dc;
     const f = (r) => !type || r.type === type;
     const roll = (rows) => d3.rollup(rows.filter(f), (v) => d3.sum(v, (r) => +r.net), (r) => r.store_code);
-    const t = roll(window.FJ.monthRows(hist, cur, m)), pv = roll(window.FJ.monthRows(hist, cur, pm)), l = roll(ly.filter((r) => r.date.startsWith(lyM)));
+    const t = roll(window.FJ.monthRows(hist, cur, m)), pv = roll(window.FJ.monthRows(hist, cur, pm).filter(upTo)), l = roll(ly.filter((r) => r.date.startsWith(lyM) && upTo(r)));
     const names = new Map(cur.concat(hist).map((r) => [r.store_code, r.store]));
     const types = new Map(cur.concat(hist).map((r) => [r.store_code, r.type]));
     return Array.from(t, ([code, net]) => ({ store_code: code, store: names.get(code), type: types.get(code), net, mom: pv.get(code) > 0 ? net / pv.get(code) - 1 : null, yoy: l.get(code) > 0 ? net / l.get(code) - 1 : null, _pv: pv.get(code) || 0, _ly: l.get(code) || 0 }))
@@ -3391,8 +3401,11 @@ dash.draw('daily', (el) => {
   if (!d.data.some((r) => r.net !== 0)) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
   const lyd = dash.data('daily_ly');
   const lyMap = new Map(lyd.status === 'ok' ? lyd.data.map((r) => [r.date, r]) : []);
-  FJ.bars(el, d.data.map((r) => {
+  const have = new Set(d.data.map((r) => r.date)), rest = lyd.status === 'ok' ? lyd.data.filter((r) => !have.has(r.date)) : []; // 아직 안 온 날은 작년만
+  FJ.bars(el, d.data.concat(rest.map((r) => ({ date: r.date, net: null }))).sort((a, b) => d3.ascending(a.date, b.date)).map((r) => {
     const l = lyMap.get(r.date);
+    if (r.net == null) return { key: r.date, label: String(+r.date.slice(8, 10)), value: null, ref: l.ly_net,
+      tip: [[`${FJ.md(r.date)} (${FJ.dow(r.date)})`], ['순매출', '자료 없음'], [`전년 같은 요일 (${FJ.md(l.ly_date)})`, FJ.won(l.ly_net)]] };
     const tip = [[`${FJ.md(r.date)} (${FJ.dow(r.date)})`], ['순매출', FJ.won(r.net)], ['판매', FJ.won(r.sales)], ['반품', FJ.won(r.returns)], ['영수증', FJ.int(r.receipts) + '건']];
     if (l && l.ly_net != null) tip.push([`전년 같은 요일 (${FJ.md(l.ly_date)})`, `${FJ.won(l.ly_net)} · ${FJ.signed(l.ly_net ? r.net / l.ly_net - 1 : null)}`]);
     return { key: r.date, label: String(+r.date.slice(8, 10)), value: r.net, ref: l ? l.ly_net : null,
@@ -3967,13 +3980,17 @@ Object.entries(MD).forEach(([name, kind]) => dash.draw(name, (el) => {
   el.textContent = kind === 'won' ? FJ.won(v) : kind === 'pct' ? FJ.pct(v) : kind === 'int' ? FJ.int(v) : FJ.signed(v);
   el.className = kind === 'signed' ? FJ.tone(v) : '';
 }));
+dash.draw('md-basis', (el) => {
+  const d = dash.data('mdet_kpi'), c = d.status === 'ok' && d.data && d.data[0] ? d.data[0].cut : null;
+  el.style.display = c ? '' : 'none'; el.textContent = c ? `모두 ${c === 1 ? '1일' : `1–${c}일`}끼리 비교` : '';
+});
 dash.draw('mdet-daily', (el) => {
   const d = dash.data('mdet_daily');
   if (FJ.notOk(el, d)) return;
   if (!d.data.length) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
   FJ.bars(el, d.data.map((r) => ({ key: r.date, label: String(+r.date.slice(8, 10)), value: r.net, ref: r.ly_net,
     color: FJ.isWeekend(r.date) ? dash.colors[1] : dash.colors[0],
-    tip: [[`${FJ.md(r.date)} (${FJ.dow(r.date)})`], ['순매출', FJ.won(r.net)], [`전년 같은 요일 (${FJ.md(r.ly_date)})`, r.ly_net == null ? '—' : `${FJ.won(r.ly_net)} · ${FJ.signed(r.ly_net ? r.net / r.ly_net - 1 : null)}`]] })),
+    tip: [[`${FJ.md(r.date)} (${FJ.dow(r.date)})`], ['순매출', r.net == null ? '자료 없음' : FJ.won(r.net)], [`전년 같은 요일 (${FJ.md(r.ly_date)})`, r.ly_net == null ? '—' : FJ.won(r.ly_net) + (r.net == null ? '' : ` · ${FJ.signed(r.ly_net ? r.net / r.ly_net - 1 : null)}`)]] })),
     '고른 달의 일별 순매출 막대 차트, 회색 선은 전년 같은 요일');
 });
 dash.draw('mdet-retail', (el) => {
@@ -4042,7 +4059,7 @@ dash.draw('month-trend-charts', (el) => {
   if (FJ.notOk(el, d)) return;
   el.replaceChildren();
   const tyRows = FJ.thisYear(d.data), ty = new Map(tyRows.map((r) => [r.month, r])), lyM = new Map(l.status === 'ok' ? l.data.map((r) => [r.month, r]) : []);
-  const months = tyRows.map((r) => r.month), lk = (mo) => (+mo.slice(0, 4) - 1) + mo.slice(4);
+  const months = FJ.yearMonths(tyRows.map((r) => r.month), (k) => lyM.has(k)), lk = (mo) => (+mo.slice(0, 4) - 1) + mo.slice(4);
   const specs = [['객단가', 'aov', FJ.compact], ['영수증 수', 'receipts', (v) => FJ.int(v)], ['평균 할인율', 'discount', FJ.pct], ['반품률', 'return_rate', FJ.pct]];
   const cells = specs.map(() => el.appendChild(document.createElement('div')));
   specs.forEach(([title, k, fmt], i) => {
