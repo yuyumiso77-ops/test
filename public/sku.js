@@ -232,7 +232,7 @@
     [['합계 수량', 'n'], ['순매출', 'n'], ['할인율', 'n'], ['변화', 'n'], ['추이', '']].forEach(([x, c]) => hr.append($('th', c + ' fj-skus', x)));
     weeks.forEach((w, i) => { const c = $('th', 'n fj-skwk', `${+w.slice(5, 7)}/${+w.slice(8)}` + (i === weeks.length - 1 && partial ? '*' : '')); c.title = w + ' 주(일요일 시작)'; hr.append(c); });
     th.append(hr); const tb = $('tbody');
-    const tr0 = $('tr', 'fj-subrow'); tr0.append($('td', 'fj-skuc', `합계 · SKU ${int(rows.length)}개`));
+    const tr0 = $('tr', 'fj-subrow fj-grand'); tr0.append($('td', 'fj-skuc', `합계 · SKU ${int(rows.length)}개`));
     tr0.append($('td', 'n', int(tq)), $('td', 'n', won(tn)), $('td', 'n', pct(tg > 0 ? 1 - tn / tg : null)), $('td'), $('td'));
     totW.forEach((v) => tr0.append($('td', 'n', vi ? won(v) : int(v)))); tb.append(tr0);
     for (const r of rows.slice(0, N)) {

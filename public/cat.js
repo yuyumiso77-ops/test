@@ -162,9 +162,9 @@
             line(`${c} ${rt}`, a, lyR.filter((r) => r.ret === rt), S.lyNet((r) => r.ch === c && r.ret === rt), sum(allC.filter((r) => r.ret === rt)).net);
           }
           line(`${c} 소계`, ty, lyR, S.lyNet((r) => r.ch === c), sum(allC).net, 'fj-subrow');
-        } else line(c, ty, lyR, S.lyNet((r) => r.ch === c), sum(allC).net);
+        } else line(c, ty, lyR, S.lyNet((r) => r.ch === c), sum(allC).net, 'fj-subrow');
       }
-      line('전체', S.ty, S.ly, lyN, all.net, 'fj-subrow');
+      line('전체', S.ty, S.ly, lyN, all.net, 'fj-subrow fj-grand');
       s.append(table([['유통사'], ['매장', 1], ['순매출', 1], ['비중', 1], ['점당 매출', 1], ['전년 대비', 1], ['평균 판매가', 1], ['할인율', 1], ['전년 할인율', 1], ['정상 비중', 1], ['전년 정상', 1], ['여성 비중', 1], ['FJ 중 비중', 1]], rows));
       // 매장별
       const det = $('details', 'fj-catmore'); det.append($('summary', '', '매장별 보기'));
@@ -230,7 +230,7 @@
         s.append(hl);
         const keys = [...tyg.keys()].sort((a, b) => tyg.get(b).tot - tyg.get(a).tot);
         const rowsT = keys.map((k) => { const o = tyg.get(k); return [[[k], [won(o.ss), 'n'], [pct(share(o.ss, o.tot)), 'n'], [won(o.fw), 'n'], [pct(share(o.fw, o.tot)), 'n'], [won(o.al), 'n'], [won(o.tot), 'n']]]; });
-        rowsT.push([[['합계'], [won(T2.ss), 'n'], [pct(share(T2.ss, T2.tot)), 'n'], [won(T2.fw), 'n'], [pct(share(T2.fw, T2.tot)), 'n'], [won(T2.al), 'n'], [won(T2.tot), 'n']], 'fj-total']);
+        rowsT.push([[['합계'], [won(T2.ss), 'n'], [pct(share(T2.ss, T2.tot)), 'n'], [won(T2.fw), 'n'], [pct(share(T2.fw, T2.tot)), 'n'], [won(T2.al), 'n'], [won(T2.tot), 'n']], 'fj-total fj-grand']);
         s.append(table([[cat ? '아이템' : '카테고리'], ['S/S', 1], ['S/S 비중', 1], ['F/W', 1], ['F/W 비중', 1], ['공용', 1], ['합계', 1]], rowsT));
       } catch (e) { s.append($('p', 'fj-empty', '시즌 분석을 표시할 수 없습니다.')); }
       out.push(s);
@@ -266,7 +266,7 @@
           if (!items.length) { s.append($('p', 'fj-empty', '판매가 없습니다.')); continue; }
           s.append(table([['아이템'], ['순매출', 1], ['비중', 1], ['수량', 1], ['평균 판매가', 1], ['할인율', 1], ['정상 비중', 1]],
             [...items.map((o) => [[[o.k], [won(o.net), 'n'], [pct(share(o.net, tot.net)), 'n'], [int(o.qty), 'n'], [wonL(o.qty ? o.net / o.qty : null), 'n'], [pct(dsc(o)), 'n'], [pct(share(o.reg, o.net)), 'n']]]),
-              [[[`${c} 합계`], [won(tot.net), 'n'], ['100.0%', 'n'], [int(tot.qty), 'n'], [wonL(tot.qty ? tot.net / tot.qty : null), 'n'], [pct(dsc(tot)), 'n'], [pct(share(tot.reg, tot.net)), 'n']], 'fj-subrow']], items.length > 12));
+              [[[`${c} 합계`], [won(tot.net), 'n'], ['100.0%', 'n'], [int(tot.qty), 'n'], [wonL(tot.qty ? tot.net / tot.qty : null), 'n'], [pct(dsc(tot)), 'n'], [pct(share(tot.reg, tot.net)), 'n']], 'fj-subrow fj-grand']], items.length > 12));
         }
         const all = ag(rows);
         // 품번 표 필터: 유통 형태·성별·정상/이월·상품년도·아이템·개수

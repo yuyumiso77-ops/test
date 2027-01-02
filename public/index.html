@@ -74,6 +74,8 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
   };
   // 기준 달(주소의 ?m=YYYY-MM): 지난달을 그달 기준으로 다시 봅니다. 이름 앞에 now_가 붙은 자료는 기준 달과 상관없이 늘 지금 자료입니다.
   const asOf = (/[?&]m=(\d{4}-\d\d)(?:&|$)/.exec(location.search) || [])[1] || '', real = (id) => (id.startsWith('now_') ? id.slice(4) : id);
+  // 판매 엑셀의 수량 칸에 상품 번호가 들어간 줄 바로잡기 (server.js의 realQty와 같아야 함)
+  const realQty = (v) => { const x = v > 0 ? v - 1989291 : v + 1989292; return Math.abs(x) > 1e4 ? 0 : x; };
   const raw = {}, pending = {}, failed = {}, calcs = {}, draws = {}, onDatas = [];
   const defaults = { type: '', store: '', mgr: '', pyear: null, pseason: '', gsel: '전체', mgsel: '전체', sday: '', rtstore: '', rtcat: '', rtitem: '', rtseason: '', rtcross: '', rtmin: '2', rtq: '', rtcs: '', rtfrom: '', rtto: '', rtmgr: '', rtqmin: '', skustore: '' };
   let params = { ...defaults }, memo = {}, scheduled = false;
@@ -81,7 +83,7 @@ body { background: var(--color-bg); color: var(--color-fg); font-family: var(--f
     if (pending[id]) return;
     const file = files[real(id)];
     pending[id] = fetch('data/' + file + '.csv' + (asOf && id === real(id) ? '?m=' + asOf : ''), { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(file); return r.text(); })
-      .then((t) => { raw[id] = d3.csvParse(t.replace(/^﻿/, '')); })
+      .then((t) => { raw[id] = d3.csvParse(t.replace(/^﻿/, '')); for (const c of ['qty', 'return_qty']) if (raw[id].columns.includes(c)) for (const r of raw[id]) if (Math.abs(r[c]) > 1e5) r[c] = String(realQty(+r[c])); })
       .catch((e) => { failed[id] = e.message; })
       .finally(() => schedule());
   }
@@ -250,6 +252,14 @@ td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size
 /* 전체 합계 줄 (매출 표 상단) */
 .fj-table tbody tr.fj-grand td { background: var(--color-panel); font-weight: var(--cds-font-weight-medium); border-bottom: 2px solid var(--color-border-line); }
 #store-table tbody tr.fj-grand td:nth-child(1), #store-table tbody tr.fj-grand td:nth-child(2) { background: var(--color-panel); }
+/* 합계·소계 줄 색: 전체 합계(진함) > 유통 형태·카테고리 소계 > 유통사 소계(옅음). 모든 표가 함께 씀 (#store-table은 다른 규칙보다 앞서게 하려고 넣음) */
+:root { --tot-1: color-mix(in srgb, var(--c1) 26%, var(--color-panel)); --tot-2: color-mix(in srgb, var(--c1) 14%, var(--color-panel)); --tot-3: color-mix(in srgb, var(--c1) 7%, var(--color-panel)); }
+:is(.fj-table, #store-table) tbody tr:is(.fj-total, .fj-subrow, .fj-type, .fj-mid) > td:nth-child(n) { background: var(--tot-2); color: var(--color-fg); font-weight: 600; }
+:is(.fj-table, #store-table) tbody tr:is(.fj-low, .fj-group:not(.fj-type, .fj-mid)) > td:nth-child(n) { background: var(--tot-3); color: var(--color-fg); font-weight: 600; }
+:is(.fj-table, #store-table) tbody tr.fj-grand.fj-grand > td:nth-child(n) { background: var(--tot-1); color: var(--color-fg); font-weight: 700; border-top: 2px solid var(--c1); border-bottom: 1px solid var(--c1); }
+.fj-up { --t: var(--color-ok); } .fj-down { --t: var(--color-bad); }
+:is(.fj-table, #store-table) tbody tr.fj-total.fj-total > td:is(.fj-up, .fj-down):nth-child(n), :is(.fj-table, #store-table) tbody tr.fj-subrow.fj-subrow > td:is(.fj-up, .fj-down):nth-child(n), :is(.fj-table, #store-table) tbody tr:is(.fj-total, .fj-subrow) > td :is(.fj-up, .fj-down) { color: color-mix(in srgb, var(--t) 65%, var(--color-fg)); }
+:is(.fj-table, #store-table) tbody tr:is(.fj-total, .fj-subrow) > td :is(.m, .fj-cd):not(.fj-up, .fj-down) { color: color-mix(in srgb, var(--color-fg-muted) 45%, var(--color-fg)); }
 /* RT 보낼 매장별 피킹 리스트 */
 .rt-pick { border: 1px solid var(--color-border-line); border-radius: 10px; margin: 0 0 8px; background: var(--color-panel); }
 .rt-pick > summary { cursor: pointer; padding: 11px 14px; display: flex; align-items: center; gap: 10px; list-style: none; font-size: var(--cds-font-size-body); }
@@ -291,7 +301,7 @@ td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size
 .rt-badge-old { color: var(--color-bad); border-color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
 details.rt-type { margin: 10px 0 0; }
 details.rt-type > .rt-pick { margin-left: 10px; }
-summary.rt-type-head { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); padding: 9px 11px; background: var(--color-panel); border-left: 3px solid var(--c1); border-radius: 0 7px 7px 0; -webkit-tap-highlight-color: transparent; }
+summary.rt-type-head { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); color: var(--color-fg); padding: 9px 11px; background: var(--tot-2); border-left: 3px solid var(--c1); border-radius: 0 7px 7px 0; -webkit-tap-highlight-color: transparent; }
 summary.rt-type-head::-webkit-details-marker { display: none; }
 summary.rt-type-head::before { content: "▶"; font-size: 0.7em; color: var(--color-fg-muted); transition: transform 0.15s; }
 details.rt-type[open] > summary.rt-type-head::before { transform: rotate(90deg); }
@@ -1395,7 +1405,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
       <li>남성·여성은 엑셀 성별 열(Man / Woman)입니다. 성별이 비어 있는 판매는 "구분 없음"으로 두고 비중 계산의 전체 매출에만 넣었습니다. 비중 변화(%p)는 최근 주 비중에서 전주 같은 요일들의 비중을 뺀 값입니다.</li>
       <li>전년 비교: 합계(순매출, 매장, 유통 형태, 남녀, 아이템)는 작년 같은 날짜(예: 11/1–22 ↔ 작년 11/1–22)와, 일별·주별은 364일 전 같은 요일과 비교합니다. "전년 흐름대로면" 마감 예상 = 이번 달 실적 + 작년 남은 날 매출 × (올해 ÷ 작년 같은 기간). 전년 자료는 ERP 판매정보현황 엑셀(작년 같은 달 전체)입니다.</li>
       <li>연간 예상 = 올해 누계 + 이번 달 남은 날 예상 + 남은 달은 작년 같은 달 × 올해/작년 비율. 비율은 4월부터 올해 누계 ÷ 작년 같은 기간 누계, 그 전에는 최근 90일 ÷ 작년 같은 요일 90일입니다.</li>
-      <li>월별 매출은 월마다 받은 ERP 판매정보현황 엑셀(지난달까지)과 이번 달 자료를 합산했습니다. 1월 엑셀에는 수량이 수백만 개로 잘못 들어간 줄(0원)이 있어, 월별 화면은 금액 기준으로만 보여 줍니다. 표의 * 표시는 아직 끝나지 않은 이번 달입니다. 누계와 전년 누계 대비는 올해 달만 더합니다.</li>
+      <li>월별 매출은 월마다 받은 ERP 판매정보현황 엑셀(지난달까지)과 이번 달 자료를 합산했습니다. 2026년 1월 엑셀에는 수량이 수백만 개로 잘못 들어간 줄(0원)이 있어, 그 수량은 바로잡아 계산합니다. 표의 * 표시는 아직 끝나지 않은 이번 달입니다. 누계와 전년 누계 대비는 올해 달만 더합니다.</li>
       <li>회원 = 고객번호가 있는 판매, 비회원 = 고객번호가 없는 판매. 회원 비중은 반품 전 판매금액 기준이라(영수증 안에 고객번호가 하나라도 있으면 회원 영수증) 비회원 반품이 많아도 100%를 넘지 않습니다. 객단가는 영수증 안에 고객번호가 하나라도 있으면 회원 영수증으로 셉니다.</li>
       <li>신규 가입 = 고객번호가 이번 달(F + 연월) 번호인 회원 수. 자료에서 처음 구매한 날·매장에 한 번만 셉니다. 가입만 하고 구매하지 않은 회원은 판매 자료에 없어서 빠집니다.</li>
       <li>주는 일요일부터 토요일까지입니다. 전주 대비는 전주의 같은 요일들과 비교하므로, 덜 끝난 주도 같은 날 수끼리 비교됩니다.</li>
@@ -1591,7 +1601,7 @@ window.FJ = (() => {
       .sort((a, b) => catRank(a.c) - catRank(b.c));
     const out = [];
     groups.forEach((g) => {
-      const h = document.createElement('tr'); h.className = 'fj-group';
+      const h = document.createElement('tr'); h.className = 'fj-group fj-mid';
       const td = document.createElement('td'); td.colSpan = cols;
       td.textContent = `${g.c} · ${won(g.sum)}` + (total ? ` (${pct(g.sum / total)})` : '');
       h.appendChild(td); out.push(h, ...g.list);
@@ -3715,7 +3725,7 @@ FJ.heatTable = (el, { rows, months, label, sub, onPick, picked, curMonth }) => {
   const thead = document.createElement('thead'); thead.appendChild(hr);
   const tbody = document.createElement('tbody');
   rows.forEach((r) => {
-    const tr = document.createElement('tr'); if (r.sub) tr.className = 'fj-total';
+    const tr = document.createElement('tr'); if (r.sub) tr.className = 'fj-total' + (r.sub === 'all' ? ' fj-grand' : r.sub === 'low' ? ' fj-low' : '');
     if (r.code && r.code === picked) tr.classList.add('is-picked');
     const name = document.createElement('td');
     if (onPick && r.code) {
@@ -3761,7 +3771,7 @@ dash.draw('retailer-month', (el) => {
       rows.push({ name: `${g} 소계`, sub: true, v: d3.rollup(gv, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
     } else rows.push({ ...items[0], name: g === '가두점' ? '대리점' : g, sub: true });
   });
-  rows.push({ name: '합계', sub: true, v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
+  rows.push({ name: '합계', sub: 'all', v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
   FJ.heatTable(el, { rows, months, label: '유통사', curMonth });
 });
 
@@ -3777,7 +3787,7 @@ dash.draw('item-month', (el) => {
     const v = new Map(); list.forEach((r) => r.v.forEach((x, k) => v.set(k, (v.get(k) || 0) + x)));
     rows.push({ name: `${c} 합계`, sub: true, v }, ...list.sort((a, b) => b.total - a.total));
   });
-  rows.push({ name: '전체 합계', sub: true, v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
+  rows.push({ name: '전체 합계', sub: 'all', v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
   FJ.heatTable(el, { rows, months, label: '아이템', curMonth: months[months.length - 1] });
 });
 
@@ -3798,7 +3808,7 @@ dash.draw('store-month', (el) => {
   groups.forEach((g) => {
     const t = g.list[0].type;
     if (t !== lt) { const all = stores.filter((r) => r.type === t); rows.push({ name: `■ ${t === '가두점' ? '대리점' : t} 합계 (${all.length})`, sub: true, v: sm(all) }); lt = t; }
-    if (g.label !== t) rows.push({ name: `${g.label} (${g.list.length})`, sub: true, v: sm(g.list) });
+    if (g.label !== t) rows.push({ name: `${g.label} (${g.list.length})`, sub: 'low', v: sm(g.list) });
     rows.push(...g.list);
   });
   FJ.heatTable(el, { rows, months, label: '매장', curMonth: months[months.length - 1], picked,
@@ -3832,7 +3842,7 @@ dash.draw('quarter-rows', (tb) => {
   if (d.status !== 'ok') return FJ.rowsMsg(tb, 8, d.status === 'error' ? '데이터를 불러오지 못했습니다.' : '—');
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.period;
-    if (r.period === '상반기' || r.period === '하반기' || r.period === '연간') tr.className = 'fj-total';
+    if (r.period === '상반기' || r.period === '하반기' || r.period === '연간') tr.className = 'fj-total' + (r.period === '연간' ? ' fj-grand' : '');
     const name = r.period + (r.net != null && !r.done ? ' (진행 중)' : r.net == null ? ' (예상)' : '');
     tr.append(FJ.td(name), FJ.td(r.net == null ? '—' : FJ.won(r.net), 'n'), FJ.td(r.ly_same == null ? '—' : FJ.won(r.ly_same), 'n'),
       FJ.td(FJ.signed(r.yoy), 'n ' + FJ.tone(r.yoy)), FJ.td(FJ.won(r.forecast), 'n'), FJ.td(FJ.won(r.ly_full), 'n'),
@@ -3846,7 +3856,7 @@ dash.draw('annual-retail-rows', (tb) => {
   if (d.status !== 'ok') return FJ.rowsMsg(tb, 8, d.status === 'error' ? '데이터를 불러오지 못했습니다.' : '—');
   let lastG = '';
   tb.replaceChildren(...d.data.map((r) => {
-    const tr = document.createElement('tr'); tr.dataset.key = r.key; if (r.sub) tr.className = 'fj-total';
+    const tr = document.createElement('tr'); tr.dataset.key = r.key; if (r.sub) tr.className = 'fj-total' + (r.group === '합계' ? ' fj-grand' : '');
     const g = r.group === lastG ? '' : r.group; lastG = r.group;
     tr.append(FJ.td(r.group === '합계' ? '' : g, 'm'), FJ.td(r.retailer === '소계' ? `${r.group} 소계` : r.retailer), FJ.td(FJ.int(r.stores), 'n'), FJ.td(FJ.won(r.net), 'n'),
       FJ.td(FJ.pct(r.share), 'n'), FJ.td(FJ.won(r.ly_net), 'n'), FJ.td(FJ.signed(r.yoy), 'n ' + FJ.tone(r.yoy)), FJ.td(FJ.won(r.per_store), 'n'));
@@ -4165,7 +4175,7 @@ dash.draw('target-view', (el) => {
     const thead = document.createElement('thead'); thead.appendChild(hr);
     const tbody = document.createElement('tbody');
     rows.forEach((r) => {
-      const tr = document.createElement('tr'); if (r.level === '전체') tr.className = 'fj-total';
+      const tr = document.createElement('tr'); if (r.level === '전체') tr.className = 'fj-total fj-grand';
       const barTd = document.createElement('td'); barTd.style.minWidth = '120px';
       const bar = document.createElement('div'); bar.className = 'fj-target-bar';
       const a = document.createElement('i'); a.style.width = Math.max(0, Math.min(100, (r.rate || 0) * 100)).toFixed(1) + '%'; a.style.background = dash.colors[0];
@@ -4595,7 +4605,7 @@ dash.draw('mgr-month', (el) => {
   const months = Array.from(new Set(d.data.map((r) => r.month))).filter((m) => m !== 'LY').sort();
   const rows = Array.from(d3.group(d.data, (r) => r.manager), ([m, v]) => ({ name: m, v: new Map(v.map((r) => [r.month, r.net])), total: d3.sum(v.filter((r) => r.month !== 'LY'), (r) => r.net) }))
     .sort((a, b) => b.total - a.total);
-  rows.push({ name: '합계', sub: true, v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
+  rows.push({ name: '합계', sub: 'all', v: d3.rollup(d.data, (v) => d3.sum(v, (r) => r.net), (r) => r.month) });
   FJ.heatTable(el, { rows, months, label: '담당자', curMonth: months[months.length - 1] });
 });
 
@@ -4769,7 +4779,7 @@ dash.draw('retailer-mix-rows', (tb) => {
     const tr = document.createElement('tr');
     tr.dataset.key = r.key;
     const sub = r.retailer === '소계' || r.retailer === r.group;
-    if (sub) tr.className = 'fj-total';
+    if (sub) tr.className = 'fj-total' + (r.group === '합계' ? ' fj-grand' : '');
     const gl = r.group === '가두점' ? '대리점' : r.group, g = r.group === lastGroup ? '' : gl; lastGroup = r.group;
     tr.append(FJ.td(g, 'm'), FJ.td(r.retailer === '소계' ? `${gl} 소계` : r.group === '합계' ? '' : r.retailer === r.group ? '전체' : r.retailer), FJ.td(FJ.int(r.stores), 'n'), FJ.td(FJ.won(r.net), 'n'),
       FJ.td(FJ.pct(r.share), 'n'), FJ.td(FJ.won(r.per_store), 'n'), FJ.td(FJ.won(r.per_day), 'n'), FJ.td(r.ly_net ? FJ.won(r.ly_net) : '—', 'n'),
@@ -5011,7 +5021,7 @@ dash.draw('gender-item-weeks', (el) => {
   items.forEach(([item, x]) => {
     if (x.cat !== lastCat) {
       lastCat = x.cat;
-      const h = document.createElement('tr'); h.className = 'fj-group'; const td = document.createElement('td'); td.colSpan = weeks.length + 2;
+      const h = document.createElement('tr'); h.className = 'fj-group fj-mid'; const td = document.createElement('td'); td.colSpan = weeks.length + 2;
       const ct = d3.sum(items.filter(([, y]) => y.cat === x.cat), ([, y]) => y.net);
       td.textContent = `${x.cat} · ${FJ.won(ct)}`; h.appendChild(td); tbody.appendChild(h);
     }
@@ -5507,7 +5517,7 @@ dash.draw('year-item-table', (el) => {
     tr.append(FJ.td(item), FJ.td(line, 'm'), FJ.td(FJ.won(total), 'n'), ...years.map((y) => valCell(cell.get(key + '|' + y), total, y === picked)));
     tbody.appendChild(tr);
   });
-  const ft = document.createElement('tr'); ft.className = 'fj-total';
+  const ft = document.createElement('tr'); ft.className = 'fj-total fj-grand';
   ft.append(FJ.td('합계'), FJ.td(''), FJ.td(FJ.won(grand), 'n'), ...years.map((y) => valCell({ net: yearTotal.get(y) || 0 }, grand, y === picked)));
   tbody.appendChild(ft);
   table.append(thead, tbody);

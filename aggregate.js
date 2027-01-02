@@ -167,7 +167,7 @@ async function aggregate(file) {
     if (!date) continue; // 합계 줄 등
     const storeCode = text(r['매장코드']).trim();
     const sale = text(r['판매구분']).trim() === '판매';
-    const qty = num(r['판매수량']), amt = num(r['판매금액']);
+    const q0 = num(r['판매수량']), qty = Math.abs(q0) > 1e4 ? 0 : q0, amt = num(r['판매금액']); // 수량 칸에 상품 번호가 들어간 줄은 0개로
     const cust = text(r['고객번호']).trim();
     const genderRaw = text(r['성별']).trim();
     rows.push({

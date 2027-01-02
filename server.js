@@ -306,9 +306,12 @@ function parseCsv(text) {
     else if (c !== '\r') cell += c;
   }
   if (cell || row.length) { row.push(cell); rows.push(row); }
-  const [head, ...body] = rows;
-  return { head, rows: body.filter((r) => r.length === head.length) };
+  const [head, ...body] = rows, out = body.filter((r) => r.length === head.length);
+  (head || []).forEach((h, i) => { if (h === 'qty' || h === 'return_qty') for (const r of out) if (Math.abs(r[i]) > 1e5) r[i] = String(realQty(+r[i])); });
+  return { head, rows: out };
 }
+// 판매 엑셀의 수량 칸에 상품 번호가 들어간 줄 바로잡기: 2025-12-31 +1,989,291개, 2026-01-02 −1,989,292개(0원). 그래도 말이 안 되면 0. public/index.html의 realQty와 같아야 함
+function realQty(v) { const x = v > 0 ? v - 1989291 : v + 1989292; return Math.abs(x) > 1e4 ? 0 : x; }
 function toCsv(head, rows) {
   const esc = (v) => (/[",\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v);
   return [head.join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n') + '\n';
