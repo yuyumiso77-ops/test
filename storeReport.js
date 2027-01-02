@@ -334,6 +334,9 @@ section{background:var(--panel);border:1px solid var(--line);border-radius:var(-
 .s-flat{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
 .s-none{background:var(--panel-2)}.s-none .sigc-d{color:var(--muted)}
 @media(max-width:520px){.sigc{gap:3px}.sigc-c{min-height:48px;padding:4px}.sigc-v{font-size:11px}.sigc-y{display:none}}
+.rkm td,.rkm th{word-break:keep-all}.rkm td.n{white-space:nowrap}@media(max-width:520px){.rkm :is(th,td){padding:8px 4px}.rkm th{letter-spacing:0}.rkm td:first-child{min-width:74px;line-height:1.4}}
+.rkh{margin:18px 0 8px;font-size:15px;font-weight:700}.rkh .muted{font-size:13px;font-weight:400;margin-left:4px}
+.rkt{width:100%;table-layout:fixed;border-collapse:collapse;font-variant-numeric:tabular-nums}.rkt :is(th,td){padding:8px 0;text-align:center;white-space:nowrap}.rkt thead th{font-size:12.5px;font-weight:400;color:var(--muted);letter-spacing:0;padding:4px 0}.rkt th:first-child{width:46px;text-align:left;font-size:12.5px;font-weight:600;color:var(--muted)}.rkt td{font-size:15px;font-weight:700}.rkt tbody tr:last-child th{border-bottom:0}.rkn{margin:8px 0 0;font-size:12.5px}
 /* 매장 리포트 첫 화면 강조 3단계 */
 .rp{--mid:#946200}.rp .hero h1{font-size:19px;font-weight:700}.rp .hero-logo{height:24px}.rp .hero .muted{font-size:12.5px}
 .msg{word-break:keep-all}.msg h2{display:block;margin:0;font-size:clamp(35px,9.6vw,54px);font-weight:500;line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums}.msg h2 b{font-weight:800;white-space:nowrap}.msg h2 span{font-size:16px;font-weight:700;letter-spacing:0;vertical-align:middle;white-space:nowrap}
@@ -396,7 +399,7 @@ details.voice-fold[open]>summary.voice-head{margin-bottom:10px}
 .ok{color:var(--up);font-weight:700;background:var(--up-soft);padding:9px 13px;border-radius:10px;margin:0 0 4px}.bad{color:var(--down);font-weight:700;background:var(--down-soft);padding:9px 13px;border-radius:10px;margin:0 0 4px}
 .vl{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:11px}.vi{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--panel-2)}.vh{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:5px}.vm{margin-top:5px;white-space:pre-wrap;line-height:1.5}
 .vr{margin-top:8px;padding:9px 12px;background:var(--accent-soft);border-radius:9px;font-size:14px}.vs{padding:2px 9px;border-radius:999px;font-size:11px;font-weight:600;background:var(--line-soft);color:var(--muted)}.vs.done{color:var(--up);background:var(--up-soft)}.vs.new{color:var(--accent);background:var(--accent-soft)}.vs.seen{color:var(--muted);background:var(--line-soft)}
-.rks{display:flex;flex-wrap:wrap;gap:7px}.rk{display:flex;flex-direction:column;align-items:center;min-width:56px;padding:7px 5px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-variant-numeric:tabular-nums}.rk small{font-size:11px;color:var(--muted)}
+
 .stock-btn{display:flex;flex-direction:column;gap:3px;margin:0 0 20px;padding:14px 16px;border:1px solid var(--accent);border-radius:14px;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:15px;text-decoration:none;box-shadow:var(--shadow);word-break:keep-all}.stock-btn span{font-weight:500;font-size:12px;color:var(--muted);line-height:1.45}.stock-row .stock-btn{font-size:13.5px;letter-spacing:-.02em;padding:13px 13px}.stock-row .stock-btn span{font-size:11.5px;letter-spacing:0}.stock-btn:active{transform:scale(.995)}
 .count-btn{background:var(--accent);color:#fff;border-color:var(--accent)}.count-btn span:not(.count-chip):not(.count-head){color:rgba(255,255,255,.85)}.count-btn .count-head{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:#fff}.count-chip{flex:none;font-size:11px;font-weight:700;background:rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:1px 8px}
 .stock-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:0 0 20px}
@@ -661,12 +664,15 @@ function rankSec(r) {
   if (!r.ranks.length) return '';
   const fmt = (k, v) => (k === 'yoy' ? signed(v) : k === 'mem' ? pct(v) : won(v));
   const head = r.ranks[0].by.map((b) => `<th class="n">${esc(b.sn)} (${b.n}개)</th>`).join('');
-  const rows = r.ranks.map((x) => `<tr><td>${esc(r.past ? x.label.replace('이번 달', '한 달').replace('최근', '마지막') : x.label)}</td><td class="n">${esc(fmt(x.k, x.v))}</td>${x.by.map((b) => `<td class="n">${b.rank ? `<b class="${b.rank <= Math.ceil(b.n / 4) ? 'up' : b.rank > b.n - Math.ceil(b.n / 4) ? 'down' : ''}">${b.rank}위</b> / ${b.n}` : '—'}</td>`).join('')}</tr>`).join('');
-  const chips = (v) => v.map((t) => `<span class="rk"><small>${+t.m.slice(5)}월</small><b>${t.rank}위</b><small>/ ${t.n}</small></span>`).join(''), tr = chips(r.rankTrend), trL = chips(r.rankTrendLy);
+  const rows = r.ranks.map((x) => `<tr><td>${esc(r.past ? x.label.replace('이번 달', '한 달').replace('최근', '마지막') : x.label)}</td><td class="n">${esc(fmt(x.k, x.v))}</td>${x.by.map((b) => `<td class="n">${b.rank ? `<b class="${b.rank <= Math.ceil(b.n / 4) ? 'up' : b.rank > b.n - Math.ceil(b.n / 4) ? 'down' : ''}">${b.rank}위</b>` : '—'}</td>`).join('')}</tr>`).join('');
+  // 월별 순위: 한 해에 한 줄, 1~12월 칸을 맞춰 위아래로 비교
+  const yrs = [[r.y, r.rankTrend], [r.y - 1, r.rankTrendLy]].filter((x) => x[1].length);
+  const line = ([y, v]) => { const by = new Map(v.map((t) => [+t.m.slice(5), t])); return `<tr><th scope="row">${y}년</th>${Array.from({ length: 12 }, (_, i) => { const t = by.get(i + 1), q = t && Math.ceil(t.n / 4); return t ? `<td class="${t.rank <= q ? 'up' : t.rank > t.n - q ? 'down' : ''}" title="${y}년 ${i + 1}월 ${t.n}개 중 ${t.rank}위">${t.rank}</td>` : '<td class="muted">·</td>'; }).join('')}</tr>`; };
+  const cnt = ([y, v]) => { const a = Math.min(...v.map((t) => t.n)), b = Math.max(...v.map((t) => t.n)); return `${y}년 ${a === b ? a : `${a}~${b}`}개`; };
   const n = r.ranks[0].by[0];
-  return `<section><h2>항목별 순위</h2><p class="muted" style="margin:0 0 8px">${r.past ? '그 달' : '이번 달'} 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
-<div class="wrap"><table><thead><tr><th>기준</th><th class="n">우리 매장</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
-${tr ? `<p class="muted" style="margin:12px 0 6px">월별 ${esc(n.sn)} 안 순위 (순매출) · ${r.y}년</p><div class="rks">${tr}</div>` : ''}${trL ? `<p class="muted" style="margin:12px 0 6px">${r.y - 1}년</p><div class="rks">${trL}</div>` : ''}</section>`;
+  return `<section><h2>항목별 순위</h2><p class="muted" style="margin:0 0 8px;word-break:keep-all">${r.past ? '그 달' : '이번 달'} 매출이 있는 FJ 매장끼리 비교합니다. 높을수록 1위이고, 상위 1/4은 초록, 하위 1/4은 빨강입니다. 전년 대비는 작년 같은 기간 매출이 100만원 이상인 매장만 셉니다.</p>
+<div class="wrap"><table class="rkm"><thead><tr><th>기준</th><th class="n">우리 매장</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+${yrs.length ? `<h3 class="rkh">월별 순위 <span class="muted">${esc(n.sn)} 안, 순매출 기준</span></h3><table class="rkt"><thead><tr><th>월</th>${Array.from({ length: 12 }, (_, i) => `<th scope="col">${i + 1}</th>`).join('')}</tr></thead><tbody>${yrs.map(line).join('')}</tbody></table><p class="muted rkn">비교한 매장 수: ${yrs.map(cnt).join(', ')}</p>` : ''}</section>`;
 }
 
 function targetSec(r) {
