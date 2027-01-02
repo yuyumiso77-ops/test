@@ -197,7 +197,7 @@ ${summaryH}
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt != null) e.textContent = txt; return e; };
   const short = (n) => (n || '').replace(/백화점|프리미엄|아울렛|\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
   const won = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만');
-  const signed = (v) => (v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(0) + '%');
+  const signed = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) < 0.005 ? '0%' : (v >= 0 ? '+' : '') + (v * 100).toFixed(0) + '%');
   const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const clip = (s, n) => { s = (s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n) + '…' : s; };
   // 서술형 질문 개편: 답하는 날 요일(마감 다음 날)로 Q1 매출·Q2 현장 묶음이 정해집니다. (월 주말, 화 재고·결품, 수 경쟁사, 목 주말계획)
@@ -338,7 +338,7 @@ ${summaryH}
     }
 
     // 질문별 답변 수
-    const cols = [keys[0], keys[1], 'promo'].filter(Boolean);
+    const hasP = ans.some((x) => x.qkey === 'promo'), cols = [keys[0], keys[1], hasP && 'promo'].filter(Boolean); // 행사 질문은 없앴고, 예전 답변이 있는 날만 보여 줌
     box.dist.replaceChildren(...cols.map((k) => {
       const n = uniq(ans.filter((x) => x.qkey === k).map((x) => x.store_code)).length;
       const card = $('div', 'fd-card');
@@ -347,7 +347,7 @@ ${summaryH}
     }));
 
     // 열 머리글
-    box.hr.replaceChildren(...['담당자', '매장', weekend ? '주말 매출' : '어제 매출', '작년 대비', QLABEL[keys[0]] || '매출', keys[1] ? (QLABEL[keys[1]] || '현장') : '현장', '행사·프로모션'].map((t, i) => $('th', i === 2 || i === 3 ? 'n' : '', t)));
+    box.hr.replaceChildren(...['담당자', '매장', weekend ? '주말 매출' : '어제 매출', '작년 대비', QLABEL[keys[0]] || '매출', keys[1] ? (QLABEL[keys[1]] || '현장') : '현장', ...(hasP ? ['행사·프로모션'] : [])].map((t, i) => $('th', i === 2 || i === 3 ? 'n' : '', t)));
     // 매장별 한 줄 — 유통 형태(백화점/아울렛/대리점/기타)로 묶기
     const grp = (t) => (t === '가두점' ? '대리점' : ['백화점', '아울렛', '대리점'].includes(t) ? t : '기타');
     const typeOf = new Map(sd.data.map((r) => [r.store_code, r.type]));
@@ -361,7 +361,7 @@ ${summaryH}
       const cell = (k) => memoCell(k ? txt(r.a, k) : '', 70);
       const pr = r.a.promo ? (r.a.promo.message || r.a.promo.text || '') : '';
       const pcell = memoCell(pr, 40);
-      tr.append(td(r.m || ''), td(short(r.name)), td(won(r.net), 'n'), td(signed(y), 'n ' + (y == null ? '' : y >= 0 ? 'fj-up' : 'fj-down')), cell(keys[0]), cell(keys[1]), pcell);
+      tr.append(td(r.m || ''), td(short(r.name)), td(won(r.net), 'n'), td(signed(y), 'n ' + (y == null ? '' : y >= 0 ? 'fj-up' : 'fj-down')), cell(keys[0]), cell(keys[1]), ...(hasP ? [pcell] : []));
       if (!done(r.code)) tr.className = 'fd-wait';
       tb.append(tr);
     };
@@ -369,8 +369,8 @@ ${summaryH}
       const grows = rows.filter((r) => r.g === g);
       if (!grows.length) return;
       const answered = grows.filter((r) => done(r.code)).length;
-      const hr2 = $('tr', 'fd-grp'); const htd = $('td'); htd.colSpan = 7;
-      htd.textContent = `${g} · ${grows.length}곳 (답변 ${answered}/${grows.length})`;
+      const hr2 = $('tr', 'fd-grp'); const htd = $('td'); htd.colSpan = hasP ? 7 : 6;
+      htd.append(FJ.stick(`${g} · ${grows.length}곳 (답변 ${answered}/${grows.length})`));
       hr2.append(htd); tb.append(hr2);
       grows.forEach(drawRow);
     });
@@ -419,7 +419,7 @@ ${summaryH}
     if (!tab || box) return;
     const sec = $('section', 'fj-section'); sec.id = 'voice-section';
     const title = $('div', 'fj-sec-title');
-    title.append($('h2', '', '매장 현황 (오늘의 질문)'), $('span', 'fj-label', '매장 공유 링크의 오늘의 질문에 매장이 남긴 답변입니다. 매장은 마감 매출을 보고 ① 매출 요인과 ② 현장 현황(상품 반응·재고·경쟁사·주말 계획)을 요일에 맞춰 서술형으로 적고, 진행 중인 행사·프로모션이 있으면 함께 남깁니다. 하나하나 처리하지 않아도 되고, 맨 위 담당자 필터가 적용됩니다.'));
+    title.append($('h2', '', '매장 현황 (오늘의 질문)'), $('span', 'fj-label', '매장 공유 링크의 오늘의 질문에 매장이 남긴 답변입니다. 매장은 마감 매출을 보고 ① 매출 요인과 ② 현장 현황(상품 반응·재고·경쟁사·주말 계획)을 요일에 맞춰 서술형으로 적습니다. 하나하나 처리하지 않아도 되고, 맨 위 담당자 필터가 적용됩니다.'));
     const sum = $('p', 'fd-sum'), insl = $('ul', 'fd-ins'), dist = $('div', 'fd-grid');
     // 테마별 자동 요약
     // 매장 검색
@@ -472,7 +472,7 @@ tr.fd-grp td{background:var(--color-panel);font-weight:600;font-size:12.5px;colo
 .fv-h{font-size:12px;color:var(--color-fg-muted)}.fv-m{font-size:14px;white-space:pre-wrap}
 .fv-ta{font:inherit;font-size:13px;width:100%;box-sizing:border-box;padding:4px 8px;border:1px solid var(--color-border-line);border-radius:8px;background:transparent;color:inherit;resize:vertical}
 .fv-bar{display:flex;gap:8px}.fv-bar button{font:inherit;font-size:12px;padding:3px 10px;border-radius:8px;border:1px solid var(--color-border-line);background:transparent;color:inherit;cursor:pointer}.fv-bar .fv-del{margin-left:auto;color:var(--color-bad,#c8372d)}
-.fv-tag{margin-top:4px;font-size:12px;color:var(--c1,#2f5fd0)}`;
+.fv-tag{margin-top:4px;max-width:220px;white-space:normal;font-size:12px;color:var(--c1,#2f5fd0)}`;
     document.head.appendChild(st);
     if (window.dash && dash.onData) dash.onData(() => render());
     load();

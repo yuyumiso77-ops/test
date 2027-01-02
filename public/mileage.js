@@ -77,7 +77,7 @@
 .mg-al>summary:focus-visible{outline:2px solid var(--color-fg);outline-offset:-2px;border-radius:12px}
 .mg-al>summary b{font-weight:var(--cds-font-weight-medium);flex:1 1 auto;min-width:0}
 .mg-al td small.mg-both{color:var(--color-fg);font-weight:600}
-.mg-group td{padding-top:14px;font-weight:var(--cds-font-weight-medium);color:var(--color-fg)}.mg-group td span{margin-left:8px;font-variant-numeric:tabular-nums}
+.mg-group td{padding-top:14px;font-weight:var(--cds-font-weight-medium);color:var(--color-fg)}.mg-group td span span{margin-left:8px;font-variant-numeric:tabular-nums}
 .mg-al>summary span{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
 .mg-al>summary::after{content:"▾";opacity:.45;transition:transform .15s}
 .mg-al[open]>summary::after{transform:rotate(180deg)}
@@ -141,7 +141,7 @@
       const net2 = (r) => { if (r.kind !== 'return') return { ...r, gap: r.earned }; const g = r.earned - r.used; return { ...r, kind: g > 0 ? 'return' : 'owed', gap: Math.abs(g) }; };
       const alerts = al(old(ha)).concat(al(ma, cur)).map(net2).filter((r) => r.kind !== 'owed' || r.gap > 0);
       const weeks = Array.from(d3.group(daily, (r) => FJ.weekStart(r.date)), ([w, v]) => ({ w, a: sum(v, 'earned'), b: sum(v, 'used') })).sort((x, y) => d3.ascending(x.w, y.w));
-      weeks.forEach((r) => { const e = FJ.shiftDays(r.w, 6), f = r.w < first ? first : r.w, l = e > last ? last : e; r.label = `${+f.slice(5, 7)}/${+f.slice(8)}~${+l.slice(8)}`; });
+      weeks.forEach((r) => { const e = FJ.shiftDays(r.w, 6), f = r.w < first ? first : r.w, l = e > last ? last : e; r.label = `${+f.slice(5, 7)}/${+f.slice(8)}${f === l ? '' : '~' + +l.slice(8)}`; });
       // 가입한 달부터 지금까지 자료가 다 있는 고객은 쌓은 것보다 더 쓸 수 없습니다. 매장 필터와 상관없이 전체 구매로 계산합니다.
       const G = (() => {
         const have = new Set([...(mc.length ? [cur] : []), ...hc.map((r) => r.month)]), end = [...have].sort().pop() || '', over = [], pending = [], event = [];
@@ -374,7 +374,7 @@
       s.append($('b', '', '계속 걸리는 고객번호'), $('span', '', FJ.int(rep.length) + '명'));
       t.append(head([['매장 · 고객번호'], ['걸린 달', 'n'], ['1년 사용', 'n'], ['1년 구매', 'n mg-opt'], ['구매금액', 'n mg-opt']]));
       const mText = (l) => [...d3.group(l, (m) => m.slice(0, 4))].map(([y, v], i, a) => (a.length > 1 ? y + '년 ' : '') + v.map((m) => +m.slice(5)).join('·') + '월').join(', ');
-      const often = rep.filter((r) => r.months.length >= REPEAT.often).length, group = (label, c) => { const tr = $('tr', 'mg-group'), td = $('td', '', label); td.colSpan = 5; td.append($('span', '', FJ.int(c) + '명')); tr.append(td); tb.append(tr); };
+      const often = rep.filter((r) => r.months.length >= REPEAT.often).length, group = (label, c) => { const tr = $('tr', 'mg-group'), td = $('td'); td.colSpan = 5; td.append(FJ.stick(label, $('span', '', FJ.int(c) + '명'))); tr.append(td); tb.append(tr); };
       rep.forEach((r, i) => {
         if (i === 0 && often) group(`${REPEAT.often}개월 이상 · 먼저 보세요`, often);
         if (i === often && often < rep.length) group(`${REPEAT.months}~${REPEAT.often - 1}개월`, rep.length - often);
@@ -395,7 +395,7 @@
       s.append($('b', '', '여러 사람이 쓰는 것으로 보이는 번호'), $('span', '', FJ.int(share.length) + '명'));
       t.append(head([['매장 · 고객번호'], ['구매', 'n'], ['1년 사용', 'n'], ['1년 적립', 'n mg-opt'], ['구매금액', 'n mg-opt']]));
       const sizes = (r) => r.kinds.filter((x) => x.hit).map((x) => x.k + ' ' + [['남', x.M], ['여', x.W]].filter(([, l]) => l.length).map(([g, l]) => `${g} ${l.length}가지 (${l.join(', ')})`).join(' · '));
-      const two = share.filter((r) => r.hits > 1).length, group = (label, c) => { const tr = $('tr', 'mg-group'), td = $('td', '', label); td.colSpan = 5; td.append($('span', '', FJ.int(c) + '명')); tr.append(td); tb.append(tr); };
+      const two = share.filter((r) => r.hits > 1).length, group = (label, c) => { const tr = $('tr', 'mg-group'), td = $('td'); td.colSpan = 5; td.append(FJ.stick(label, $('span', '', FJ.int(c) + '명'))); tr.append(td); tb.append(tr); };
       share.forEach((r, i) => {
         if (i === 0 && two) group('두 가지 이상에서 걸림 · 먼저 보세요', two);
         if (i === two && two < share.length) group('한 가지에서만 걸림', share.length - two);
@@ -434,7 +434,7 @@
   // 적립·사용 나란한 막대 + 막대 위 금액
   function pairs(el, rows, aria) {
     const W = el.clientWidth || 340, step = W / rows.length, big = step >= 104, sub = !big && step >= 62; // big: 막대 위 금액, sub: 좁은 화면은 아래 두 줄
-    const H = sub ? 236 : 210, m = { t: 20, b: sub ? 54 : 24 };
+    const yr = rows.some((r) => r.year), H = (sub ? 236 : 210) + (yr ? 15 : 0), m = { t: 20, b: (sub ? 54 : 24) + (yr ? 15 : 0) };
     const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', aria);
     const y = d3.scaleLinear().domain([0, d3.max(rows, (r) => Math.max(r.a, r.b)) || 1]).range([H - m.b, m.t]);
     const x = d3.scaleBand().domain(rows.map((r, i) => i)).range([0, W]).paddingInner(0.1).paddingOuter(0.05);
@@ -446,7 +446,7 @@
         svg.append('rect').attr('x', px).attr('width', bw).attr('y', y(0) - h).attr('height', h).attr('rx', Math.min(3, bw / 4)).style('fill', D.colors[c]).append('title').text(`${r.label} ${n} ${won(v)}`);
         if (big) svg.append('text').attr('class', 'fj-axis').attr('x', px + bw / 2).attr('y', y(0) - h - 5).attr('text-anchor', 'middle').text(FJ.wonShort(v));
       });
-      [r.label, ...(sub ? ['적립 ' + FJ.wonShort(r.a), '사용 ' + FJ.wonShort(r.b)] : [])].forEach((t, k) => svg.append('text').attr('class', 'fj-axis').attr('x', cx).attr('y', H - m.b + 18 + k * 15)
+      [r.label, ...(yr ? [r.year || ''] : []), ...(sub ? ['적립 ' + FJ.wonShort(r.a), '사용 ' + FJ.wonShort(r.b)] : [])].forEach((t, k) => svg.append('text').attr('class', 'fj-axis').attr('x', cx).attr('y', H - m.b + 18 + k * 15)
         .attr('text-anchor', 'middle').style('font-size', sub ? '11px' : null).style('font-weight', k || !sub ? null : 600).text(t));
     });
     svg.append('line').attr('class', 'fj-base').attr('x1', 0).attr('x2', W).attr('y1', y(0)).attr('y2', y(0));
@@ -516,7 +516,7 @@
     const g = $('div', 'fj-grid2'), charts = [];
     const chart = (title, rows, empty) => { const b = block(title), c = $('div', 'fj-chart short'); g.append(b); if (rows.length) { b.append(legend(), c); charts.push([c, rows, title + ' 막대 차트']); } else b.append($('p', 'fj-empty', empty)); };
     const more1 = '아직 한 달 자료만 있습니다. 자료 올리기의 "지난달 자료 채우기"에 지난 판매 엑셀을 올리면 비교할 수 있습니다.';
-    const mrows = (ms) => (ms.length > 1 ? ms.map((m, i) => ({ ...month(m), label: (i === 0 || m.slice(5) === '01' ? m.slice(2, 4) + '년 ' : '') + mName(m) })) : []);
+    const mrows = (ms) => (ms.length > 1 ? ms.map((m, i) => ({ ...month(m), label: mName(m), year: i === 0 || m.slice(5) === '01' ? m.slice(2, 4) + '년' : '' })) : []);
     if (mode === 'now') chart('주별 적립·사용', D0.weeks, '');
     if (mode !== 'year') chart('월별 적립·사용', mrows(D0.months.slice(-13)), more1);
     else {

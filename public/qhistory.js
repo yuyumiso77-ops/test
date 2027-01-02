@@ -170,7 +170,7 @@
         .sort((a, b) => (a.store || '').localeCompare(b.store || '') || (a.qkey || '').localeCompare(b.qkey || ''));
       if (!crows.length) return;
       const hr = $('tr', 'qh-grp'); const htd = $('td'); htd.colSpan = 5;
-      htd.textContent = `${ch} · ${new Set(crows.map((x) => x.store_code)).size}개 매장 · ${crows.length}건`;
+      htd.append(FJ.stick(`${ch} · ${new Set(crows.map((x) => x.store_code)).size}개 매장 · ${crows.length}건`));
       hr.append(htd); tb.append(hr);
       crows.forEach((x) => tb.append(answerRow(x)));
     });

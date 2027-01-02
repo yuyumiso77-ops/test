@@ -7,9 +7,9 @@
   const won = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(2) + '억' : Math.abs(v) >= 1e4 ? Math.round(v / 1e4).toLocaleString(loc) + '만' : Math.round(v).toLocaleString(loc));
   const wonL = (v) => (v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString(loc) + '원');
   const pct = (v) => (v == null || !isFinite(v) ? '—' : (v * 100).toFixed(1) + '%');
-  const sgn = (v) => (v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%');
-  const pp = (v) => (v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p');
-  const tone = (v) => (v == null || !isFinite(v) ? '' : v >= 0 ? 'fj-up' : 'fj-down');
+  const sgn = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) < 0.0005 ? '0.0%' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%');
+  const pp = (v) => (v == null || !isFinite(v) ? '—' : Math.abs(v) < 0.0005 ? '0.0%p' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p');
+  const tone = (v) => (v == null || !isFinite(v) || Math.abs(v) < 0.0005 ? '' : v >= 0 ? 'fj-up' : 'fj-down');
   const int = (v) => (v == null || !isFinite(v) ? '—' : Math.round(v).toLocaleString(loc));
   const CAT = (l) => (l === 'Shoes' || l === 'S(임시)' ? '골프화' : l === 'Glove' ? '장갑' : l === '기타' ? '기타' : '어패럴');
   const CATS = ['어패럴', '골프화', '장갑'];
@@ -107,7 +107,7 @@
     if (M.status !== 'ok') { el.replaceChildren($('p', 'fj-empty', M.status === 'error' ? '자료를 불러오지 못했습니다.' : '자료를 불러오는 중…')); return; }
     const P = M.P, cat = CATS.includes(P.ccat) ? P.ccat : '', CN = cat || '전체(합계)', S = scope(M, cat), A = scope(M, '');
     const curM = S.curM, months = Array.from({ length: curM }, (_, i) => i + 1);
-    const perTxt = S.per ? `${S.per}월` + (S.per === curM && M.partial ? `(${+M.last.slice(8)}일까지)` : '') : `1–${curM}월` + (M.partial ? ` (${curM}월은 ${+M.last.slice(8)}일까지)` : '');
+    const perTxt = S.per ? `${S.per}월` + (S.per === curM && M.partial ? `(${+M.last.slice(8)}일까지)` : '') : curM === 1 ? '1월' + (M.partial ? ` (${+M.last.slice(8)}일까지)` : '') : `1–${curM}월` + (M.partial ? ` (${curM}월은 ${+M.last.slice(8)}일까지)` : '');
     const out = [];
 
     // 머리: 분류·기간 고르기
@@ -116,7 +116,7 @@
     const seg = $('div', 'fj-catseg');
     [['', '전체 합계'], ...CATS.map((c) => [c, c])].forEach(([c, t]) => { const b = $('button', c === cat ? 'is-on' : '', t); b.type = 'button'; b.onclick = () => window.dash.setParams({ ccat: c || '전체' }); seg.append(b); });
     const lab = $('label', 'fj-ctl'); lab.append($('span', 'fj-label', '기간'));
-    const sel = $('select', 'dash-select'); sel.append(new Option(`올해 누계 (1–${curM}월)`, ''));
+    const sel = $('select', 'dash-select'); sel.append(new Option(`올해 누계 (${curM === 1 ? '' : '1–'}${curM}월)`, ''));
     for (let m = curM; m >= 1; m--) sel.append(new Option(`${M.Y}년 ${m}월` + (m === curM && M.partial ? ' (진행 중)' : ''), `${M.Y}-${String(m).padStart(2, '0')}`));
     sel.value = S.per ? P.cper : ''; sel.onchange = () => window.dash.setParams({ cper: sel.value });
     lab.append(sel); ctl.append(seg, lab); head.append(ctl);

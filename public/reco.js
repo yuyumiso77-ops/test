@@ -221,7 +221,7 @@
 #apparel-reco .reco-list li{display:flex;align-items:center;gap:9px}
 #apparel-reco .reco-rk{flex:0 0 auto;width:18px;text-align:right;font-size:12px;color:var(--color-fg-muted);font-variant-numeric:tabular-nums}
 #apparel-reco .reco-li-t{display:flex;flex-direction:column;min-width:0}
-#apparel-reco .reco-li-n{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#apparel-reco .reco-li-n{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 @media (max-width:760px){#apparel-reco .reco-compare{grid-template-columns:1fr}}`;
   document.head.append(st);
 

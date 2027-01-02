@@ -32,7 +32,7 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; }
-body { background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+body { background: var(--color-bg); color: var(--color-fg); font-family: var(--font-anthropic-sans); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; word-break: keep-all; overflow-wrap: break-word; }
 #dash-root { max-width: 1120px; margin: 0 auto; padding-block: 14px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .fj-title { font-weight: 700; letter-spacing: -0.02em; }
 .fj-big { font-weight: 700; letter-spacing: -0.02em; }
@@ -199,7 +199,11 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 @media (max-width: 640px) { .fj-lv3 { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 4px; } }
 .fj-note { margin: 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 72ch; }
 .fj-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-@media (max-width: 640px) { .fj-controls { width: 100%; } .fj-ctl { flex: 1 1 0; min-width: 0; } .fj-ctl .dash-select { width: 100%; min-width: 0; } }
+@media (max-width: 640px) { .fj-controls { width: 100%; } .fj-ctl { flex: 1 1 130px; min-width: 0; } .fj-ctl .dash-select, .fj-ctl input:not([type=checkbox]) { width: 100%; min-width: 0; box-sizing: border-box; }
+  /* 휴대폰: 고정된 매장 이름 칸이 숫자를 덮지 않게 이름을 두세 줄로 */
+  :is(#store-table, #annual-store-table, #mdet-store-table, #gender-store-table, #mgr-store-table, #comp-store-table) tbody tr:not(.fj-group) > td:nth-child(-n+2):not(.n, .m), #targets tbody td:first-child, #store-month tbody tr:not(.fj-group) > td:first-child { white-space: normal; min-width: 112px; max-width: 140px; line-height: 1.3; }
+  #rt-table :is(th, td):first-child { white-space: normal; min-width: 150px; max-width: 168px; } #rt-table td:first-child { line-height: 1.3; } #rt-table th:first-child .rt-colf { min-width: 0; width: 100%; box-sizing: border-box; }
+}
 .fj-ctl { display: flex; flex-direction: column; gap: var(--cds-gap-xs); }
 .fj-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); letter-spacing: 0.02em; }
 .fj-clear { appearance: none; border: 1px solid var(--color-border-line); background: transparent; color: var(--color-fg); border-radius: var(--cds-radius); padding: 5px 12px; font: inherit; font-size: var(--cds-font-size-caption); cursor: pointer; }
@@ -216,7 +220,12 @@ fetch('data/meta.json', { cache: 'no-store' }).then((r) => r.ok ? r.json() : nul
 .fj-chart.short { min-height: 120px; }
 .fj-empty { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); padding: var(--cds-pad-lg) 0; margin: 0; }
 .fj-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: var(--cds-gap-xl); }
-.fj-tablewrap { overflow: auto; }
+.fj-tablewrap { overflow: auto; scroll-snap-type: x proximity; }
+/* 옆으로 밀 때: 열 시작에 맞춰 멈춰 고정 칸이 숫자 앞자리를 가리지 않게 하고(scroll-padding은 아래 스크립트), 소계 글자는 왼쪽에 고정 */
+.fj-tablewrap thead th:not(:first-child) { scroll-snap-align: start; }
+#store-table thead th:nth-child(2) { scroll-snap-align: none; }
+.fj-endpad > table > thead > tr:first-child > th:last-child, .fj-endpad > table > tbody > tr:not(.fj-group) > td:last-child:not([colspan]) { padding-right: calc(10px + var(--endpad)); }
+.fj-stick { position: sticky; left: 8px; display: inline-block; }
 .fj-tablewrap.tall { max-height: 520px; }
 .fj-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: var(--cds-font-size-body); }
 .fj-table th { position: sticky; top: 0; background: var(--color-bg); text-align: left; font-weight: var(--cds-font-weight-medium); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding: 6px 10px; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; z-index: 1; }
@@ -295,6 +304,7 @@ td.fj-day .fj-day-chg { flex: 0 0 auto; width: 76px; text-align: left; font-size
 .rt-colf { display: block; width: 100%; margin-top: 5px; font-size: 12px; font-weight: var(--cds-font-weight-regular); color: var(--color-fg); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 3px 6px; box-sizing: border-box; }
 .rt-colf:focus { outline: none; border-color: var(--c1); }
 #rt-table thead th { vertical-align: top; }
+#rt-table select.rt-colf { min-width: 78px; }
 #rt-table thead th.n .rt-colf { text-align: left; }
 .rt-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 3px; }
 .rt-badge { font-size: 11px; color: var(--color-fg-muted); background: var(--color-bg); border: 1px solid var(--color-border-line); border-radius: 6px; padding: 1px 6px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -311,7 +321,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 .rt-ret-head:first-child { border-top: 0; margin-top: 0; padding-top: 2px; }
 .fj-hbars { display: flex; flex-direction: column; gap: var(--cds-gap-md); }
 .fj-hbar { display: grid; grid-template-columns: 112px 1fr; gap: 4px var(--cds-gap-md); align-items: center; }
-.fj-hbar-name { font-size: var(--cds-font-size-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fj-hbar-name { font-size: var(--cds-font-size-body); overflow-wrap: anywhere; line-height: 1.3; }
 .fj-hbar-track { height: 12px; border-radius: 3px; background: var(--cds-chart-grid); overflow: hidden; }
 .fj-hbar-fill { height: 100%; border-radius: 3px; }
 .fj-hbar-val { grid-column: 2; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
@@ -348,12 +358,12 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 .fj-rcols { display: grid; grid-template-columns: 1fr 1fr; gap: var(--cds-gap-md); }
 .fj-rlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fj-rlist li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr) auto; gap: 6px; align-items: baseline; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
-.fj-rlist .fj-link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; color: var(--color-fg); }
+.fj-rlist .fj-link { overflow-wrap: anywhere; line-height: 1.35; text-align: left; min-width: 0; color: var(--color-fg); }
 .fj-rlist .rk { color: var(--color-fg-muted); text-align: right; }
 .fj-rlist li.none { display: block; color: var(--color-fg-muted); }
 .fj-rcols.stack { grid-template-columns: 1fr; }
 .fj-rlist .nm { display: flex; flex-direction: column; min-width: 0; }
-.fj-rlist .nm > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fj-rlist .nm > span { overflow-wrap: anywhere; line-height: 1.35; }
 .fj-rlist .cd { color: var(--color-fg-muted); font-size: 11px; }
 .fj-pivot .fj-cd { color: var(--color-fg-muted); font-size: 11px; }
 .fj-pivot td.is-pick, .fj-pivot th.is-pick { background: var(--color-panel); }
@@ -412,7 +422,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
         <option value="">전체 유통</option>
         <option value="백화점">백화점</option>
         <option value="아울렛">아울렛</option>
-        <option value="가두점">가두점</option>
+        <option value="가두점">대리점</option>
         <option value="기타">기타</option>
       </select>
     </label>
@@ -458,7 +468,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
       <div class="fj-card" id="kpi-avg-month">
         <span class="fj-label">월 평균 (다 끝난 달)</span>
         <span class="fj-big" data-draw="ytd-avg_month" data-source="ytd" data-field="avg_month" data-row="0">—</span>
-        <span class="fj-sub">가장 많이 판 달 <b data-draw="ytd-best" data-source="ytd" data-field="best_month" data-row="0">—</b> <b data-draw="ytd-best_net" data-source="ytd" data-field="best_net" data-row="0">—</b></span>
+        <span class="fj-sub" data-draw="ytd-best-none" hidden></span><span class="fj-sub" id="ytd-best-line">가장 많이 판 달 <b data-draw="ytd-best" data-source="ytd" data-field="best_month" data-row="0">—</b> <b data-draw="ytd-best_net" data-source="ytd" data-field="best_net" data-row="0">—</b></span>
       </div>
     </div>
     <div class="fj-chart" id="monthly-chart" data-draw="monthly-chart" data-source="monthly ly_monthly"></div>
@@ -533,7 +543,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   <section class="fj-section" id="annual-mix">
     <div class="fj-sec-title">
       <h2>상품 구성 연간</h2>
-      <span class="fj-label">다 끝난 달(<span data-draw="mix-range" data-source="annual_mix">—</span>) 기준으로 올해와 작년의 비중을 비교합니다. 아이템은 이름이 같은 것끼리 비교합니다.</span>
+      <span class="fj-label">다 끝난 달<span data-draw="mix-range" data-source="annual_mix"></span> 기준으로 올해와 작년의 비중을 비교합니다. 아이템은 이름이 같은 것끼리 비교합니다.</span>
     </div>
     <div class="fj-rcards" data-draw="annual-mix-cards" data-source="annual_mix"></div>
   </section>
@@ -557,7 +567,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
 
   <section class="fj-tab" id="tab-month" hidden>
   <section class="fj-section" id="retailer-trend">
-    <div class="fj-sec-title"><h2>유통사별 월 매출 추이</h2><span class="fj-label">백화점 → 아울렛 → 대리점(가두점) → 기타 순으로 묶고, 백화점·아울렛은 유통사별로 나눴습니다. 칸이 진할수록 그 줄에서 큰 달이고, 전년 누계 대비는 1월 1일부터 작년 같은 날짜까지와 비교합니다. 이번 달(*)은 마지막 판매일까지입니다.</span></div>
+    <div class="fj-sec-title"><h2>유통사별 월 매출 추이</h2><span class="fj-label">백화점 → 아울렛 → 대리점 → 기타 순으로 묶고, 백화점·아울렛은 유통사별로 나눴습니다. 칸이 진할수록 그 줄에서 큰 달이고, 전년 누계 대비는 1월 1일부터 작년 같은 날짜까지와 비교합니다. 이번 달(*)은 마지막 판매일까지입니다.</span></div>
     <div class="fj-tablewrap" id="retailer-month" data-draw="retailer-month" data-source="retailer_month"></div>
   </section>
 
@@ -714,7 +724,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   <section class="fj-section" id="retailer-mix">
     <div class="fj-sec-title">
       <h2>유통사별 매출 현황</h2>
-      <span class="fj-label">백화점 → 아울렛 → 대리점(가두점) → 기타 순으로 묶고, 백화점·아울렛은 유통사별로 나눴습니다. 막대 길이는 모든 줄이 같은 기준입니다. 비중은 전체 순매출 대비, 전년 대비는 작년 같은 날짜와, 최근 7일 전주 대비는 그 앞 7일과 비교합니다.</span>
+      <span class="fj-label">백화점 → 아울렛 → 대리점 → 기타 순으로 묶고, 백화점·아울렛은 유통사별로 나눴습니다. 막대 길이는 모든 줄이 같은 기준입니다. 비중은 전체 순매출 대비, 전년 대비는 작년 같은 날짜와, 최근 7일 전주 대비는 그 앞 7일과 비교합니다.</span>
     </div>
     <div class="fj-chart short" id="retailer-mix-chart" data-draw="retailer-mix-chart" data-source="retailer_mix"></div>
     <div class="fj-tablewrap">
@@ -831,7 +841,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
       </table>
     </div>
     <div class="fj-sec-title">
-      <span class="fj-label">요일별로 주차를 나란히 비교</span>
+      <span class="fj-label">요일별로 주차를 나란히 비교 · 진할수록 최근 주</span>
       <div class="fj-legend" data-draw="week-legend" data-source="weekly"></div>
     </div>
     <div class="fj-chart" id="week-chart" data-draw="week-chart" data-source="daily weekly"></div>
@@ -994,7 +1004,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
   <section class="fj-section" id="stores-section">
     <div class="fj-sec-title">
       <h2>매장별 매출</h2>
-      <span class="fj-label">백화점 → 아울렛 → 대리점(가두점) → 기타 순으로 묶고, 백화점·아울렛은 다시 유통사(롯데·현대·신세계·갤러리아·AK)별로 묶었습니다, 유통사 안에서는 순매출 순입니다. 순위는 유통사 안 순위입니다. 전년 대비는 작년 같은 날짜와 비교하고, 전년 매출이 없는 매장은 "신규"로 표시합니다. 최근 주 전주 대비는 <span data-draw="recent-week" data-source="weekly">—</span> 기준입니다. 일매출은 고른 하루(기본은 마지막 판매일=어제 마감)의 그 매장 순매출이고, 괄호는 전주 같은 요일 대비입니다. 줄을 누르면 그 매장만 봅니다.</span>
+      <span class="fj-label">백화점 → 아울렛 → 대리점 → 기타 순으로 묶고, 백화점·아울렛은 다시 유통사(롯데·현대·신세계·갤러리아·AK)별로 묶었습니다, 유통사 안에서는 순매출 순입니다. 순위는 유통사 안 순위입니다. 전년 대비는 작년 같은 날짜와 비교하고, 전년 매출이 없는 매장은 "신규"로 표시합니다. 최근 주 전주 대비는 <span data-draw="recent-week" data-source="weekly">—</span> 기준입니다. 일매출은 고른 하루(기본은 마지막 판매일=어제 마감)의 그 매장 순매출이고, 괄호는 전주 같은 요일 대비입니다. 줄을 누르면 그 매장만 봅니다.</span>
     </div>
     <div class="fj-controls">
       <label class="fj-ctl"><span class="fj-label">일매출 날짜</span>
@@ -1399,7 +1409,7 @@ summary.rt-type-head:hover { background: var(--color-bg); }
       <li>반품 = 판매구분이 "반품"인 줄의 금액. 교환으로 인한 반품도 포함됩니다.</li>
       <li>객단가 = 판매 줄의 판매금액 ÷ 판매 영수증 수 (영수증 = 일자·매장·판매번호가 같은 묶음).</li>
       <li>평균 할인율 = 1 − 순매출 ÷ (TAG가 × 수량).</li>
-      <li>유통 형태는 매장코드 첫 글자로 나눴습니다: C 백화점, D 아울렛, B 가두점, A 기타.</li>
+      <li>유통 형태는 매장코드 첫 글자로 나눴습니다: C 백화점, D 아울렛, B 대리점, A 기타.</li>
       <li>유통사는 매장 이름(롯데·현대·신세계·갤러리아·AK)으로 나누고, 백화점과 아울렛은 따로 묶었습니다. 사용중지 매장과 순매출이 0 이하인 매장은 베스트·워스트 비교에서 뺐습니다. 베스트는 유통사 안 매출 상위 5개, 워스트는 남은 매장 중 하위 5개입니다. 격차 = 1위 매출 ÷ 최하위 매출.</li>
       <li>상품 년도는 엑셀의 년도 열, 시즌은 시즌 열입니다 (Fall·Winter = FW, Spring·Summer = SS, Four Season·Seasonless = 시즌 구분 없음). 아이템별 베스트·워스트는 고른 년도·시즌 안에서 상품코드(색상·사이즈 합산) 순매출 기준이며, 베스트는 상위 5개, 워스트는 베스트에 들지 않은 하위 5개입니다. 순매출이 0 이하인 상품과 이 기간에 안 팔린 상품은 빠집니다.</li>
       <li>남성·여성은 엑셀 성별 열(Man / Woman)입니다. 성별이 비어 있는 판매는 "구분 없음"으로 두고 비중 계산의 전체 매출에만 넣었습니다. 비중 변화(%p)는 최근 주 비중에서 전주 같은 요일들의 비중을 뺀 값입니다.</li>
@@ -1427,14 +1437,14 @@ window.FJ = (() => {
   const dow = (s) => '일월화수목금토'[new Date(s + 'T00:00:00Z').getUTCDay()];
   const isWeekend = (s) => { const d = new Date(s + 'T00:00:00Z').getUTCDay(); return d === 0 || d === 6; };
   const md = (s) => `${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일`;
-  const signed = (v) => v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
-  const tone = (v) => v == null || !isFinite(v) ? '' : v >= 0 ? 'fj-up' : 'fj-down';
+  const signed = (v) => v == null || !isFinite(v) ? '—' : Math.abs(v) < 0.0005 ? '0.0%' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%';
+  const tone = (v) => v == null || !isFinite(v) || Math.abs(v) < 0.0005 ? '' : v >= 0 ? 'fj-up' : 'fj-down';
   // 전년 비교: 같은 날짜(작년 같은 월·일)와 같은 요일(364일 전)
   const sameDateLY = (s) => (+s.slice(0, 4) - 1) + s.slice(4);
   const sameDayLY = (s) => shiftDays(s, -364);
   // 표 칸에 맞는 짧은 금액: 9.1억, 3,520만
   const compact = (v) => v == null || !isFinite(v) ? '—' : Math.abs(v) >= 1e8 ? (v / 1e8).toFixed(1) + '억' : Math.round(v / 1e4).toLocaleString(loc) + '만';
-  const pp = (v) => v == null || !isFinite(v) ? '—' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p';
+  const pp = (v) => v == null || !isFinite(v) ? '—' : Math.abs(v) < 0.0005 ? '0.0%p' : (v >= 0 ? '+' : '') + (v * 100).toFixed(1) + '%p';
   const shiftDays = (s, n) => new Date(Date.parse(s + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   // 한 주의 시작 = 일요일
   const weekStart = (s) => shiftDays(s, -new Date(s + 'T00:00:00Z').getUTCDay());
@@ -1532,9 +1542,25 @@ window.FJ = (() => {
     el.replaceChildren(wrap);
   }
   function rowsMsg(tb, cols, msg) {
-    const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = cols; td.textContent = msg;
+    const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = cols; td.append(stick(msg));
     tr.appendChild(td); tb.replaceChildren(tr);
   }
+  // 주차 색: 최근 주일수록 진한 파랑 (색이 3개뿐이라 4주차가 1주차와 같아지지 않게)
+  const weekColor = (i, n) => `color-mix(in srgb, var(--c1) ${n < 2 ? 100 : Math.round(28 + 72 * i / (n - 1))}%, var(--color-bg))`;
+  // 기간 표시: 하루뿐이면 날짜를 한 번만 (1/1, 1/3–1/9, short면 1/3–9)
+  function range(a, b, short) { const d = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`; return a === b ? d(a) : `${d(a)}–${short && a.slice(0, 7) === b.slice(0, 7) ? +b.slice(8, 10) : d(b)}`; }
+  // 여러 칸을 합친 소계 줄의 글자: 표를 옆으로 밀어도 왼쪽에 남음
+  function stick(...v) { const x = document.createElement('span'); x.className = 'fj-stick'; x.append(...v); return x; }
+  addEventListener('scroll', (e) => { // 고정된 칸 너비만큼 띄워 열을 맞춤. 오른쪽 끝에서도 맞도록 모자란 만큼 여백을 둠
+    const w = e.target; if (!w.classList || !w.classList.contains('fj-tablewrap')) return;
+    const t = w.querySelector('table'), h = t && t.tHead && t.tHead.rows[0]; if (!h) return;
+    const pad = parseFloat(w.style.getPropertyValue('--endpad')) || 0, ws = Array.from(h.cells, (c) => c.getBoundingClientRect().width); ws[ws.length - 1] -= pad;
+    const k = t.id === 'store-table' ? 2 : 1, fix = d3.sum(ws.slice(0, k));
+    const need = d3.sum(ws) - w.clientWidth; let x = 0, i = k; while (x < need - 1 && i < ws.length) x += ws[i++];
+    const end = need > 1 ? Math.ceil(x - need) : 0, fp = Math.round(fix) + 'px';
+    if (w.style.scrollPaddingLeft !== fp) w.style.scrollPaddingLeft = fp;
+    if (Math.abs(end - pad) > 1) { w.style.setProperty('--endpad', end + 'px'); w.classList.toggle('fj-endpad', end > 0); }
+  }, { capture: true, passive: true });
   function td(v, c) { const x = document.createElement('td'); x.textContent = v; x.className = c || ''; return x; }
   // 일매출 칸: 금액(오른쪽 정렬) + 신장율 괄호(고정폭). 전주 같은 요일 매출이 없으면 (신규)
   function dayCell(amount, wow) {
@@ -1578,7 +1604,7 @@ window.FJ = (() => {
     // 유통 형태(백화점 → 아울렛 → 대리점 → 기타) 머리줄 아래에 유통사별 묶음
     const TN = { 가두점: '대리점' }, tk = (g) => { const t = byCode.get(g.list[0].dataset.key).type; return TYPE_ORDER.includes(t) ? t : '기타'; };
     const tsum = d3.rollup(groups, (v) => ({ n: d3.sum(v, (g) => g.list.length), s: d3.sum(v, (g) => g.sum) }), tk);
-    const row = (cls, text) => { const h = document.createElement('tr'); h.className = cls; const td = document.createElement('td'); td.colSpan = cols; td.textContent = text; h.appendChild(td); return h; };
+    const row = (cls, text) => { const h = document.createElement('tr'); h.className = cls; const td = document.createElement('td'); td.colSpan = cols; td.append(stick(text)); h.appendChild(td); return h; };
     const out = []; let lastT = '';
     groups.forEach((g) => {
       const t = tk(g), tl = TN[t] || t, x = tsum.get(t);
@@ -1603,12 +1629,12 @@ window.FJ = (() => {
     groups.forEach((g) => {
       const h = document.createElement('tr'); h.className = 'fj-group fj-mid';
       const td = document.createElement('td'); td.colSpan = cols;
-      td.textContent = `${g.c} · ${won(g.sum)}` + (total ? ` (${pct(g.sum / total)})` : '');
+      td.append(stick(`${g.c} · ${won(g.sum)}` + (total ? ` (${pct(g.sum / total)})` : '')));
       h.appendChild(td); out.push(h, ...g.list);
     });
     tb.replaceChildren(...out);
   }
-  return { groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td, dayCell, barCell };
+  return { weekColor, range, stick, groupCatTbody, won, wonShort, pct, int, dow, md, isWeekend, signed, tone, pp, sameDateLY, sameDayLY, compact, retailerRank, groupTbody, cat, ik, catRank, CAT_ORDER, shiftDays, weekStart, retailer, notOk, empty, bars, hbars, rowsMsg, td, dayCell, barCell };
 })();
 </script>
 
@@ -3556,7 +3582,7 @@ dash.draw('forecast-chart', (el) => {
   [[now, '실적 ' + FJ.wonShort(now.cum), 'end'], [end, '예상 ' + FJ.wonShort(end.cum), 'end']].forEach(([r, label, anchor], i) => {
     if (!r || (i === 1 && !est.length)) return;
     svg.append('circle').attr('cx', x(r.date)).attr('cy', y(r.cum)).attr('r', 4).style('fill', dash.colors[0]).style('stroke', 'var(--color-bg)').style('stroke-width', 2);
-    svg.append('text').attr('class', 'fj-axis fj-halo').attr('x', x(r.date) - (i === 0 ? 8 : 0)).attr('y', y(r.cum) - 10).attr('text-anchor', anchor).text(label);
+    svg.append('text').attr('class', 'fj-axis fj-halo').attr('x', i === 0 && x(r.date) < m.l + 70 ? m.l + 4 : x(r.date) - (i === 0 ? 8 : 0)).attr('y', y(r.cum) - 10).attr('text-anchor', i === 0 && x(r.date) < m.l + 70 ? 'start' : anchor).text(label);
   });
   svg.append('line').attr('class', 'fj-base').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0));
   const every = Math.max(1, Math.ceil(rows.length * 30 / Math.max(1, W - m.l - m.r)));
@@ -3596,10 +3622,11 @@ Object.entries(YTD).forEach(([name, kind]) => dash.draw(name, (el) => {
 }));
 dash.draw('ytd-range', (el) => {
   const d = dash.data('ytd'), k = dash.data('kpi');
-  el.textContent = d.status === 'ok' && d.data && d.data.length && k.status === 'ok' && k.data.length ? `1월 1일–${FJ.md(k.data[0].last)}` : '—';
+  el.textContent = d.status === 'ok' && d.data && d.data.length && k.status === 'ok' && k.data.length ? (k.data[0].last.slice(5) === '01-01' ? '1월 1일' : `1월 1일–${FJ.md(k.data[0].last)}`) : '—';
 });
 dash.draw('ytd-best', (el) => {
-  const d = dash.data('ytd');
+  const d = dash.data('ytd'), none = d.status === 'ok' && d.data && d.data.length && !d.data[0].best_month, no = document.querySelector('[data-draw="ytd-best-none"]');
+  document.getElementById('ytd-best-line').style.display = none ? 'none' : ''; no.hidden = !none; no.textContent = none ? '첫 달이 끝나면 나옵니다.' : '';
   el.textContent = d.status === 'ok' && d.data && d.data.length && d.data[0].best_month ? FJ.monthName(d.data[0].best_month) : '—';
 });
 [['mom-mom', 'mom', 'signed'], ['mom-prev_net', 'prev_net', 'won']].forEach(([name, field, kind]) => dash.draw(name, (el) => {
@@ -3857,8 +3884,8 @@ dash.draw('annual-retail-rows', (tb) => {
   let lastG = '';
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr'); tr.dataset.key = r.key; if (r.sub) tr.className = 'fj-total' + (r.group === '합계' ? ' fj-grand' : '');
-    const g = r.group === lastG ? '' : r.group; lastG = r.group;
-    tr.append(FJ.td(r.group === '합계' ? '' : g, 'm'), FJ.td(r.retailer === '소계' ? `${r.group} 소계` : r.retailer), FJ.td(FJ.int(r.stores), 'n'), FJ.td(FJ.won(r.net), 'n'),
+    const gl = r.group === '가두점' ? '대리점' : r.group, g = r.group === lastG ? '' : gl; lastG = r.group;
+    tr.append(FJ.td(g, 'm'), FJ.td(r.retailer === '소계' ? `${gl} 소계` : r.group === '합계' ? '' : r.retailer === r.group ? '전체' : r.retailer), FJ.td(FJ.int(r.stores), 'n'), FJ.td(FJ.won(r.net), 'n'),
       FJ.td(FJ.pct(r.share), 'n'), FJ.td(FJ.won(r.ly_net), 'n'), FJ.td(FJ.signed(r.yoy), 'n ' + FJ.tone(r.yoy)), FJ.td(FJ.won(r.per_store), 'n'));
     return tr;
   }));
@@ -3904,7 +3931,7 @@ dash.draw('annual-store-rows', (tb) => {
 
 dash.draw('mix-range', (el) => {
   const d = dash.data('annual_mix');
-  el.textContent = d.status === 'ok' && d.data.length ? `${FJ.monthName(d.data[0].from)}–${FJ.monthName(d.data[0].to)}` : '—';
+  el.textContent = d.status === 'ok' && d.data.length ? ' (' + (d.data[0].from === d.data[0].to ? '' : FJ.monthName(d.data[0].from) + '–') + FJ.monthName(d.data[0].to) + ')' : '';
 });
 
 dash.draw('annual-mix-cards', (el) => {
@@ -3936,7 +3963,7 @@ FJ.monthLines = (el, { months, ty, ly, fmt, title, bars }) => {
   const h = document.createElement('h3'); h.textContent = title; box.appendChild(h);
   const holder = document.createElement('div'); holder.style.position = 'relative'; box.appendChild(holder);
   el.appendChild(box);
-  const W = holder.clientWidth || 360, H = 170, m = { t: 14, r: 10, b: 22, l: 44 };
+  const W = holder.clientWidth || 360, H = 170, m = { t: 14, r: 10, b: 22, l: 52 };
   const svg = d3.select(holder).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', title + ' 월별 선 차트');
   const vals = months.flatMap((mo) => [ty(mo), ly(mo)]).filter((v) => v != null && isFinite(v));
   if (!vals.length) { const p = document.createElement('p'); p.className = 'fj-empty'; p.textContent = '자료 없음'; holder.replaceChildren(p); return; }
@@ -4023,7 +4050,7 @@ dash.draw('mdet-items', (el) => {
   if (FJ.notOk(el, d)) return;
   el.replaceChildren();
   Array.from(d3.group(d.data, (r) => r.cat)).sort((a, b) => FJ.catRank(a[0]) - FJ.catRank(b[0])).forEach(([c, list]) => {
-    const h = document.createElement('div'); h.className = 'fj-rhead';
+    const h = document.createElement('div'); h.className = 'fj-rhead'; if (el.children.length) h.style.marginTop = '18px';
     h.textContent = `${c} · ${FJ.won(d3.sum(list, (r) => r.net))} (${FJ.pct(d3.sum(list, (r) => r.share))})`;
     const box = document.createElement('div');
     el.append(h, box);
@@ -4134,9 +4161,9 @@ dash.draw('brief-lists', (el) => {
   };
   const stores = s.data.filter((r) => !/사용중지/.test(r.store || ''));
   el.replaceChildren(
-    card('매출 상위 매장', 'fj-best', stores.slice().sort((a, b) => b.net - a.net).slice(0, 5), (r) => [`${FJ.won(r.net)} · ${FJ.signed(r.wow)}`, FJ.tone(r.wow)]),
+    card('매출 상위 매장', 'fj-best', stores.slice().sort((a, b) => b.net - a.net).slice(0, 5), (r) => [FJ.won(r.net) + (r.wow == null ? '' : ` · ${FJ.signed(r.wow)}`), FJ.tone(r.wow)]),
     card('전주 같은 요일보다 많이 줄어든 매장', 'fj-worst', stores.filter((r) => r.lw >= 3e6).sort((a, b) => a.diff - b.diff).slice(0, 5), (r) => [`${FJ.won(r.diff)} (${FJ.signed(r.wow)})`, 'fj-down']),
-    ...(dash.asOf && it.status === 'ok' && !it.data.length ? [] : [card('많이 팔린 아이템', '', it.status === 'ok' ? it.data.slice(0, 5) : [], (r) => [`${FJ.won(r.net)} · ${FJ.signed(r.wow)}`, FJ.tone(r.wow)])])); // 하루 아이템 자료가 없는 지난달은 뺌
+    ...(dash.asOf && it.status === 'ok' && !it.data.length ? [] : [card('많이 팔린 아이템', '', it.status === 'ok' ? it.data.slice(0, 5) : [], (r) => [FJ.won(r.net) + (r.wow == null ? '' : ` · ${FJ.signed(r.wow)}`), FJ.tone(r.wow)])])); // 하루 아이템 자료가 없는 지난달은 뺌
 });
 dash.draw('daily-table-rows', (tb) => {
   const d = dash.data('daily_table');
@@ -4232,7 +4259,7 @@ dash.draw('weak-sum', (el) => {
   if (d.status !== 'ok' || x.status !== 'ok') { el.textContent = '—'; return; }
   const c = x.data[0];
   if (!c) { el.textContent = '이 달 자료가 없습니다.'; return; }
-  const per = `${FJ.md(c.first)}~${FJ.md(c.last)}`;
+  const per = c.first === c.last ? FJ.md(c.first) : `${FJ.md(c.first)}~${FJ.md(c.last)}`;
   if (!d.data.length) { el.textContent = `${per} 기준으로 담당자 자료가 없거나 기준에 드는 부진 매장이 없습니다.`; return; }
   const n = (t) => d.data.filter((r) => r.tier === t).length, rc = d.data.filter((r) => r.rc_yoy != null && r.rc_yoy <= -0.15).length;
   el.textContent = `${per} 담당 매장 가운데 집중 관리 ${n(1)}곳, 누계 회복 중 ${n(2)}곳, 최근 급락 ${n(3)}곳을 골랐습니다. 이 ${d.data.length}곳은 작년 같은 기간보다 ${FJ.won(-d3.sum(d.data, (r) => r.gap))} 덜 팔았고, ${rc}곳은 객수가 15% 넘게 줄었습니다.`;
@@ -4267,7 +4294,7 @@ dash.draw('cause', (el) => {
   const it = []; // 전체 증감은 맨 위 핵심 메시지에 있으므로 되풀이하지 않음
   if (c.receipts_yoy != null || c.aov_yoy != null) {
     const main = Math.abs(c.receipts_yoy || 0) >= Math.abs(c.aov_yoy || 0) ? '객수(방문·구매 건수)' : '객단가(1건당 금액)';
-    it.push(['객수·객단가', `객수 ${FJ.signed(c.receipts_yoy)} · 객단가 ${FJ.signed(c.aov_yoy)} → 변화는 주로 ${main} 때문.`]);
+    it.push(['객수·객단가', `객수 ${FJ.signed(c.receipts_yoy)} · 객단가 ${FJ.signed(c.aov_yoy)} → ${Math.max(Math.abs(c.receipts_yoy || 0), Math.abs(c.aov_yoy || 0)) < 0.005 ? '작년과 거의 같습니다' : `변화는 주로 ${main} 때문`}.`]);
   }
   // 어떻게(배경): 할인율(할인 정책) + 상품 믹스(성장·부진 카테고리)
   const ci = dash.data('cat_items'), bg = [];
@@ -4295,12 +4322,13 @@ dash.draw('cause', (el) => {
     const lyMap = new Map(sl.data.map((r) => [r.store_code, +r.ly_net || 0]));
     const mv = st.data.map((r) => ({ name: r.store, diff: (+r.net || 0) - (lyMap.get(r.store_code) || 0) }));
     const up = mv.slice().sort((a, b) => b.diff - a.diff)[0], dn = mv.slice().sort((a, b) => a.diff - b.diff)[0];
-    if (up && dn) it.push(['매장', `가장 많이 올린 곳 ${up.name} ${amt(up.diff)} · 가장 많이 내린 곳 ${dn.name} ${amt(dn.diff)}.`]);
+    const mvs = [up && up.diff > 0 && `가장 많이 올린 곳 ${up.name} ${amt(up.diff)}`, dn && dn.diff < 0 && `가장 많이 내린 곳 ${dn.name} ${amt(dn.diff)}`].filter(Boolean);
+    if (mvs.length) it.push(['매장', mvs.join(' · ') + '.']);
   }
   if (wk.status === 'ok' && wk.data.some((r) => r.yoy != null)) {
     const w = wk.data.filter((r) => r.yoy != null);
     const b = w.slice().sort((a, b) => b.yoy - a.yoy)[0], wo = w.slice().sort((a, b) => a.yoy - b.yoy)[0];
-    it.push(['요일', `가장 좋은 ${b.label}요일 ${FJ.signed(b.yoy)} · 가장 나쁜 ${wo.label}요일 ${FJ.signed(wo.yoy)} (작년 같은 요일 대비).`]);
+    it.push(['요일', b === wo ? `${b.label}요일 ${FJ.signed(b.yoy)} (작년 같은 요일 대비).` : `가장 좋은 ${b.label}요일 ${FJ.signed(b.yoy)} · 가장 나쁜 ${wo.label}요일 ${FJ.signed(wo.yoy)} (작년 같은 요일 대비).`]);
   }
   FJ.li(el, it);
 });
@@ -4377,6 +4405,7 @@ dash.draw('weak-rows', (tb) => {
 });
 dash.draw('weak-actions', (el) => {
   const d = dash.data('mgr_weak'), x = dash.data('weak_ctx'), c = x.status === 'ok' && x.data[0];
+  el.closest('section').style.display = d.status !== 'ok' || !c || !d.data.length ? 'none' : ''; // 부진 매장이 없으면 제목만 남지 않게
   if (d.status !== 'ok' || !c || !d.data.length) return el.replaceChildren();
   const W = d.data, nm = (rs) => rs.map((r) => FJ.short(r.store)).join(', '), has = (r, k) => (r.keys || '').split(',').includes(k);
   const now = c.is_current && c.days_left > 0, d1 = FJ.shiftDays(c.last, 1);
@@ -4619,7 +4648,7 @@ dash.draw('week-rows', (tb) => {
     const l = lyMap.get(r.week) || {};
     const tr = document.createElement('tr');
     tr.dataset.key = r.week;
-    const range = `${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(5, 7)}/${+r.end.slice(8, 10)}` + (r.days < 7 ? ` (${r.days}일)` : '');
+    const range = `${FJ.range(r.start, r.end)}` + (r.days < 7 ? ` (${r.days}일)` : '');
     tr.append(FJ.td(r.week), FJ.td(range, 'm'), FJ.td(FJ.won(r.net), 'n'), FJ.td(FJ.signed(r.wow), 'n ' + FJ.tone(r.wow)),
       FJ.td(FJ.won(l.ly_net), 'n'), FJ.td(FJ.signed(l.yoy), 'n ' + FJ.tone(l.yoy)),
       FJ.td(FJ.won(r.per_day), 'n'), FJ.td(FJ.int(r.receipts), 'n'), FJ.td(FJ.won(r.aov), 'n'), FJ.td(FJ.pct(r.return_rate), 'n'));
@@ -4630,7 +4659,7 @@ dash.draw('week-rows', (tb) => {
 dash.draw('recent-week', (el) => {
   const d = dash.data('weekly');
   const r = d.status === 'ok' && d.data.length ? d.data[d.data.length - 1] : null;
-  el.textContent = r ? `${r.week}(${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(5, 7)}/${+r.end.slice(8, 10)})` : '—';
+  el.textContent = r ? `${r.week}(${FJ.range(r.start, r.end)})` : '—';
 });
 
 dash.draw('week-legend', (el) => {
@@ -4638,8 +4667,8 @@ dash.draw('week-legend', (el) => {
   if (d.status !== 'ok') { el.replaceChildren(); return; }
   el.replaceChildren(...d.data.map((r, i) => {
     const it = document.createElement('span');
-    const sw = document.createElement('i'); sw.className = 'fj-sw'; sw.style.background = dash.colors[i % dash.colors.length];
-    it.append(sw, document.createTextNode(`${r.week} ${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(8, 10)}`));
+    const sw = document.createElement('i'); sw.className = 'fj-sw'; sw.style.background = FJ.weekColor(i, d.data.length);
+    it.append(sw, document.createTextNode(`${r.week} ${FJ.range(r.start, r.end, true)}`));
     return it;
   }));
 });
@@ -4648,7 +4677,7 @@ dash.draw('week-chart', (el) => {
   const d = dash.data('daily'), w = dash.data('weekly');
   if (FJ.notOk(el, d) || FJ.notOk(el, w)) return;
   const weeks = w.data.map((r) => ({ key: FJ.weekStart(r.start), week: r.week }));
-  const color = (ws) => dash.colors[weeks.findIndex((k) => k.key === ws) % dash.colors.length];
+  const color = (ws) => FJ.weekColor(weeks.findIndex((k) => k.key === ws), weeks.length);
   const names = ['일', '월', '화', '수', '목', '금', '토'];
   const cells = d.data.map((r) => ({ ...r, ws: FJ.weekStart(r.date), dow: new Date(r.date + 'T00:00:00Z').getUTCDay() }));
   if (!cells.some((c) => c.net !== 0)) return FJ.empty(el, '이 조건에 맞는 매출이 없습니다.');
@@ -4762,7 +4791,7 @@ dash.draw('member-week-rows', (tb) => {
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr');
     tr.dataset.key = r.week;
-    const range = `${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(5, 7)}/${+r.end.slice(8, 10)}`;
+    const range = `${FJ.range(r.start, r.end)}`;
     tr.append(FJ.td(r.week), FJ.td(range, 'm'), FJ.td(FJ.won(r.member_net), 'n'), FJ.td(FJ.won(r.nonmember_net), 'n'),
       FJ.td(FJ.pct(r.member_share), 'n'), FJ.td(FJ.int(r.new_members) + '명', 'n'), FJ.td(FJ.signed(r.new_wow), 'n ' + FJ.tone(r.new_wow)));
     return tr;
@@ -4798,7 +4827,7 @@ dash.draw('retailer-mix-chart', (el) => {
     const t = d.data.find((r) => r.group === g && (r.retailer === '소계' || r.retailer === g)), box = document.createElement('div'), h = document.createElement('div'), body = document.createElement('div');
     box.className = 'fj-hgroup'; h.className = 'fj-hgroup-h'; h.textContent = `${G[g] || g} · ${FJ.won(t.net)} · 비중 ${FJ.pct(t.share)} · 전년 대비 ${FJ.signed(t.yoy)}`;
     FJ.hbars(body, v.map((r) => ({ name: r.retailer === g ? G[g] || g : r.retailer, value: r.net,
-      text: `비중 ${FJ.pct(r.share)} · 전년 대비 ${FJ.signed(r.yoy)} · 최근 7일 ${FJ.signed(r.wow)} · ${r.stores}개 매장` })), mx);
+      text: `비중 ${FJ.pct(r.share)} · 전년 대비 ${FJ.signed(r.yoy)}${r.wow == null ? '' : ` · 최근 7일 ${FJ.signed(r.wow)}`} · ${r.stores}개 매장` })), mx);
     box.append(h, body); return box;
   }));
 });
@@ -4831,7 +4860,7 @@ dash.draw('retailer-cards', (el) => {
     const rows = d.data.filter((r) => r.retailer === g);
     const info = summary.find((r) => r.retailer === g);
     const card = document.createElement('div'); card.className = 'fj-rcard';
-    const h = document.createElement('h3'); h.textContent = g;
+    const h = document.createElement('h3'); h.textContent = g === '가두점' ? '대리점' : g;
     const sub = document.createElement('span'); sub.className = 'fj-sub';
     sub.textContent = info ? `${info.stores}개 매장 · 순매출 ${FJ.won(info.net)} · 매장당 ${FJ.won(info.per_store)}` + (info.gap ? ` · 1위와 최하위 격차 ${info.gap.toFixed(1)}배` : '') : '';
     const cols = document.createElement('div'); cols.className = 'fj-rcols';
@@ -4868,7 +4897,7 @@ dash.draw('retailer-strip', (el) => {
   const H = m.t + m.b + rowH * groups.length;
   const svg = d3.select(el).append('svg').attr('width', '100%').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
     .attr('role', 'img').attr('aria-label', '유통사별 매장 순매출 분포. 베스트는 초록, 워스트는 빨강');
-  const names = svg.append('g').attr('class', 'fj-axis').selectAll('text').data(groups).join('text').text((g) => g).attr('dy', '0.32em');
+  const names = svg.append('g').attr('class', 'fj-axis').selectAll('text').data(groups).join('text').text((g) => (g === '가두점' ? '대리점' : g)).attr('dy', '0.32em');
   m.l = Math.ceil(d3.max(names.nodes(), (n) => n.getComputedTextLength()) || 60) + 14;
   const yb = d3.scaleBand().domain(groups).range([m.t, H - m.b]);
   const cy = (g) => yb(g) + yb.bandwidth() / 2;
@@ -4938,7 +4967,7 @@ dash.draw('gender-weeks', (el) => {
   d.data.forEach((r) => {
     const row = document.createElement('div'); row.className = 'fj-hbar'; row.setAttribute('role', 'listitem');
     const name = document.createElement('span'); name.className = 'fj-hbar-name';
-    name.textContent = `${r.week} ${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(8, 10)}`;
+    name.textContent = `${r.week} ${FJ.range(r.start, r.end, true)}`;
     const track = document.createElement('div'); track.className = 'fj-hbar-track'; track.style.display = 'flex'; track.style.height = '14px';
     const m = document.createElement('div'); m.style.width = ((r.man_share || 0) * 100).toFixed(1) + '%'; m.style.background = dash.colors[0];
     const w = document.createElement('div'); w.style.width = ((r.woman_share || 0) * 100).toFixed(1) + '%'; w.style.background = dash.colors[1];
@@ -4959,7 +4988,7 @@ dash.draw('gender-week-rows', (tb) => {
   tb.replaceChildren(...d.data.map((r) => {
     const tr = document.createElement('tr');
     tr.dataset.key = r.week;
-    const range = `${+r.start.slice(5, 7)}/${+r.start.slice(8, 10)}–${+r.end.slice(5, 7)}/${+r.end.slice(8, 10)}`;
+    const range = `${FJ.range(r.start, r.end)}`;
     tr.append(FJ.td(r.week), FJ.td(range, 'm'), FJ.td(FJ.won(r.man), 'n'), FJ.td(FJ.signed(r.man_wow), 'n ' + FJ.tone(r.man_wow)),
       FJ.td(FJ.won(r.woman), 'n'), FJ.td(FJ.signed(r.woman_wow), 'n ' + FJ.tone(r.woman_wow)),
       FJ.td(FJ.pct(r.man_share), 'n'), FJ.td(FJ.pct(r.woman_share), 'n'), FJ.td(FJ.pp(r.woman_share_change), 'n m'));
@@ -5014,7 +5043,7 @@ dash.draw('gender-item-weeks', (el) => {
   const table = document.createElement('table'); table.className = 'fj-table fj-pivot';
   const th = (t, c) => { const x = document.createElement('th'); x.textContent = t; x.className = c || ''; return x; };
   const hr = document.createElement('tr');
-  hr.append(th('아이템'), ...weeks.map((k) => th(`${k.w} ${+k.start.slice(5, 7)}/${+k.start.slice(8, 10)}–${+k.end.slice(8, 10)}`, 'n')), th('최근 주 비중', 'n'));
+  hr.append(th('아이템'), ...weeks.map((k) => th(`${k.w} ${FJ.range(k.start, k.end, true)}`, 'n')), th('최근 주 비중', 'n'));
   const thead = document.createElement('thead'); thead.appendChild(hr);
   const tbody = document.createElement('tbody');
   let lastCat = '';
@@ -5023,7 +5052,7 @@ dash.draw('gender-item-weeks', (el) => {
       lastCat = x.cat;
       const h = document.createElement('tr'); h.className = 'fj-group fj-mid'; const td = document.createElement('td'); td.colSpan = weeks.length + 2;
       const ct = d3.sum(items.filter(([, y]) => y.cat === x.cat), ([, y]) => y.net);
-      td.textContent = `${x.cat} · ${FJ.won(ct)}`; h.appendChild(td); tbody.appendChild(h);
+      td.append(FJ.stick(`${x.cat} · ${FJ.won(ct)}`)); h.appendChild(td); tbody.appendChild(h);
     }
     const tr = document.createElement('tr');
     const name = document.createElement('td');
@@ -5106,7 +5135,7 @@ dash.draw('store-rows', (tb) => {
   const tNet = sum('net'), tDay = sum('day_net'), tWeek = sum('week_net'), tPrev = sum('_prev_week'), tDayPrev = sum('_day_prev');
   const tSales = sum('_sales'), tRec = sum('_receipts'), tRet = sum('_returns'), tMs = sum('_ms'), tNs = sum('_ns');
   const tLy = d3.sum(D, (r) => { const l = lyStores.get(r.store_code); return l ? +l.ly_net || 0 : 0; });
-  const anyPrev = D.some((r) => r._prevHas), anyDayPrev = D.some((r) => r._dayPrev > 0 && r._dayPrevHas);
+  const anyPrev = D.some((r) => r._prevHas), anyDayPrev = D.some((r) => r._day_prev > 0 && r._dayPrevHas);
   const tWow = anyPrev && tPrev > 0 ? tWeek / tPrev - 1 : null;
   const tDayWow = anyDayPrev && tDayPrev > 0 ? tDay / tDayPrev - 1 : null;
   const tAov = tRec ? tSales / tRec : null, tRr = tSales ? tRet / tSales : null, tMsh = tMs + tNs > 0 ? tMs / (tMs + tNs) : null;
@@ -5432,7 +5461,7 @@ dash.draw('types', (el) => {
   const t = dash.params().type || '';
   const tl = dash.data('type_ly');
   const lyMap = new Map(tl.status === 'ok' ? tl.data.map((r) => [r.type, r]) : []);
-  FJ.hbars(el, d.data.map((r) => ({ name: r.type, value: r.net, dim: t && r.type !== t,
+  FJ.hbars(el, d.data.map((r) => ({ name: r.type === '가두점' ? '대리점' : r.type, value: r.net, dim: t && r.type !== t,
     text: `비중 ${FJ.pct(r.share)} · 전년 대비 ${FJ.signed((lyMap.get(r.type) || {}).yoy)} · ${r.stores}개 매장 · 매장당 ${FJ.won(r.per_store)}` })));
 });
 

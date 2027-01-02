@@ -7,7 +7,7 @@ const dow = (d) => DOW[new Date(d + 'T00:00:00Z').getUTCDay()];
 const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const md = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`;
 const won = (v) => { const a = Math.abs(v); return a >= 1e8 ? (v / 1e8).toFixed(1) + '억원' : Math.round(v / 1e4).toLocaleString('ko-KR') + '만원'; };
-const signed = (r) => (r >= 0 ? '+' : '') + (r * 100).toFixed(1) + '%';
+const signed = (r) => Math.abs(r) < 0.0005 ? '0.0%' : (r >= 0 ? '+' : '') + (r * 100).toFixed(1) + '%';
 const growth = (a, b) => (b > 0 ? a / b - 1 : null);
 const versus = (r) => (Math.abs(r) < 0.0005 ? '비슷합니다' : `${Math.abs(r * 100).toFixed(1)}% ${r > 0 ? '많습니다' : '적습니다'}`);
 const light = (r, green, yellow) => (r == null ? '비교 불가' : r >= green ? '초록' : r >= yellow ? '노랑' : '빨강');
@@ -99,7 +99,7 @@ function build(load, targets, today) {
   s1.push(`유통별로는 ${chan(dayChannels)}입니다.`);
   if (dayUp.length) s1.push(`작년보다 많이 판 매장: ${list(dayUp)}`);
   if (dayDown.length) s1.push(`작년보다 적게 판 매장: ${list(dayDown)}`);
-  const s2 = [`1일부터 ${+last.slice(8)}일까지 누계는 ${won(monthNet)}입니다.` + (dowYoy == null ? '' : ` 작년 같은 요일 기준으로 ${versus(dowYoy)}.`),
+  const s2 = [`${+last.slice(8) === 1 ? '1일 하루' : `1일부터 ${+last.slice(8)}일까지`} 누계는 ${won(monthNet)}입니다.` + (dowYoy == null ? '' : ` 작년 같은 요일 기준으로 ${versus(dowYoy)}.`),
     `유통별 누계는 ${chan(channels)}입니다.`,
     (+last.slice(8) >= dim ? `${+ym.slice(5)}월은 ${won(monthNet)}으로 마감했습니다.` : `지금 추세라면 ${+ym.slice(5)}월은 약 ${won(projected)}으로 마감할 것으로 보입니다.`) + (target ? ` 목표 ${won(target)}의 ${(pace * 100).toFixed(1)}% 수준입니다(현재 달성률 ${(rate * 100).toFixed(1)}%).` : '')];
   const s3 = watch.length ? [`이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 ${watch.length}곳입니다. 줄어든 금액이 큰 순서입니다.`, ...watch.slice(0, 5).map((x) => `${x.store}: 누계 ${won(x.net)}, 작년보다 ${won(Math.abs(x.diff))} 적음(${signed(x.yoy)})${bulkNote(x.code)}`)] : ['이번 달 누계가 작년보다 5% 넘게 줄어든 매장은 없습니다.'];
